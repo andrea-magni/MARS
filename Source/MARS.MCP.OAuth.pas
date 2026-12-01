@@ -193,10 +193,16 @@ type
     function RegisterClient([BodyParam] ARegistration: TJSONObject): TJSONObject; virtual;
   end;
 
+  TMCPOAuthTrustedProxyFunc = reference to function(const ARemoteIP: string): Boolean;
+
   TMCPOAuthMetadata = class
   protected
     class procedure WriteJSON(const AResponse: IMARSResponse; const AJSON: TJSONObject);
   public
+    // when assigned, the X-Forwarded-* headers are honored only if it returns True
+    // for the address of the connection (your reverse proxies). Unassigned: honored
+    // from any client.
+    class var IsTrustedProxy: TMCPOAuthTrustedProxyFunc;
     // public base URL (scheme://host[:port]) of the server as seen by the client:
     // honors X-Forwarded-Proto/-Host/-Port set by reverse proxies and tunnels
     // (nginx, IIS ARR, ngrok...), falls back to plain http on the local port.
@@ -943,12 +949,14 @@ var
   LProto, LHost, LPort: string;
 begin
   LProto := '';
-  if ARequest.GetHeaderParamValue('X-Forwarded-Proto') <> '' then
+  if ((not Assigned(IsTrustedProxy)) or IsTrustedProxy(ARequest.RemoteIP))
+    and (ARequest.GetHeaderParamValue('X-Forwarded-Proto') <> '')
+  then
     LProto := FirstValue('X-Forwarded-Proto').ToLower;
 
   if LProto = '' then
   begin
-    // no proxy in front: the scheme of the connection, on the local port
+    // no (trusted) proxy in front: the scheme of the connection, on the local port
     if ARequest.IsSecure then
       Result := 'https://' + ARequest.HostName
     else

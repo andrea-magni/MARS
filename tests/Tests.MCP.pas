@@ -2177,6 +2177,25 @@ begin
   // a reverse proxy wins
   Assert.AreEqual('https://public.example.com', BaseURLOf('http://localhost:8080/rest/default/mcp', 'localhost'
     , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'public.example.com')]));
+
+  try
+    // a proxy that IsTrustedProxy refuses (the mock connection comes from 127.0.0.1)
+    TMCPOAuthMetadata.IsTrustedProxy :=
+      function (const ARemoteIP: string): Boolean
+      begin
+        Result := ARemoteIP = '10.0.0.1';
+      end;
+    Assert.AreEqual('http://localhost:8080', BaseURLOf('http://localhost:8080/rest/default/mcp', 'localhost'
+      , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'evil.example.com')]));
+    TMCPOAuthMetadata.IsTrustedProxy :=
+      function (const ARemoteIP: string): Boolean
+      begin
+        Result := ARemoteIP = '127.0.0.1';
+      end;
+    Assert.AreEqual('https://public.example.com', BaseURLOf('http://localhost:8080/rest/default/mcp', 'localhost'
+      , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'public.example.com')]));  finally
+    TMCPOAuthMetadata.IsTrustedProxy := nil;
+  end;
 end;
 
 procedure TMCPOAuthFixture.WellKnown_UnknownDocument_Returns404;
