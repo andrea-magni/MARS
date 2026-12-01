@@ -137,6 +137,10 @@ begin
   TMCPOAuthServer.SetAuthorizePageTemplateFile(
     IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'CustomAuthorizePage.html');
 
+  // public URL of the OAuth metadata: set MCP.PublicBaseURL in the ini in production,
+  // or the Host and X-Forwarded-* headers of each request decide it
+  TMCPOAuthMetadata.PublicBaseURL := FEngine.Parameters.ByName('MCP.PublicBaseURL', '').ToString;
+
   FEngine.BeforeHandleRequest :=
     function (
       const AEngine: IMARSEngine;

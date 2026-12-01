@@ -2193,8 +2193,16 @@ begin
         Result := ARemoteIP = '127.0.0.1';
       end;
     Assert.AreEqual('https://public.example.com', BaseURLOf('http://localhost:8080/rest/default/mcp', 'localhost'
-      , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'public.example.com')]));  finally
+      , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'public.example.com')]));
+
+    // PublicBaseURL wins over Host and X-Forwarded-*
+    TMCPOAuthMetadata.PublicBaseURL := 'https://mcp.example.com/';
+    Assert.AreEqual('https://mcp.example.com', BaseURLOf('http://localhost:8080/rest/default/mcp', 'evil.example.com'));
+    Assert.AreEqual('https://mcp.example.com', BaseURLOf('http://localhost:8080/rest/default/mcp', 'localhost'
+      , [TMARSHeader.Create('X-Forwarded-Proto', 'https'), TMARSHeader.Create('X-Forwarded-Host', 'evil.example.com')]));
+  finally
     TMCPOAuthMetadata.IsTrustedProxy := nil;
+    TMCPOAuthMetadata.PublicBaseURL := '';
   end;
 end;
 

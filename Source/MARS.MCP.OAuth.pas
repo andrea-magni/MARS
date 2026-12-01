@@ -199,13 +199,18 @@ type
   protected
     class procedure WriteJSON(const AResponse: IMARSResponse; const AJSON: TJSONObject);
   public
+    // the public base URL of the server (e.g. 'https://mcp.example.com'): when set,
+    // BaseURL returns it and ignores the Host and X-Forwarded-* headers, which the
+    // client chooses. Set it in production.
+    class var PublicBaseURL: string;
     // when assigned, the X-Forwarded-* headers are honored only if it returns True
     // for the address of the connection (your reverse proxies). Unassigned: honored
     // from any client.
     class var IsTrustedProxy: TMCPOAuthTrustedProxyFunc;
     // public base URL (scheme://host[:port]) of the server as seen by the client:
-    // honors X-Forwarded-Proto/-Host/-Port set by reverse proxies and tunnels
-    // (nginx, IIS ARR, ngrok...), falls back to plain http on the local port.
+    // PublicBaseURL if set, else honors X-Forwarded-Proto/-Host/-Port set by reverse
+    // proxies and tunnels (nginx, IIS ARR, ngrok...), falls back to the scheme and
+    // the Host header of the connection.
     class function BaseURL(const ARequest: IMARSRequest): string;
     // serves /.well-known/oauth-protected-resource* and
     // /.well-known/oauth-authorization-server* documents; call from the
@@ -948,6 +953,9 @@ class function TMCPOAuthMetadata.BaseURL(const ARequest: IMARSRequest): string;
 var
   LProto, LHost, LPort: string;
 begin
+  if PublicBaseURL <> '' then
+    Exit(PublicBaseURL.TrimRight(['/']));
+
   LProto := '';
   if ((not Assigned(IsTrustedProxy)) or IsTrustedProxy(ARequest.RemoteIP))
     and (ARequest.GetHeaderParamValue('X-Forwarded-Proto') <> '')
