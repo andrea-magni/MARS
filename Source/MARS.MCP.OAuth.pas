@@ -205,7 +205,8 @@ type
     class var PublicBaseURL: string;
     // when assigned, the X-Forwarded-* headers are honored only if it returns True
     // for the address of the connection (your reverse proxies). Unassigned: honored
-    // from any client.
+    // from any client. The proxies must overwrite those headers, not append to them:
+    // the first value is used, and a client-sent one would come first.
     class var IsTrustedProxy: TMCPOAuthTrustedProxyFunc;
     // public base URL (scheme://host[:port]) of the server as seen by the client:
     // PublicBaseURL if set, else honors X-Forwarded-Proto/-Host/-Port set by reverse

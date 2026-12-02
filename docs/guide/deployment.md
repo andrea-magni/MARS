@@ -193,7 +193,7 @@ server {
 }
 ```
 
-The `X-Forwarded-*` headers matter: the [MCP](/features/mcp) OAuth metadata uses them to publish the public `https` address. On Windows the same works with IIS and Application Request Routing (ARR), or with Caddy (`reverse_proxy 127.0.0.1:8080`, certificates included).
+The `X-Forwarded-*` headers matter: the [MCP](/features/mcp) OAuth metadata uses them to publish the public `https` address. A client can send them too, and `Host` as well: in production set `TMCPOAuthMetadata.PublicBaseURL` to the public address (`MCP.PublicBaseURL` in the ini of the MCPServer demo), and the metadata use it whatever the request says. On Windows the same works with IIS and Application Request Routing (ARR), or with Caddy (`reverse_proxy 127.0.0.1:8080`, certificates included).
 
 If browsers call the API from another origin, enable the `CORS.*` [parameters](/reference/parameters#engine-parameters).
 
