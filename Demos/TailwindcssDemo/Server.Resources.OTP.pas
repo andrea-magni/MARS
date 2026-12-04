@@ -59,9 +59,6 @@ uses
   MARS.Core.Registry, MARS.Core.Exceptions, MARS.Core.Utils
 , Utils.OTP, Utils.QRCode
 , UserRepository
-{$IFDEF MSWINDOWS}
-, VCL.Graphics
-{$ENDIF}
 ;
 
 { TOTPResource }
@@ -93,12 +90,10 @@ begin
   end;
 
   var LItem_ImgBase64 := '';
-  {$IFDEF MSWINDOWS}
   var LImgBase64 := GenerateQRCode_PNGBase64(TUserUtils.GetOTPAuthURI(LUser.UserName, LUser.OTP_Secret, 'MARS'));
   LItem_ImgBase64 :=
     '<li>QR Code (link for Authenticator app):<br><img src="data:image/png;base64,%IMG_BASE64%"></li>'
     .Replace('%IMG_BASE64%', LImgBase64, []);
-  {$ENDIF}
 
   var LImgSVG := GenerateQRCode_SVG(TUserUtils.GetOTPAuthURI(LUser.UserName, LUser.OTP_Secret, 'MARS'));
 
