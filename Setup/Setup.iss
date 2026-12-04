@@ -284,6 +284,24 @@ const
   // source folders of this package (and removed with them)
   ExtraSourcePathsProject = 'MARS.Utils.dproj';
   ExtraSourcePaths = 'ThirdParty\Delphi-Mocks\Source'; // MARS.Tests, test projects
+  // library paths of previous versions that no package uses any more: the uninstall step
+  // only removes the paths of the packages of this version, so these are removed on install
+  ObsoleteSearchPaths = LibraryDirDefine + '\ThirdParty\mORMot\Source'; // mORMot 1, before 2.1.0 (#358)
+
+/// <summary> Removes ObsoleteSearchPaths from the Win32 and Win64 library paths </summary>
+procedure _RemoveObsoleteSearchPaths(const AInfo: TRADStudioInfo);
+var
+  LPaths: TArrayOfString;
+  I: Integer;
+begin
+  LPaths := SplitString(ObsoleteSearchPaths, ';');
+  for I := 0 to GetArrayLength(LPaths) - 1 do
+  begin
+    // False when the platform or the path is not there: nothing to remove
+    TryRemoveRADStudioLibrarySearchPath(AInfo.Version, pfWin32, LPaths[I]);
+    TryRemoveRADStudioLibrarySearchPath(AInfo.Version, pfWin64, LPaths[I]);
+  end;
+end;
 
 /// <summary> Adds ExtraSourcePaths to the source paths of ExtraSourcePathsProject </summary>
 procedure _AddExtraSourcePaths(var AProjectItem: TRADStudioGroupProjectItem);
@@ -316,6 +334,7 @@ begin
     _FRADStudioInstalledList := AppendString(_FRADStudioInstalledList, AInfo.Version.RegVersion, False);
   end;
   _AddExtraSourcePaths(AProjectItem);
+  _RemoveObsoleteSearchPaths(AInfo);
   LAppPath := ExpandConstant('{app}');
   for I := 0 to GetArrayLength(AProjectItem.Project.SourcePaths) - 1 do
     StringChangeEx(AProjectItem.Project.SourcePaths[I], LAppPath, LibraryDirDefine, True);

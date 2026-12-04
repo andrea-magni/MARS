@@ -10,6 +10,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- Setup: upgrading from 2.0.x left `ThirdParty\mORMot\Source` (mORMot 1, gone since 2.1.0) in the IDE library path. The setup now removes it ([#358](https://github.com/andrea-magni/MARS/issues/358)). If you upgraded to 2.1.0, check Tools ▸ Options ▸ Language ▸ Delphi ▸ Library (Win32 and Win64): remove that folder and make sure `$(MARSDIR)\ThirdParty\mORMot2\src\core`, `src\crypt` and `src\lib` are there, or `MARS.dmustache` does not compile.
 - MCP OAuth: the public URLs of the discovery documents and of the `401` challenge came from the `Host` and `X-Forwarded-*` headers of the request, which any client can set. `TMCPOAuthMetadata.PublicBaseURL` fixes them to the URL you configure ([#356](https://github.com/andrea-magni/MARS/issues/356)); `TMCPOAuthMetadata.IsTrustedProxy` makes the forwarded headers count only from your proxies ([#355](https://github.com/andrea-magni/MARS/issues/355)). [MCP ▸ OAuth](/features/mcp)
 
 ## 2.1.0 {#v2-1-0}
