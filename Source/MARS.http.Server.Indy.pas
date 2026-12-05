@@ -278,6 +278,13 @@ begin
 //        AResponseInfo.Connection := 'close';
       end;
     finally
+      {$IFDEF MARS_HTTP_SSE}
+      // A streamed response (TWebResponseStream.BeginStream: server-sent events) is sent already
+      // and WebBroker owns its stream again: it is freed with LResponse, so Indy must neither
+      // write it nor free it a second time (#359)
+      if LResponse.FreeContentStream and (LResponse.ContentStream is TWebResponseStream) then
+        AResponseInfo.ContentStream := nil;
+      {$ENDIF}
       FreeAndNil(LResponse);
     end;
   finally
