@@ -26,6 +26,8 @@ type
 
     [Test]
     procedure GetValueByName;
+    [Test]
+    procedure MissingParamsGiveAnEmptyValue;
   end;
 
 implementation
@@ -33,11 +35,23 @@ implementation
 
 uses
   IOUtils
-, MARS.Core.Utils, MARS.Core.URL
+, MARS.Core.Utils, MARS.Core.URL, MARS.Core.Attributes
 , MARS.http.Server.Indy, Web.HTTPApp, IdCustomHTTPServer
 , MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.JSON
 ;
+
+type
+  TMissingParamsTarget = class
+  public
+    procedure Method([QueryParam] q: Integer; [FormParam] f: string; [FormParams] fs: string);
+  end;
+
+{ TMissingParamsTarget }
+
+procedure TMissingParamsTarget.Method(q: Integer; f: string; fs: string);
+begin
+end;
 
 { TMARSActivationFixture }
 
@@ -67,6 +81,33 @@ begin
   var LValue := TMARSActivation.GetValueByName('Request_QueryString', LActivation);
   var LQueryString := LValue.ToString();
   Assert.AreEqual('query1=value1&query2=value2', LQueryString);
+end;
+
+procedure TMARSActivationFixture.MissingParamsGiveAnEmptyValue;
+var
+  LContext: TRttiContext;
+  LParam: TRttiParameter;
+  LValue: TValue;
+  LChecked: Integer;
+begin
+  LChecked := 0;
+  // none of the three parameters is in the request
+  var LActivation := MockActivation(
+    'http://localhost:8080/rest/default/helloworld'
+  , 'http://localhost:8080/rest/default/helloworld?other=1'
+  ).Instance;
+
+  for LParam in LContext.GetType(TMissingParamsTarget).GetMethod('Method').GetParameters do
+    for var LAttribute in LParam.GetAttributes do
+      if LAttribute is ContextAttribute then
+      begin
+        // a variable that already holds a value, as the stack of the caller can (#361)
+        LValue := 'stale';
+        LValue := ContextAttribute(LAttribute).GetValue(LParam, LActivation);
+        Assert.IsTrue(LValue.IsEmpty, LParam.Name + ' should be empty, it is ' + LValue.ToString);
+        Inc(LChecked);
+      end;
+  Assert.AreEqual(3, LChecked, 'parameters checked');
 end;
 
 function TMARSActivationFixture.MockActivation(const APrototypeURL, AActualURL: string): TMock<IMARSActivation>;

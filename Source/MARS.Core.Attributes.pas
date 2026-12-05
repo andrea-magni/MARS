@@ -650,6 +650,9 @@ var
   LReader: IMessageBodyReader;
   LIndex: Integer;
 begin
+  // a missing parameter must give an empty TValue (the default of the type), not whatever
+  // the caller's variable held (#361)
+  Result := TValue.Empty;
   LIndex := AActivation.Request.GetQueryParamIndex(GetActualName(ADestination));
   if (LIndex = -1) then
     CheckRequiredAttribute(ADestination)
@@ -689,6 +692,7 @@ var
   LParamIndex, LFileIndex: Integer;
   LActualName: string;
 begin
+  Result := TValue.Empty; // see QueryParamAttribute.GetValue (#361)
   LActualName := GetActualName(ADestination);
   LParamIndex := AActivation.Request.GetFormParamIndex(LActualName);
   LFileIndex := AActivation.Request.GetFormFileParamIndex(LActualName);
@@ -911,6 +915,7 @@ var
   LMediaType: TMediaType;
   LReader: IMessageBodyReader;
 begin
+  Result := TValue.Empty; // see QueryParamAttribute.GetValue (#361)
   if AActivation.Request.GetFormParamCount = 0 then
     CheckRequiredAttribute(ADestination)
   else
