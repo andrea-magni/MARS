@@ -206,8 +206,8 @@ Name: "{userdesktop}\MARSCmd"; Filename: "{app}\Utils\Bin\Win32\MARSCmd_VCL.exe"
 Name: "{userdesktop}\MARSgen"; Filename: "{app}\Utils\Bin\Win32\MARSgen_VCL.exe"; WorkingDir: "{app}\Utils\Bin\Win32\";
 
 [Run]
-Filename: "{app}\{#LibrarySamplesFolder}"; Description: "{cm:SetupOpenSamplesFolder}"; Flags: shellexec runasoriginaluser postinstall;
-Filename: "{#LibraryDocumentationURL}"; Description: "{cm:SetupViewOnlineDocumentation}"; Flags: shellexec runasoriginaluser postinstall;
+Filename: "{app}\{#LibrarySamplesFolder}"; Description: "{cm:SetupOpenSamplesFolder}"; Flags: shellexec runasoriginaluser postinstall skipifsilent;
+Filename: "{#LibraryDocumentationURL}"; Description: "{cm:SetupViewOnlineDocumentation}"; Flags: shellexec runasoriginaluser postinstall skipifsilent;
 
 [UninstallDelete]
 ; Demos: only the demo folders shipped with the setup (see DemoFolders), not the projects of the user
