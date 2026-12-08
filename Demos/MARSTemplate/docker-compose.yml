@@ -7,7 +7,11 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
-    # Secrets out of the image: a Server.ini of yours, with DefaultApp.JWT.Secret set
-    # (i.e. openssl rand -hex 32), replaces the one of the image
+    # Secrets out of the image: DefaultApp.JWT.Secret=${JWT_SECRET} in bin/Server.ini, and the
+    # variable from here (compose reads it from the shell or from a .env file next to this one,
+    # not in git; i.e. JWT_SECRET=$(openssl rand -hex 32))
+    # environment:
+    #   - JWT_SECRET
+    # or a Server.ini of yours, with DefaultApp.JWT.Secret set, replaces the one of the image
     # volumes:
     #   - ./config/Server.ini:/app/Server.ini:ro

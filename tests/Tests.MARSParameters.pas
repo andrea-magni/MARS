@@ -146,6 +146,7 @@ type
     [Test] procedure IniValuesKeepTheirText;
     [Test] procedure OpenAPIInfoFromNumbersIsText;
     [Test] procedure AsTextIsInvariant;
+    [Test] procedure EnvironmentReferences;
   end;
 
 implementation
@@ -153,6 +154,7 @@ implementation
 
 uses
   IniFiles, IOUtils, StrUtils
+{$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
 , MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.OpenAPI.v3, MARS.OpenAPI.v3.Utils
 , MARS.Core.Utils
 , System.JSON, MARS.Core.JSON
@@ -356,6 +358,64 @@ begin
 end;
 
 { TMARSParametersIniFixture }
+
+procedure TMARSParametersIniFixture.EnvironmentReferences;
+begin
+  {$IFDEF MSWINDOWS}
+  SetEnvironmentVariable('MARS_TEST_324_SECRET', 'process-secret');
+  SetEnvironmentVariable('MARS_TEST_324_BOTH', 'process-wins');
+  {$ENDIF}
+  try
+    // the first line holds a variable: WriteIni writes a BOM
+    WriteIni('Project\.env', '''
+      MARS_TEST_324_DOTENV="from dotenv"
+      # a comment
+      export MARS_TEST_324_BOTH=dotenv-loses # after the value
+      MARS_TEST_324_SINGLE='single quoted'
+      ''');
+    var LProjectIni := WriteIni('Project\Project.ini', '''
+      [Include]
+      Base=${MARS_TEST_324_UNSET}
+      [DefaultEngine]
+      Port=${MARS_TEST_324_UNSET:-8081}
+      DefaultApp.JWT.Secret=${MARS_TEST_324_SECRET}
+      Unset=${MARS_TEST_324_UNSET}
+      Literal=a$${b}
+      Mixed=pre-${MARS_TEST_324_SECRET}-post
+      FromDotEnv=${MARS_TEST_324_DOTENV}
+      Both=${MARS_TEST_324_BOTH}
+      Single=${MARS_TEST_324_SINGLE}
+      NotClosed=${MARS_TEST_324_SECRET
+      [DefaultApp]
+      JWT.Issuer=${MARS_TEST_324_UNSET:-issuer}
+      ''');
+
+    var LParameters := TMARSParameters.Create('DefaultEngine');
+    try
+      TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
+
+      Assert.AreEqual(8081, LParameters.ByName('Port').AsInteger, 'default of an unset variable');
+      {$IFDEF MSWINDOWS}
+      Assert.AreEqual('process-secret', LParameters.ByName('DefaultApp.JWT.Secret').AsString, 'process variable');
+      Assert.AreEqual('pre-process-secret-post', LParameters.ByName('Mixed').AsString, 'inside a text');
+      Assert.AreEqual('process-wins', LParameters.ByName('Both').AsString, 'the process wins over .env');
+      {$ENDIF}
+      Assert.IsFalse(LParameters.ContainsParam('Unset'), 'unset variable, no default: ignored');
+      Assert.AreEqual('a${b}', LParameters.ByName('Literal').AsString, '$${ is a literal ${');
+      Assert.AreEqual('from dotenv', LParameters.ByName('FromDotEnv').AsString, '.env, double quotes');
+      Assert.AreEqual('single quoted', LParameters.ByName('Single').AsString, '.env, single quotes');
+      Assert.AreEqual('${MARS_TEST_324_SECRET', LParameters.ByName('NotClosed').AsString, 'not closed: as it is');
+      Assert.AreEqual('issuer', LParameters.ByName('DefaultApp.JWT.Issuer').AsString, 'in a slice section');
+    finally
+      LParameters.Free;
+    end;
+  finally
+    {$IFDEF MSWINDOWS}
+    SetEnvironmentVariable('MARS_TEST_324_SECRET', nil);
+    SetEnvironmentVariable('MARS_TEST_324_BOTH', nil);
+    {$ENDIF}
+  end;
+end;
 
 procedure TMARSParametersIniFixture.Setup;
 begin

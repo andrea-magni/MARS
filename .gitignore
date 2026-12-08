@@ -65,3 +65,6 @@ Android
 *.res
 *_nonshared.a
 update_from_MARS.bat
+
+# dotenv files: secrets of the developer (see docs/reference/parameters.md)
+.env

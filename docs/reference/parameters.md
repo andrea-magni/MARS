@@ -111,6 +111,41 @@ The rules:
   it (`Key=` sets an empty value);
 - `SaveToIniFile` writes all the parameters to a single file, without `[Include]`.
 
+## Environment variables and `.env`
+
+A value in a `.ini` file can refer to an environment variable with `${NAME}`, as in
+docker-compose and Spring Boot. The `.ini` file stays the list of the settings and shows where
+each value comes from, while secrets and the values of each environment stay out of it:
+
+```ini
+[DefaultEngine]
+Port=${PORT:-8080}
+DefaultApp.JWT.Secret=${JWT_SECRET}
+FireDAC.MAIN_DB.Password=${DB_PASSWORD}
+```
+
+- `${NAME:-default}` gives `default` when `NAME` is not set or empty;
+- a value referring to a variable that is not set, and has no default, is ignored, as if the
+  line were commented: the parameter keeps the value of an included file or its default in code.
+  The same holds for a value of `[Include]` (`Base=${BASE_CONFIG}`): no variable, no include;
+- `${NAME}` can be part of a longer value (`BaseURL=https://${PUBLIC_HOST}/rest`); `$${` is a
+  literal `${`;
+- the names of the variables are yours: they do not follow the names of the parameters.
+
+The values come from the environment of the process (`docker run -e`, `environment:` of
+compose, Kubernetes, a systemd `Environment=`) or from a `.env` file in the folder of the `.ini`
+file, usually the folder of the executable. The `.env` file is the usual one of dotenv and
+compose: `NAME=value` lines, `#` comments, an optional `export ` in front, single or double
+quotes around a value. It is meant for development: keep it out of git (and out of the image)
+and commit a `.env.example` with the names only. The variables of the process win over the ones
+of the file.
+
+```ini
+# bin\.env, not in git
+JWT_SECRET=0b5c...e1
+DB_PASSWORD=secret
+```
+
 ## Names are case insensitive in `.ini` files
 
 Like the `.ini` files themselves, the parameters read from them ignore case: `jwt.secret` in the

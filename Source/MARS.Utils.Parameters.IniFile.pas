@@ -3,7 +3,7 @@ unit MARS.Utils.Parameters.IniFile;
 interface
 
 uses
-  SysUtils, Classes, IniFiles
+  SysUtils, Classes, IniFiles, Generics.Collections
   , MARS.Utils.Parameters;
 
 type
@@ -12,7 +12,7 @@ type
   TMARSParametersIniFileReaderWriter=class
   private
     class procedure LoadIniFile(const AParameters: TMARSParameters; const AIniFile: TMemIniFile;
-      const AFileNames: TArray<string>);
+      const AFileNames: TArray<string>; const ALookup: TFunc<string, string>);
     class function ResolveIncludeFileName(const AFileName, AIncludingFileName: string): string;
   protected
     class function GetActualFileName(const AFileName: string): string;
@@ -23,6 +23,21 @@ type
     //   [Include]
     //   Base=..\BaseConfiguration.ini
     const INCLUDE_SECTION = 'Include';
+
+    // Values (and [Include] file names) can refer to environment variables:
+    //   DefaultApp.JWT.Secret=${JWT_SECRET}
+    //   Port=${PORT:-8080}
+    // ${NAME:-default}: the default when NAME is not set or empty; $${ is a literal ${.
+    // A value referring to a variable that is not set (and has no default) is ignored,
+    // as if the line were commented. The variables of the process win over the ones of a
+    // .env file (DOTENV_FILE_NAME) in the folder of the ini file, if there is one.
+    const DOTENV_FILE_NAME = '.env';
+
+    // the text of AValue with its ${...} references replaced; False when one of them has no value
+    class function ExpandReferences(const AValue: string; const ALookup: TFunc<string, string>;
+      out AExpanded: string): Boolean;
+    // the KEY=VALUE lines of a .env file (# comments, optional export and quotes); nil if no file
+    class function LoadDotEnv(const AFileName: string): TDictionary<string, string>;
 
     class procedure Load(const AParameters: TMARSParameters;
       const AIniFileName: string = ''; const ABeforeLoad: TProc<TMemIniFile> = nil);
@@ -76,16 +91,134 @@ class procedure TMARSParametersIniFileReaderWriter.Load(
 var
   LFileName: string;
   LIniFile: TMemIniFile;
+  LDotEnv: TDictionary<string, string>;
 begin
   LFileName := GetActualFileName(AIniFileName);
-  LIniFile := TMemIniFile.Create(LFileName);
+  LDotEnv := LoadDotEnv(TPath.Combine(ExtractFilePath(ExpandFileName(LFileName)), DOTENV_FILE_NAME));
   try
-    if Assigned(ABeforeLoad) then
-      ABeforeLoad(LIniFile);
+    LIniFile := TMemIniFile.Create(LFileName);
+    try
+      if Assigned(ABeforeLoad) then
+        ABeforeLoad(LIniFile);
 
-    LoadIniFile(AParameters, LIniFile, [ExpandFileName(LFileName)]);
+      LoadIniFile(AParameters, LIniFile, [ExpandFileName(LFileName)]
+      , function (AName: string): string
+        begin
+          Result := GetEnvironmentVariable(AName);
+          if (Result = '') and Assigned(LDotEnv) then
+            LDotEnv.TryGetValue(AName, Result);
+        end
+      );
+    finally
+      LIniFile.Free;
+    end;
   finally
-    LIniFile.Free;
+    LDotEnv.Free;
+  end;
+end;
+
+class function TMARSParametersIniFileReaderWriter.ExpandReferences(const AValue: string;
+  const ALookup: TFunc<string, string>; out AExpanded: string): Boolean;
+var
+  LBuilder: TStringBuilder;
+  LIndex, LEnd, LDefaultAt: Integer;
+  LReference, LName, LValue: string;
+begin
+  Result := True;
+  if not AValue.Contains('${') then
+  begin
+    AExpanded := AValue;
+    Exit;
+  end;
+
+  LBuilder := TStringBuilder.Create;
+  try
+    LIndex := 1;
+    while LIndex <= Length(AValue) do
+    begin
+      if Copy(AValue, LIndex, 3) = '$${' then
+      begin
+        LBuilder.Append('${');
+        Inc(LIndex, 3);
+      end
+      else if Copy(AValue, LIndex, 2) = '${' then
+      begin
+        LEnd := PosEx('}', AValue, LIndex + 2);
+        if LEnd = 0 then // not closed: as it is
+        begin
+          LBuilder.Append(Copy(AValue, LIndex, MaxInt));
+          Break;
+        end;
+        LReference := Copy(AValue, LIndex + 2, LEnd - LIndex - 2);
+        LDefaultAt := Pos(':-', LReference);
+        if LDefaultAt > 0 then
+          LName := Copy(LReference, 1, LDefaultAt - 1).Trim
+        else
+          LName := LReference.Trim;
+
+        LValue := ALookup(LName);
+        if LValue = '' then
+        begin
+          if LDefaultAt > 0 then
+            LValue := Copy(LReference, LDefaultAt + 2, MaxInt)
+          else
+            Result := False;
+        end;
+        LBuilder.Append(LValue);
+        LIndex := LEnd + 1;
+      end
+      else
+      begin
+        LBuilder.Append(AValue[LIndex]);
+        Inc(LIndex);
+      end;
+    end;
+    AExpanded := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
+
+class function TMARSParametersIniFileReaderWriter.LoadDotEnv(
+  const AFileName: string): TDictionary<string, string>;
+var
+  LLine, LName, LValue: string;
+  LEqualAt, LCommentAt: Integer;
+begin
+  Result := nil;
+  if not FileExists(AFileName) then
+    Exit;
+
+  Result := TDictionary<string, string>.Create;
+  try
+    for LLine in TFile.ReadAllLines(AFileName, TEncoding.UTF8) do
+    begin
+      LValue := LLine.Trim([' ', #9, #$FEFF]); // #$FEFF: a BOM ReadAllLines may leave
+      if (LValue = '') or LValue.StartsWith('#') then
+        Continue;
+      if LValue.StartsWith('export ') then
+        LValue := LValue.Substring(Length('export ')).TrimLeft;
+
+      LEqualAt := Pos('=', LValue);
+      if LEqualAt < 2 then
+        Continue;
+      LName := Copy(LValue, 1, LEqualAt - 1).Trim;
+      LValue := Copy(LValue, LEqualAt + 1, MaxInt).Trim;
+
+      if (Length(LValue) >= 2) and CharInSet(LValue[1], ['"', '''']) and (LValue[Length(LValue)] = LValue[1]) then
+        LValue := Copy(LValue, 2, Length(LValue) - 2)
+      else
+      begin
+        LCommentAt := Pos(' #', LValue); // a comment after an unquoted value
+        if LCommentAt > 0 then
+          LValue := Copy(LValue, 1, LCommentAt - 1).TrimRight;
+      end;
+
+      Result.AddOrSetValue(LName, LValue);
+    end;
+  except
+    Result.Free;
+    raise;
   end;
 end;
 
@@ -101,7 +234,7 @@ end;
 // AFileNames: the file of AIniFile, preceded by the files including it (to detect cycles)
 class procedure TMARSParametersIniFileReaderWriter.LoadIniFile(
   const AParameters: TMARSParameters; const AIniFile: TMemIniFile;
-  const AFileNames: TArray<string>);
+  const AFileNames: TArray<string>; const ALookup: TFunc<string, string>);
 var
   LSections: TStringList;
   LSection: string;
@@ -122,8 +255,7 @@ begin
     AIniFile.ReadSectionValues(INCLUDE_SECTION, LValues);
     for LIndex := 0 to LValues.Count-1 do
     begin
-      LValue := LValues.ValueFromIndex[LIndex].Trim;
-      if LValue = '' then
+      if not ExpandReferences(LValues.ValueFromIndex[LIndex].Trim, ALookup, LValue) or (LValue = '') then
         Continue;
 
       LIncludedFileName := ResolveIncludeFileName(LValue, LFileName);
@@ -136,7 +268,7 @@ begin
 
       LIncludedIniFile := TMemIniFile.Create(LIncludedFileName);
       try
-        LoadIniFile(AParameters, LIncludedIniFile, AFileNames + [LIncludedFileName]);
+        LoadIniFile(AParameters, LIncludedIniFile, AFileNames + [LIncludedFileName], ALookup);
       finally
         LIncludedIniFile.Free;
       end;
@@ -148,7 +280,8 @@ begin
     for LIndex := 0 to LValues.Count-1 do
     begin
       LName := LValues.Names[LIndex];
-      LValue := LValues.ValueFromIndex[LIndex];
+      if not ExpandReferences(LValues.ValueFromIndex[LIndex], ALookup, LValue) then
+        Continue;
 
       AParameters.SetValueIgnoringCase(LName, GuessTValueFromString(LValue), LValue);
     end;
@@ -166,7 +299,8 @@ begin
         for LIndex := 0 to LValues.Count-1 do
         begin
           LName := LValues.Names[LIndex];
-          LValue := LValues.ValueFromIndex[LIndex];
+          if not ExpandReferences(LValues.ValueFromIndex[LIndex], ALookup, LValue) then
+            Continue;
 
           LParameterName := TMARSParameters.CombineSliceAndParamName(LSection, LName);
 

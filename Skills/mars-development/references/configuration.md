@@ -12,6 +12,7 @@ FEngine.Parameters.LoadFromIniFile; // MARS.Utils.Parameters.IniFile
 
 - File: same path/name as the executable with `.ini` extension, overridable with the command-line switch `-configFileName <file>`.
 - Shared configuration: an `[Include]` section lists files loaded before the current one (`Base=..\BaseConfiguration.ini`; paths relative to the including file; nested includes allowed, cycles and missing included files raise `EMARSParametersIniFileException`). The including file wins; `[Include]` is not a parameters section.
+- Environment variables: a value can be `${NAME}` or `${NAME:-default}` (`DefaultApp.JWT.Secret=${JWT_SECRET}`, `Port=${PORT:-8080}`), also inside a longer value; `$${` is a literal `${`. A value whose variable is not set and has no default is ignored (as if commented). Values come from the process environment, then from a `.env` file (dotenv format: `NAME=value`, `#` comments, optional `export`, quotes) in the folder of the ini file; keep `.env` out of git.
 - Names read from ini files are case insensitive (`jwt.secret` = `JWT.Secret`); names read from JSON stay case sensitive.
 - Section: the engine name — `[DefaultEngine]` unless a custom name was passed to `TMARSEngine.Create`.
 - Application-scoped values use the application *name* as prefix inside the same section: `DefaultApp.JWT.Secret=...` targets the application registered as `'DefaultApp'`.

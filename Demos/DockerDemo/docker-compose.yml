@@ -8,7 +8,8 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
-    # Secrets out of the image: a Server.ini of yours, with DefaultApp.JWT.Secret set
-    # (i.e. openssl rand -hex 32), replaces the one of the image
-    # volumes:
-    #   - ./config/Server.ini:/app/Server.ini:ro
+    # Secrets out of the image: bin/Server.ini has DefaultApp.JWT.Secret=${JWT_SECRET}, the
+    # value comes from the shell or from a .env file next to this one (not in git):
+    #   JWT_SECRET=...   (i.e. openssl rand -hex 32)
+    environment:
+      - JWT_SECRET
