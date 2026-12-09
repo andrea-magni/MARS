@@ -45,7 +45,6 @@ uses
 , MARS.Core.Registry
 , MARS.Core.Utils
 , MARS.Core.Exceptions
-, CodeSiteLogging
 ;
 
 { THelloWorldResource }

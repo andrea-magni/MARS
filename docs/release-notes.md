@@ -12,6 +12,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- SSEDemo: the Linux daemon did not compile, `CodeSiteLogging` (not available on Linux, and not used) was in the uses of `Server.Resources.HelloWorld` ([#365](https://github.com/andrea-magni/MARS/issues/365))
 - Setup: a silent install (`/SILENT`, `/VERYSILENT`) no longer opens the samples folder and the online documentation at the end ([#363](https://github.com/andrea-magni/MARS/issues/363))
 - `QueryParam`, `FormParam` and `FormParams`: a parameter missing from the request left the value of the argument undefined instead of giving the default of its type. On Linux64 the request ended in an access violation and a `500` ([#361](https://github.com/andrea-magni/MARS/issues/361))
 - Server-sent events on the Indy host: the stream of the response was freed twice at the end of the request, by WebBroker and by Indy, which also wrote it after the first free. Unnoticed on Windows, on Linux it ended in access violations and in a "Runtime error 231". The stream is now freed once ([#359](https://github.com/andrea-magni/MARS/issues/359))
