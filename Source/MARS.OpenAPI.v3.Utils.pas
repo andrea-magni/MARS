@@ -88,9 +88,16 @@ begin
       JWT_AUTHENTICATIONFAILEDSTATUS_PARAM, JWT_AUTHENTICATIONFAILEDSTATUS_PARAM_DEFAULT).AsInteger;
     LOpenAPI.ReadInfoFromParams(AEngine.Parameters);
 
-    LServer := LOpenAPI.AddServerFromEngine(AEngine);
-
     LApplicationBasePath := TMARSURL.EnsureFirstPathDelimiter(AApplication.BasePath);
+
+    // first a URL relative to the document: the documentation pages ("Try it") call the server
+    // they were loaded from, whatever its host, port and scheme (Docker, reverse proxy) (#366)
+    LServer := LOpenAPI.AddServer;
+    LServer.url := TMARSURL.CombinePath([AEngine.BasePath, AApplication.BasePath], True);
+    LServer.description := 'The server of this document';
+
+    // then the absolute one, for tools and generated clients
+    LServer := LOpenAPI.AddServerFromEngine(AEngine);
     if LApplicationBasePath <> '' then
     begin
       LServer.url := LServer.url + '{application}';

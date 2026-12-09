@@ -67,6 +67,13 @@ GET /rest/default/www/           → Swagger UI, pointed at the spec
 GET /rest/default/docs           → Stoplight Elements, pointed at the spec
 ```
 
+The document lists two `servers`. The first is relative (`/rest/default`, the base paths of the
+engine and of the application): OpenAPI resolves it against the URL of the document, so "Try it"
+of Swagger UI and of Elements calls the server the page was loaded from, whatever its host, port
+and scheme, also in a container published on another port or behind a reverse proxy that keeps
+the path. The second is absolute, `{protocol}://{hostname}:{port}{engine}{application}`, with
+`localhost` and the `Port` of the engine as defaults, for tools and generated clients.
+
 ## Stoplight Elements
 
 [Stoplight Elements](https://stoplight.io/open-source/elements) is an open source alternative to

@@ -63,6 +63,8 @@ type
     [Test] procedure HeadersOfResourcesAndApplication;
     // #308: a media type added twice to a request body (two methods on one path and verb)
     [Test] procedure RequestBodyContentAddedTwice;
+    // #366: the first server is relative to the document, the templated one follows
+    [Test] procedure ServersOfTheDocument;
 {$IFDEF MARS_YAML}
     [Test] procedure SecurityAsYAML;
     [Test] procedure StringsStayStringsInYAML;
@@ -113,6 +115,25 @@ begin
     end;
   finally
     LOpenAPI.Free;
+  end;
+end;
+
+procedure TMARSOpenAPI3Test.ServersOfTheDocument;
+begin
+  var LEngine := TDefaultEngine.Create;
+  try
+    var LOpenAPI := TOpenAPI.BuildFrom(LEngine.Engine, LEngine.Engine.ApplicationByName('DefaultApp'));
+    try
+      Assert.AreEqual(2, LOpenAPI.servers.Count);
+      Assert.AreEqual('/rest/default', LOpenAPI.servers[0].url, 'relative: engine and application base paths');
+      Assert.AreEqual(0, LOpenAPI.servers[0].variables.Count);
+      Assert.AreEqual('{protocol}://{hostname}:{port}{engine}{application}', LOpenAPI.servers[1].url);
+      Assert.AreEqual('/default', LOpenAPI.servers[1].variables['application'].default);
+    finally
+      LOpenAPI.Free;
+    end;
+  finally
+    LEngine.Free;
   end;
 end;
 
