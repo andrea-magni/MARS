@@ -146,6 +146,37 @@ JWT_SECRET=0b5c...e1
 DB_PASSWORD=secret
 ```
 
+### Secret files
+
+Docker (`secrets:` of compose and Swarm) and Kubernetes (a Secret mounted as a volume) hand
+secrets to a container as files rather than variables, which `docker inspect` and the child
+processes do not see. `${file:PATH}` is the content of a file:
+
+```ini
+[DefaultEngine]
+DefaultApp.JWT.Secret=${file:/run/secrets/jwt_secret}
+FireDAC.MAIN_DB.Password=${file:secrets/db_password}
+```
+
+- the line breaks and spaces at the end are removed (`echo secret > file` adds one), and so is a
+  UTF-8 BOM;
+- a relative path starts from the folder of the `.ini` file (the main one, as for `.env`);
+- a missing (or empty) file counts as a variable that is not set: the line is ignored, or
+  `${file:PATH:-default}` gives the default. So the same `.ini` file works where there is no
+  secret file, i.e. in development;
+- a file that is there but cannot be read stops the loading with an error naming the file;
+- a path cannot contain `}`.
+
+```yaml
+# docker-compose.yml
+services:
+  api:
+    secrets: [jwt_secret]       # mounted as /run/secrets/jwt_secret
+secrets:
+  jwt_secret:
+    file: ./jwt_secret.txt      # not in git
+```
+
 ## Names are case insensitive in `.ini` files
 
 Like the `.ini` files themselves, the parameters read from them ignore case: `jwt.secret` in the

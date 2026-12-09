@@ -147,6 +147,7 @@ type
     [Test] procedure OpenAPIInfoFromNumbersIsText;
     [Test] procedure AsTextIsInvariant;
     [Test] procedure EnvironmentReferences;
+    [Test] procedure FileReferences;
   end;
 
 implementation
@@ -417,9 +418,38 @@ begin
   end;
 end;
 
+procedure TMARSParametersIniFixture.FileReferences;
+begin
+  TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Project\secrets'));
+  TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Absolute'));
+  WriteIni('Project\secrets\jwt_secret', 'file-secret' + sLineBreak); // with a BOM, as echo > file adds a line break
+  var LAbsolute := WriteIni('Absolute\db_password', 'db-secret');
+  var LProjectIni := WriteIni('Project\Project.ini', Format('''
+    [DefaultEngine]
+    DefaultApp.JWT.Secret=${file:secrets/jwt_secret}
+    Password=${file:%s}
+    Mixed=user:${file:secrets/jwt_secret}@host
+    Missing=${file:secrets/missing}
+    MissingDefault=${file:secrets/missing:-fallback}
+    ''', [LAbsolute]));
+
+  var LParameters := TMARSParameters.Create('DefaultEngine');
+  try
+    TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
+
+    Assert.AreEqual('file-secret', LParameters.ByName('DefaultApp.JWT.Secret').AsString, 'relative path, trimmed');
+    Assert.AreEqual('db-secret', LParameters.ByName('Password').AsString, 'absolute path');
+    Assert.AreEqual('user:file-secret@host', LParameters.ByName('Mixed').AsString, 'inside a text');
+    Assert.IsFalse(LParameters.ContainsParam('Missing'), 'missing file, no default: ignored');
+    Assert.AreEqual('fallback', LParameters.ByName('MissingDefault').AsString, 'missing file: the default');
+  finally
+    LParameters.Free;
+  end;
+end;
+
 procedure TMARSParametersIniFixture.Setup;
 begin
-  FFolder := TPath.Combine(TPath.GetTempPath, 'MARSParametersIni-' + TGUID.NewGuid.ToString);
+  FFolder := TPath.Combine(TPath.GetTempPath, 'MARSParametersIni-' + TGUID.NewGuid.ToString.Trim(['{', '}'])); // no braces: a } would close a ${file:...}
   TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Project'));
 end;
 

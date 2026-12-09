@@ -31,13 +31,20 @@ type
     // A value referring to a variable that is not set (and has no default) is ignored,
     // as if the line were commented. The variables of the process win over the ones of a
     // .env file (DOTENV_FILE_NAME) in the folder of the ini file, if there is one.
+    // ${file:PATH} is the content of a file (a Docker/Kubernetes secret), without the trailing
+    // line breaks; a missing file counts as not set; relative paths start from the folder of the
+    // ini file:
+    //   DefaultApp.JWT.Secret=${file:/run/secrets/jwt_secret}
     const DOTENV_FILE_NAME = '.env';
+    const FILE_REFERENCE_PREFIX = 'file:';
 
     // the text of AValue with its ${...} references replaced; False when one of them has no value
     class function ExpandReferences(const AValue: string; const ALookup: TFunc<string, string>;
       out AExpanded: string): Boolean;
     // the KEY=VALUE lines of a .env file (# comments, optional export and quotes); nil if no file
     class function LoadDotEnv(const AFileName: string): TDictionary<string, string>;
+    // the content of a secret file, trimmed at the end; '' if there is no file
+    class function ReadSecretFile(const AFileName: string): string;
 
     class procedure Load(const AParameters: TMARSParameters;
       const AIniFileName: string = ''; const ABeforeLoad: TProc<TMemIniFile> = nil);
@@ -92,9 +99,11 @@ var
   LFileName: string;
   LIniFile: TMemIniFile;
   LDotEnv: TDictionary<string, string>;
+  LFolder: string;
 begin
   LFileName := GetActualFileName(AIniFileName);
-  LDotEnv := LoadDotEnv(TPath.Combine(ExtractFilePath(ExpandFileName(LFileName)), DOTENV_FILE_NAME));
+  LFolder := ExtractFilePath(ExpandFileName(LFileName));
+  LDotEnv := LoadDotEnv(TPath.Combine(LFolder, DOTENV_FILE_NAME));
   try
     LIniFile := TMemIniFile.Create(LFileName);
     try
@@ -104,6 +113,9 @@ begin
       LoadIniFile(AParameters, LIniFile, [ExpandFileName(LFileName)]
       , function (AName: string): string
         begin
+          if AName.StartsWith(FILE_REFERENCE_PREFIX, True) then
+            Exit(ReadSecretFile(TPath.Combine(LFolder, AName.Substring(Length(FILE_REFERENCE_PREFIX)))));
+
           Result := GetEnvironmentVariable(AName);
           if (Result = '') and Assigned(LDotEnv) then
             LDotEnv.TryGetValue(AName, Result);
@@ -220,6 +232,20 @@ begin
     Result.Free;
     raise;
   end;
+end;
+
+class function TMARSParametersIniFileReaderWriter.ReadSecretFile(const AFileName: string): string;
+begin
+  Result := '';
+  if not FileExists(AFileName) then
+    Exit;
+  try
+    Result := TFile.ReadAllText(AFileName, TEncoding.UTF8);
+  except
+    on E: Exception do // a secret that is there but cannot be read must not be skipped silently
+      raise EMARSParametersIniFileException.CreateFmt('Cannot read the secret file %s: %s', [AFileName, E.Message]);
+  end;
+  Result := Result.TrimLeft([#$FEFF]).TrimRight;
 end;
 
 class function TMARSParametersIniFileReaderWriter.ResolveIncludeFileName(
