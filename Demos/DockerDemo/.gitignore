@@ -2,3 +2,4 @@
 bin/DockerDemoServerDaemon
 bin/DockerDemoServerConsoleApplication
 config/
+bin/www/

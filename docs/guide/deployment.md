@@ -60,7 +60,7 @@ Next to the executable:
 The `.ini` files are found next to the executable whatever the working directory, so services and daemons read them too.
 
 ::: warning Static files and paths
-The templates serve Swagger UI from the `www` folder of MARS with a relative Windows path (`RootFolder('{bin}\..\..\..\www\swagger-ui-3.52.5-dist', True)`), which works on the development machine only. For a deployment copy the folder next to the executable and use a portable path, for example:
+The templates serve Swagger UI from the `www` folder of MARS on Windows (`RootFolder('{bin}\..\..\..\www\swagger-ui-3.52.5-dist', True)`), which works on the development machine only, and from `www` next to the daemon on Linux (`{bin}www`: `docker-build.bat` copies it there for Docker). For a Windows deployment copy the folder next to the executable and use a portable path, for example:
 
 ```pascal
 [Path('www/{*}'), RootFolder('{bin}' + PathDelim + 'www', True), MetaVisible(False)]
@@ -126,8 +126,8 @@ journalctl -u myproject -f
 
 A project created with MARSCmd from a template is ready for Docker: next to its projects it has a `Dockerfile` (the Linux64 daemon in foreground, a non-root user), a `docker-compose.yml`, a `.dockerignore` and `docker-build.bat`.
 
-1. On Windows, run `docker-build.bat`: it builds the Linux64 daemon (Release) into `bin` from the command line. It needs RAD Studio with the Linux64 platform and a Linux SDK, no PAServer and no Linux machine; it finds RAD Studio by itself, or run it from the RAD Studio Command Prompt.
-2. Where Docker runs, in the folder of the project (the build needs only `Dockerfile`, `docker-compose.yml`, `.dockerignore`, and in `bin` the daemon, its `.ini` and `Server.ini`):
+1. On Windows, run `docker-build.bat`: it builds the Linux64 daemon (Release) into `bin` from the command line, and copies Swagger UI from the MARS folder to `bin\www`. It needs RAD Studio with the Linux64 platform and a Linux SDK, no PAServer and no Linux machine; it finds RAD Studio by itself, or run it from the RAD Studio Command Prompt.
+2. Where Docker runs, in the folder of the project (the build needs only `Dockerfile`, `docker-compose.yml`, `.dockerignore`, and in `bin` the daemon, its `.ini`, `Server.ini` and `www`):
 
    ```bash
    docker compose up -d --build

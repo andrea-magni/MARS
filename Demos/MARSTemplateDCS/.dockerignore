@@ -1,5 +1,6 @@
-# the image needs only the Linux64 daemon and its ini files
+# the image needs only the Linux64 daemon, its ini files and Swagger UI
 *
 !bin/MARSTemplateServerDCSDaemon
 !bin/MARSTemplateServerDCSDaemon.ini
 !bin/Server.ini
+!bin/www

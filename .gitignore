@@ -66,5 +66,8 @@ Android
 *_nonshared.a
 update_from_MARS.bat
 
+# Swagger UI copied next to the Linux daemon by docker-build.bat
+Demos/MARSTemplate*/bin/www/
+
 # dotenv files: secrets of the developer (see docs/reference/parameters.md)
 .env

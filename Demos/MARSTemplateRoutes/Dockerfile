@@ -19,6 +19,8 @@ FROM --platform=linux/amd64 ubuntu:24.04
 WORKDIR /app
 COPY bin/MARSTemplateServerDaemon bin/MARSTemplateServerDaemon.ini bin/Server.ini /app/
 RUN chmod +x /app/MARSTemplateServerDaemon
+# Swagger UI (<application>/www/), served from bin/www on Linux
+COPY bin/www /app/www
 
 # not as root
 RUN useradd --system --no-create-home mars && chown -R mars /app
