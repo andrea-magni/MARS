@@ -24,9 +24,9 @@ type
     function GetOpenAPI([Context] AOpenAPI: TOpenAPI): TOpenAPI;
   end;
 
-  // Swagger UI: on Windows from the www folder of MARS, on Linux from bin/www next to the daemon
-  // (docker-build.bat copies it there, the Dockerfile puts it in the image) (#368)
-  [Path('www/{*}'), RootFolder({$IFDEF LINUX}'{bin}www'{$ELSE}'{bin}\..\..\..\www\swagger-ui-3.52.5-dist'{$ENDIF}, True), MetaVisible(False)]
+  // Swagger UI: on Windows from the www folder of MARS, on Linux and macOS from www next to the executable
+  // (docker-build.bat copies it there, the Dockerfile puts it in the image) (#368, #369)
+  [Path('www/{*}'), RootFolder({$IFDEF MSWINDOWS}'{bin}\..\..\..\www\swagger-ui-3.52.5-dist'{$ELSE}'{bin}www'{$ENDIF}, True), MetaVisible(False)]
   TStaticContentResource = class(TFileSystemResource)
   end;
 

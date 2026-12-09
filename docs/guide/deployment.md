@@ -60,7 +60,7 @@ Next to the executable:
 The `.ini` files are found next to the executable whatever the working directory, so services and daemons read them too.
 
 ::: warning Static files and paths
-The templates serve Swagger UI from the `www` folder of MARS on Windows (`RootFolder('{bin}\..\..\..\www\swagger-ui-3.52.5-dist', True)`), which works on the development machine only, and from `www` next to the daemon on Linux (`{bin}www`: `docker-build.bat` copies it there for Docker). For a Windows deployment copy the folder next to the executable and use a portable path, for example:
+The templates serve Swagger UI from the `www` folder of MARS on Windows (`RootFolder('{bin}\..\..\..\www\swagger-ui-3.52.5-dist', True)`), which works on the development machine only, and from `www` next to the executable on Linux and macOS (`{bin}www`: `docker-build.bat` copies it there for Docker). For a Windows deployment copy the folder next to the executable and use a portable path, for example:
 
 ```pascal
 [Path('www/{*}'), RootFolder('{bin}' + PathDelim + 'www', True), MetaVisible(False)]
