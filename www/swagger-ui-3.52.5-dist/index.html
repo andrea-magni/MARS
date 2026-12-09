@@ -48,7 +48,7 @@
 
     window.onload = function() {
       // Begin Swagger UI call region
-      let lOpenAPIResourceURL = getParameterByName('openAPIURL') || "http://localhost:8080/rest/default/helloworld/openapi";
+      let lOpenAPIResourceURL = getParameterByName('openAPIURL') || "../openapi"; // the document of the application serving this page
       const ui = SwaggerUIBundle({
         url: lOpenAPIResourceURL,
         dom_id: '#swagger-ui',

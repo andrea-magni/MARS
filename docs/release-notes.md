@@ -12,6 +12,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- Swagger UI (`www/swagger-ui-3.52.5-dist`): without the `openAPIURL` parameter the page loaded the document from `http://localhost:8080/rest/default/helloworld/openapi`, a wrong path on the machine of the user. Now it loads `../openapi`, the document of the application serving the page ([#367](https://github.com/andrea-magni/MARS/issues/367))
 - OpenAPI: "Try it" of the documentation pages (Swagger UI, Stoplight Elements) called `http://localhost:<Port>`, so it failed on any remote server, in a container published on another port and behind a reverse proxy. The first entry of `servers` is now relative to the document (`/rest/default`), the templated one follows. [OpenAPI ▸ Exposing the spec](/features/openapi#exposing-the-spec) ([#366](https://github.com/andrea-magni/MARS/issues/366))
 - SSEDemo: the Linux daemon did not compile, `CodeSiteLogging` (not available on Linux, and not used) was in the uses of `Server.Resources.HelloWorld` ([#365](https://github.com/andrea-magni/MARS/issues/365))
 - Setup: a silent install (`/SILENT`, `/VERYSILENT`) no longer opens the samples folder and the online documentation at the end ([#363](https://github.com/andrea-magni/MARS/issues/363))
