@@ -173,23 +173,18 @@ begin
   ReadParameterHeaders(AApplication.Parameters, FApplicationHeaders);
 
   LApplicationMetadata := TMARSApplicationMetadata.Create(FMetadata);
-  try
-    LApplicationMetadata.Name := AApplication.Name;
-    LApplicationMetadata.Path := AApplication.BasePath;
-    FDefaultProduces := string.Join(',', TMARSMessageBodyRegistry.GetDefaultProduces(AApplication));
+  LApplicationMetadata.Name := AApplication.Name;
+  LApplicationMetadata.Path := AApplication.BasePath;
+  FDefaultProduces := string.Join(',', TMARSMessageBodyRegistry.GetDefaultProduces(AApplication));
 
-    AApplication.EnumerateResources(
-      procedure (APath: string; AConstructorInfo: TMARSConstructorInfo)
-      begin
-        ReadResource(AApplication, LApplicationMetadata, APath, AConstructorInfo);
-      end
-    );
+  AApplication.EnumerateResources(
+    procedure (APath: string; AConstructorInfo: TMARSConstructorInfo)
+    begin
+      ReadResource(AApplication, LApplicationMetadata, APath, AConstructorInfo);
+    end
+  );
 
-    ReadRoutes(AApplication, LApplicationMetadata);
-  except
-    LApplicationMetadata.Free;
-    raise;
-  end;
+  ReadRoutes(AApplication, LApplicationMetadata);
 end;
 
 procedure TMARSMetadataReader.ReadMethod(
@@ -205,101 +200,91 @@ var
   LResPathParamMetadata: TMARSRequestParamMetadata;
 begin
   LMethodMetadata := TMARSMethodMetadata.Create(AResourceMetadata);
-  try
-    LMethodMetadata.RttiMethod := AMethod;
-    LMethodMetadata.Name := AMethod.Name;
-    LMethodMetadata.Path := PathAttribute.RetrieveValue(AMethod);
-    LMethodMetadata.Summary := MetaSummaryAttribute.RetrieveText(AMethod);
-    LMethodMetadata.Description := MetaDescriptionAttribute.RetrieveText(AMethod);
-    LMethodMetadata.Visible := MetaVisibleAttribute.RetrieveValue(AMethod, True);
-    LMetaResult := AMethod.GetAttribute<MetaResultAttribute>;
-    if Assigned(LMetaResult) then
+  LMethodMetadata.RttiMethod := AMethod;
+  LMethodMetadata.Name := AMethod.Name;
+  LMethodMetadata.Path := PathAttribute.RetrieveValue(AMethod);
+  LMethodMetadata.Summary := MetaSummaryAttribute.RetrieveText(AMethod);
+  LMethodMetadata.Description := MetaDescriptionAttribute.RetrieveText(AMethod);
+  LMethodMetadata.Visible := MetaVisibleAttribute.RetrieveValue(AMethod, True);
+  LMetaResult := AMethod.GetAttribute<MetaResultAttribute>;
+  if Assigned(LMetaResult) then
+  begin
+    LMethodMetadata.ResultType := LMetaResult.FindType;
+    LMethodMetadata.ResultIsArray := LMetaResult.IsArray;
+    LMethodMetadata.ResultDescription := LMetaResult.Description;
+  end;
+
+  LMethodMetadata.DataType := '';
+  if (AMethod.MethodKind in [mkFunction, mkClassFunction]) then
+  begin
+    LMethodMetadata.DataType := AMethod.ReturnType.QualifiedNameOrName;
+    LMethodMetadata.DataTypeRttiType := AMethod.ReturnType;
+  end;
+
+  AMethod.ForEachAttribute<HttpMethodAttribute>(
+    procedure (Attribute: HttpMethodAttribute)
     begin
-      LMethodMetadata.ResultType := LMetaResult.FindType;
-      LMethodMetadata.ResultIsArray := LMetaResult.IsArray;
-      LMethodMetadata.ResultDescription := LMetaResult.Description;
-    end;
+      LMethodMetadata.HttpMethod := SmartConcat([LMethodMetadata.HttpMethod, Attribute.HttpMethodName]);
+    end);
 
-    LMethodMetadata.DataType := '';
-    if (AMethod.MethodKind in [mkFunction, mkClassFunction]) then
+  AMethod.ForEachAttribute<ProducesAttribute>(
+    procedure (Attribute: ProducesAttribute)
     begin
-      LMethodMetadata.DataType := AMethod.ReturnType.QualifiedName;
-      LMethodMetadata.DataTypeRttiType := AMethod.ReturnType;
-    end;
+      LMethodMetadata.Produces := SmartConcat([LMethodMetadata.Produces, Attribute.Value]);
+    end);
+  if LMethodMetadata.Produces.IsEmpty then
+    LMethodMetadata.Produces := AResourceMetadata.Produces
+  else if not AResourceMetadata.Produces.IsEmpty then
+    LMethodMetadata.Produces := SmartConcat([LMethodMetadata.Produces, AResourceMetadata.Produces]);
+  LMethodMetadata.Produces := SmartConcat(TMARSStringArray(LMethodMetadata.Produces.Split([','])).RemoveDuplicates, ',');
+  if LMethodMetadata.Produces.IsEmpty then
+    LMethodMetadata.Produces := FDefaultProduces;
 
-    AMethod.ForEachAttribute<HttpMethodAttribute>(
-      procedure (Attribute: HttpMethodAttribute)
-      begin
-        LMethodMetadata.HttpMethod := SmartConcat([LMethodMetadata.HttpMethod, Attribute.HttpMethodName]);
-      end);
-
-    AMethod.ForEachAttribute<ProducesAttribute>(
-      procedure (Attribute: ProducesAttribute)
-      begin
-        LMethodMetadata.Produces := SmartConcat([LMethodMetadata.Produces, Attribute.Value]);
-      end);
-    if LMethodMetadata.Produces.IsEmpty then
-      LMethodMetadata.Produces := AResourceMetadata.Produces
-    else if not AResourceMetadata.Produces.IsEmpty then
-      LMethodMetadata.Produces := SmartConcat([LMethodMetadata.Produces, AResourceMetadata.Produces]);
-    LMethodMetadata.Produces := SmartConcat(TMARSStringArray(LMethodMetadata.Produces.Split([','])).RemoveDuplicates, ',');
-    if LMethodMetadata.Produces.IsEmpty then
-      LMethodMetadata.Produces := FDefaultProduces;
-
-    AMethod.ForEachAttribute<ConsumesAttribute>(
-      procedure (Attribute: ConsumesAttribute)
-      begin
-        LMethodMetadata.Consumes := SmartConcat([LMethodMetadata.Consumes, Attribute.Value]);
-        LMethodMetadata.OwnConsumes := True;
-      end);
-    if LMethodMetadata.Consumes.IsEmpty then
-      LMethodMetadata.Consumes := AResourceMetadata.Consumes
-    else if not AResourceMetadata.Consumes.IsEmpty then
-      LMethodMetadata.Consumes := SmartConcat([LMethodMetadata.Consumes, AResourceMetadata.Consumes]);
-    LMethodMetadata.Consumes := SmartConcat(TMARSStringArray(LMethodMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
-
-     AMethod.ForEachAttribute<AuthorizationAttribute>(
-      procedure (Attribute: AuthorizationAttribute)
-      begin
-        LMethodMetadata.Authorization :=  SmartConcat([LMethodMetadata.Authorization, Attribute.ToString]);
-      end);
-
-    // Path params due to resource URL prototype
-    LResPathParams := TMARSURL.ExtractPathParams(AResourceMetadata.Path);
-    for LResPathParam in LResPathParams do
+  AMethod.ForEachAttribute<ConsumesAttribute>(
+    procedure (Attribute: ConsumesAttribute)
     begin
-      LResPathParamMetadata := TMARSRequestParamMetadata.Create(LMethodMetadata);
-      try
+      LMethodMetadata.Consumes := SmartConcat([LMethodMetadata.Consumes, Attribute.Value]);
+      LMethodMetadata.OwnConsumes := True;
+    end);
+  if LMethodMetadata.Consumes.IsEmpty then
+    LMethodMetadata.Consumes := AResourceMetadata.Consumes
+  else if not AResourceMetadata.Consumes.IsEmpty then
+    LMethodMetadata.Consumes := SmartConcat([LMethodMetadata.Consumes, AResourceMetadata.Consumes]);
+  LMethodMetadata.Consumes := SmartConcat(TMARSStringArray(LMethodMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
+
+   AMethod.ForEachAttribute<AuthorizationAttribute>(
+    procedure (Attribute: AuthorizationAttribute)
+    begin
+      LMethodMetadata.Authorization :=  SmartConcat([LMethodMetadata.Authorization, Attribute.ToString]);
+    end);
+
+  // Path params due to resource URL prototype
+  LResPathParams := TMARSURL.ExtractPathParams(AResourceMetadata.Path);
+  for LResPathParam in LResPathParams do
+  begin
+    LResPathParamMetadata := TMARSRequestParamMetadata.Create(LMethodMetadata);
 //        LResPathParamMetadata.Summary := '';
 //        LResPathParamMetadata.Description := '';
-        LResPathParamMetadata.Kind := 'PathParam';
-        LResPathParamMetadata.SwaggerKind := 'path';
-        LResPathParamMetadata.Name := LResPathParam;
-        LResPathParamMetadata.DataType := 'string';
-        LResPathParamMetadata.DataTypeRttiType := TRttiContext.Create.GetType(TypeInfo(string));
-        LResPathParamMetadata.Required := true;
-      except
-        LResPathParamMetadata.Free;
-        raise;
-      end;
-    end;
-
-    // params due to method's parameters (annotated with attributes)
-    LParameters := AMethod.GetParameters;
-    for LParameter in LParameters do
-      ReadParameter(AResourceMetadata, LMethodMetadata, LParameter, AMethod);
-
-    // params of the resource (fields and properties), headers for the documentation
-    ReadMemberParameters(AResourceMetadata, LMethodMetadata);
-    ReadMetaHeaders(LMethodMetadata,
-      MetaHeadersOf(AMethod.GetAttributes + AResourceMetadata.RttiType.GetAttributes));
-
-    LPathFullPath := TMARSURL.CombinePath([AResourceMetadata.Path, LMethodMetadata.Path]);
-    AResourceMetadata.GetParent.AddPath(LPathFullPath, LMethodMetadata);
-  except
-    LMethodMetadata.Free;
-    raise;
+    LResPathParamMetadata.Kind := 'PathParam';
+    LResPathParamMetadata.SwaggerKind := 'path';
+    LResPathParamMetadata.Name := LResPathParam;
+    LResPathParamMetadata.DataType := 'string';
+    LResPathParamMetadata.DataTypeRttiType := TRttiContext.Create.GetType(TypeInfo(string));
+    LResPathParamMetadata.Required := true;
   end;
+
+  // params due to method's parameters (annotated with attributes)
+  LParameters := AMethod.GetParameters;
+  for LParameter in LParameters do
+    ReadParameter(AResourceMetadata, LMethodMetadata, LParameter, AMethod);
+
+  // params of the resource (fields and properties), headers for the documentation
+  ReadMemberParameters(AResourceMetadata, LMethodMetadata);
+  ReadMetaHeaders(LMethodMetadata,
+    MetaHeadersOf(AMethod.GetAttributes + AResourceMetadata.RttiType.GetAttributes));
+
+  LPathFullPath := TMARSURL.CombinePath([AResourceMetadata.Path, LMethodMetadata.Path]);
+  AResourceMetadata.GetParent.AddPath(LPathFullPath, LMethodMetadata);
 end;
 
 procedure TMARSMetadataReader.ReadParameter(
@@ -313,38 +298,33 @@ begin
       LRequestParamMetadata: TMARSRequestParamMetadata;
     begin
       LRequestParamMetadata := TMARSRequestParamMetadata.Create(AMethodMetadata);
-      try
-        LRequestParamMetadata.RttiParameter := AParameter;
-        LRequestParamMetadata.RttiObject := AParameter;
-        LRequestParamMetadata.Summary := '';
-        AMethod.HasAttribute<MetaSummaryAttribute>(
-          procedure (Attribute: MetaSummaryAttribute)
-          begin
-            LRequestParamMetadata.Summary := Attribute.Text;
-          end
-        );
+      LRequestParamMetadata.RttiParameter := AParameter;
+      LRequestParamMetadata.RttiObject := AParameter;
+      LRequestParamMetadata.Summary := '';
+      AMethod.HasAttribute<MetaSummaryAttribute>(
+        procedure (Attribute: MetaSummaryAttribute)
+        begin
+          LRequestParamMetadata.Summary := Attribute.Text;
+        end
+      );
 
-        LRequestParamMetadata.Description := '';
-        AParameter.HasAttribute<MetaDescriptionAttribute>(
-          procedure (Attribute: MetaDescriptionAttribute)
-          begin
-            LRequestParamMetadata.Description := Attribute.Text;
-          end
-        );
+      LRequestParamMetadata.Description := '';
+      AParameter.HasAttribute<MetaDescriptionAttribute>(
+        procedure (Attribute: MetaDescriptionAttribute)
+        begin
+          LRequestParamMetadata.Description := Attribute.Text;
+        end
+      );
 
-        LRequestParamMetadata.Kind := AAttribute.Kind;
-        LRequestParamMetadata.SwaggerKind := AAttribute.SwaggerKind;
-        if AAttribute is NamedRequestParamAttribute then
-          LRequestParamMetadata.Name := NamedRequestParamAttribute(AAttribute).Name;
-        if LRequestParamMetadata.Name.IsEmpty then
-          LRequestParamMetadata.Name := AParameter.Name;
-        LRequestParamMetadata.DataType := AParameter.ParamType.QualifiedName;
-        LRequestParamMetadata.DataTypeRttiType := AParameter.ParamType;
-        LRequestParamMetadata.Required := AAttribute.IsRequired(AParameter);
-      except
-        LRequestParamMetadata.Free;
-        raise;
-      end;
+      LRequestParamMetadata.Kind := AAttribute.Kind;
+      LRequestParamMetadata.SwaggerKind := AAttribute.SwaggerKind;
+      if AAttribute is NamedRequestParamAttribute then
+        LRequestParamMetadata.Name := NamedRequestParamAttribute(AAttribute).Name;
+      if LRequestParamMetadata.Name.IsEmpty then
+        LRequestParamMetadata.Name := AParameter.Name;
+      LRequestParamMetadata.DataType := AParameter.ParamType.QualifiedNameOrName;
+      LRequestParamMetadata.DataTypeRttiType := AParameter.ParamType;
+      LRequestParamMetadata.Required := AAttribute.IsRequired(AParameter);
     end
   );
 end;
@@ -408,20 +388,15 @@ begin
         ReadRouteAttributes(LRoute.GroupAttributes, LProduces, LConsumes, LAuthorization);
 
         LResourceMetadata := TMARSResourceMetadata.Create(AApplicationMetadata);
-        try
-          LResourceMetadata.RttiType := nil;
-          LResourceMetadata.Path := LRouter.PrototypePath;
-          LResourceMetadata.Name := StringFallback([LRouter.GroupName, LRouter.PrototypePath], 'routes');
-          LResourceMetadata.Summary := LRouter.SummaryText;
-          LResourceMetadata.Description := LRouter.DescriptionText;
-          LResourceMetadata.Visible := not LHidden;
-          LResourceMetadata.Produces := LProduces;
-          LResourceMetadata.Consumes := LConsumes;
-          LResourceMetadata.Authorization := LAuthorization;
-        except
-          LResourceMetadata.Free;
-          raise;
-        end;
+        LResourceMetadata.RttiType := nil;
+        LResourceMetadata.Path := LRouter.PrototypePath;
+        LResourceMetadata.Name := StringFallback([LRouter.GroupName, LRouter.PrototypePath], 'routes');
+        LResourceMetadata.Summary := LRouter.SummaryText;
+        LResourceMetadata.Description := LRouter.DescriptionText;
+        LResourceMetadata.Visible := not LHidden;
+        LResourceMetadata.Produces := LProduces;
+        LResourceMetadata.Consumes := LConsumes;
+        LResourceMetadata.Authorization := LAuthorization;
         LGroups.Add(LRoute.Router, LResourceMetadata);
       end;
 
@@ -480,19 +455,14 @@ procedure TMARSMetadataReader.ReadMemberParameters(const AResourceMetadata: TMAR
       Exit;
 
     LParamMetadata := TMARSRequestParamMetadata.Create(AMethodMetadata);
-    try
-      LParamMetadata.Kind := LAttribute.Kind;
-      LParamMetadata.SwaggerKind := LAttribute.SwaggerKind;
-      LParamMetadata.Name := LName;
-      LParamMetadata.Description := MetaDescriptionAttribute.RetrieveText(AMember);
-      LParamMetadata.DataType := AType.QualifiedName;
-      LParamMetadata.DataTypeRttiType := AType;
-      LParamMetadata.Required := LAttribute.IsRequired(AMember);
-      LParamMetadata.RttiObject := AMember;
-    except
-      LParamMetadata.Free;
-      raise;
-    end;
+    LParamMetadata.Kind := LAttribute.Kind;
+    LParamMetadata.SwaggerKind := LAttribute.SwaggerKind;
+    LParamMetadata.Name := LName;
+    LParamMetadata.Description := MetaDescriptionAttribute.RetrieveText(AMember);
+    LParamMetadata.DataType := AType.QualifiedNameOrName;
+    LParamMetadata.DataTypeRttiType := AType;
+    LParamMetadata.Required := LAttribute.IsRequired(AMember);
+    LParamMetadata.RttiObject := AMember;
   end;
 
 var
@@ -518,18 +488,13 @@ procedure TMARSMetadataReader.ReadMetaHeaders(const AMethodMetadata: TMARSMethod
     if (AHeader.Name = '') or HasParameter(AMethodMetadata, 'header', AHeader.Name) then
       Exit;
     LParamMetadata := TMARSRequestParamMetadata.Create(AMethodMetadata);
-    try
-      LParamMetadata.Kind := 'HeaderParam';
-      LParamMetadata.SwaggerKind := 'header';
-      LParamMetadata.Name := AHeader.Name;
-      LParamMetadata.Description := AHeader.Description;
-      LParamMetadata.DataTypeRttiType := TRttiContext.Create.GetType(TypeInfo(string));
-      LParamMetadata.DataType := LParamMetadata.DataTypeRttiType.QualifiedName;
-      LParamMetadata.Required := AHeader.Required;
-    except
-      LParamMetadata.Free;
-      raise;
-    end;
+    LParamMetadata.Kind := 'HeaderParam';
+    LParamMetadata.SwaggerKind := 'header';
+    LParamMetadata.Name := AHeader.Name;
+    LParamMetadata.Description := AHeader.Description;
+    LParamMetadata.DataTypeRttiType := TRttiContext.Create.GetType(TypeInfo(string));
+    LParamMetadata.DataType := LParamMetadata.DataTypeRttiType.QualifiedNameOrName;
+    LParamMetadata.Required := AHeader.Required;
   end;
 
 var
@@ -551,18 +516,13 @@ procedure TMARSMetadataReader.ReadRoute(const AResourceMetadata: TMARSResourceMe
     LParamMetadata: TMARSRequestParamMetadata;
   begin
     LParamMetadata := TMARSRequestParamMetadata.Create(AMethodMetadata);
-    try
-      LParamMetadata.Kind := AKind;
-      LParamMetadata.SwaggerKind := ASwaggerKind;
-      LParamMetadata.Name := AName;
-      LParamMetadata.Description := ADescription;
-      LParamMetadata.DataTypeRttiType := TMARSRouteRtti.RttiType(ADataType);
-      LParamMetadata.DataType := LParamMetadata.DataTypeRttiType.QualifiedName;
-      LParamMetadata.Required := ARequired;
-    except
-      LParamMetadata.Free;
-      raise;
-    end;
+    LParamMetadata.Kind := AKind;
+    LParamMetadata.SwaggerKind := ASwaggerKind;
+    LParamMetadata.Name := AName;
+    LParamMetadata.Description := ADescription;
+    LParamMetadata.DataTypeRttiType := TMARSRouteRtti.RttiType(ADataType);
+    LParamMetadata.DataType := LParamMetadata.DataTypeRttiType.QualifiedNameOrName;
+    LParamMetadata.Required := ARequired;
   end;
 
 var
@@ -572,64 +532,59 @@ var
   LProduces, LConsumes, LAuthorization: string;
 begin
   LMethodMetadata := TMARSMethodMetadata.Create(AResourceMetadata);
-  try
-    LMethodMetadata.RttiMethod := nil;
-    LMethodMetadata.Name := ARoute.OperationId;
-    LMethodMetadata.Path := ARoute.RelativePrototypePath;
-    LMethodMetadata.Summary := ARoute.SummaryText;
-    LMethodMetadata.Description := ARoute.DescriptionText;
-    LMethodMetadata.Visible := not ARoute.IsHidden;
-    LMethodMetadata.HttpMethod := ARoute.HttpMethod;
-    if Assigned(ARoute.ResultMetaType) then
-      LMethodMetadata.ResultType := TRttiContext.Create.GetType(ARoute.ResultMetaType)
-    else if ARoute.ResultTypeName <> '' then
-      LMethodMetadata.ResultType := MetaResultAttribute.ResolveType(ARoute.ResultTypeName, LMethodMetadata.ResultIsArray);
-    LMethodMetadata.ResultDescription := ARoute.ResultDescription;
+  LMethodMetadata.RttiMethod := nil;
+  LMethodMetadata.Name := ARoute.OperationId;
+  LMethodMetadata.Path := ARoute.RelativePrototypePath;
+  LMethodMetadata.Summary := ARoute.SummaryText;
+  LMethodMetadata.Description := ARoute.DescriptionText;
+  LMethodMetadata.Visible := not ARoute.IsHidden;
+  LMethodMetadata.HttpMethod := ARoute.HttpMethod;
+  if Assigned(ARoute.ResultMetaType) then
+    LMethodMetadata.ResultType := TRttiContext.Create.GetType(ARoute.ResultMetaType)
+  else if ARoute.ResultTypeName <> '' then
+    LMethodMetadata.ResultType := MetaResultAttribute.ResolveType(ARoute.ResultTypeName, LMethodMetadata.ResultIsArray);
+  LMethodMetadata.ResultDescription := ARoute.ResultDescription;
 
-    LMethodMetadata.DataType := '';
-    if Assigned(ARoute.ResultType) then
-    begin
-      LMethodMetadata.DataTypeRttiType := TMARSRouteRtti.RttiType(ARoute.ResultType);
-      LMethodMetadata.DataType := LMethodMetadata.DataTypeRttiType.QualifiedName;
+  LMethodMetadata.DataType := '';
+  if Assigned(ARoute.ResultType) then
+  begin
+    LMethodMetadata.DataTypeRttiType := TMARSRouteRtti.RttiType(ARoute.ResultType);
+    LMethodMetadata.DataType := LMethodMetadata.DataTypeRttiType.QualifiedNameOrName;
+  end;
+
+  // route values, then group values (as ReadMethod)
+  ReadRouteAttributes(ARoute.Attributes, LProduces, LConsumes, LAuthorization);
+  LMethodMetadata.Produces := StringFallback([LProduces, AResourceMetadata.Produces, FDefaultProduces]);
+  LMethodMetadata.Consumes := StringFallback([LConsumes, AResourceMetadata.Consumes]);
+  LMethodMetadata.OwnConsumes := LConsumes <> '';
+  LMethodMetadata.Authorization := LAuthorization;
+
+  // path parameters: from the template, typed by the constraint
+  for LSegment in ARoute.Segments do
+    case LSegment.Kind of
+      rskParam:
+        if LSegment.Constraint = 'int' then
+          AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(Integer), '', True)
+        else
+          AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(string), '', True);
+      rskWildcard:
+        AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(string), '', True);
     end;
 
-    // route values, then group values (as ReadMethod)
-    ReadRouteAttributes(ARoute.Attributes, LProduces, LConsumes, LAuthorization);
-    LMethodMetadata.Produces := StringFallback([LProduces, AResourceMetadata.Produces, FDefaultProduces]);
-    LMethodMetadata.Consumes := StringFallback([LConsumes, AResourceMetadata.Consumes]);
-    LMethodMetadata.OwnConsumes := LConsumes <> '';
-    LMethodMetadata.Authorization := LAuthorization;
+  // declared parameters
+  for LParam in ARoute.Params do
+    AddParam(LMethodMetadata, LParam.Kind, LParam.SwaggerKind, LParam.Name, LParam.DataType
+      , LParam.Description, LParam.Required);
 
-    // path parameters: from the template, typed by the constraint
-    for LSegment in ARoute.Segments do
-      case LSegment.Kind of
-        rskParam:
-          if LSegment.Constraint = 'int' then
-            AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(Integer), '', True)
-          else
-            AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(string), '', True);
-        rskWildcard:
-          AddParam(LMethodMetadata, 'PathParam', 'path', LSegment.Text, TypeInfo(string), '', True);
-      end;
+  // typed body
+  if Assigned(ARoute.BodyType) then
+    AddParam(LMethodMetadata, 'BodyParam', 'body', 'body', ARoute.BodyType, '', ARoute.IsBodyRequired);
 
-    // declared parameters
-    for LParam in ARoute.Params do
-      AddParam(LMethodMetadata, LParam.Kind, LParam.SwaggerKind, LParam.Name, LParam.DataType
-        , LParam.Description, LParam.Required);
+  // headers for the documentation: MetaHeader of the route, of its groups, of the application
+  ReadMetaHeaders(LMethodMetadata, ARoute.MetaHeaders + ARoute.GroupMetaHeaders);
 
-    // typed body
-    if Assigned(ARoute.BodyType) then
-      AddParam(LMethodMetadata, 'BodyParam', 'body', 'body', ARoute.BodyType, '', ARoute.IsBodyRequired);
-
-    // headers for the documentation: MetaHeader of the route, of its groups, of the application
-    ReadMetaHeaders(LMethodMetadata, ARoute.MetaHeaders + ARoute.GroupMetaHeaders);
-
-    AResourceMetadata.GetParent.AddPath(
-      TMARSURL.CombinePath([AResourceMetadata.Path, LMethodMetadata.Path]), LMethodMetadata);
-  except
-    LMethodMetadata.Free;
-    raise;
-  end;
+  AResourceMetadata.GetParent.AddPath(
+    TMARSURL.CombinePath([AResourceMetadata.Path, LMethodMetadata.Path]), LMethodMetadata);
 end;
 
 procedure TMARSMetadataReader.ReadResource(const AApplication: IMARSApplication;
@@ -643,58 +598,53 @@ begin
   LResourceType := LRttiContext.GetType(AResourceInfo.TypeTClass);
 
   LResourceMetadata := TMARSResourceMetadata.Create(AApplicationMetadata);
-  try
-    LResourceMetadata.RttiType := LResourceType;
-    LResourceMetadata.Path := AResourceInfo.Path;
-    LResourceMetadata.Name := LResourceType.Name;
+  LResourceMetadata.RttiType := LResourceType;
+  LResourceMetadata.Path := AResourceInfo.Path;
+  LResourceMetadata.Name := LResourceType.Name;
 
-    LResourceMetadata.Description := '';
-    LResourceType.HasAttribute<MetaDescriptionAttribute>(
-      procedure (Attribute: MetaDescriptionAttribute)
-      begin
-        LResourceMetadata.Description := Attribute.Text;
-      end);
+  LResourceMetadata.Description := '';
+  LResourceType.HasAttribute<MetaDescriptionAttribute>(
+    procedure (Attribute: MetaDescriptionAttribute)
+    begin
+      LResourceMetadata.Description := Attribute.Text;
+    end);
 
-    LResourceMetadata.Visible := True;
-    LResourceType.HasAttribute<MetaVisibleAttribute>(
-      procedure (Attribute: MetaVisibleAttribute)
-      begin
-        LResourceMetadata.Visible := Attribute.Value;
-      end);
+  LResourceMetadata.Visible := True;
+  LResourceType.HasAttribute<MetaVisibleAttribute>(
+    procedure (Attribute: MetaVisibleAttribute)
+    begin
+      LResourceMetadata.Visible := Attribute.Value;
+    end);
 
-    LResourceType.ForEachAttribute<ProducesAttribute>(
-      procedure (Attribute: ProducesAttribute)
-      begin
-        LResourceMetadata.Produces := SmartConcat([LResourceMetadata.Produces, Attribute.Value], ',');
-      end
-    , True);
-    LResourceMetadata.Produces := SmartConcat(TMARSStringArray(LResourceMetadata.Produces.Split([','])).RemoveDuplicates, ',');
+  LResourceType.ForEachAttribute<ProducesAttribute>(
+    procedure (Attribute: ProducesAttribute)
+    begin
+      LResourceMetadata.Produces := SmartConcat([LResourceMetadata.Produces, Attribute.Value], ',');
+    end
+  , True);
+  LResourceMetadata.Produces := SmartConcat(TMARSStringArray(LResourceMetadata.Produces.Split([','])).RemoveDuplicates, ',');
 
-    LResourceType.ForEachAttribute<ConsumesAttribute>(
-      procedure (Attribute: ConsumesAttribute)
-      begin
-        LResourceMetadata.Consumes := SmartConcat([LResourceMetadata.Consumes, Attribute.Value]);
-      end
-    , True);
-    LResourceMetadata.Consumes := SmartConcat(TMARSStringArray(LResourceMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
+  LResourceType.ForEachAttribute<ConsumesAttribute>(
+    procedure (Attribute: ConsumesAttribute)
+    begin
+      LResourceMetadata.Consumes := SmartConcat([LResourceMetadata.Consumes, Attribute.Value]);
+    end
+  , True);
+  LResourceMetadata.Consumes := SmartConcat(TMARSStringArray(LResourceMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
 
-    LResourceType.ForEachAttribute<AuthorizationAttribute>(
-      procedure (Attribute: AuthorizationAttribute)
-      begin
-        LResourceMetadata.Authorization := SmartConcat([LResourceMetadata.Authorization, Attribute.ToString]);
-      end
-    , True);
+  LResourceType.ForEachAttribute<AuthorizationAttribute>(
+    procedure (Attribute: AuthorizationAttribute)
+    begin
+      LResourceMetadata.Authorization := SmartConcat([LResourceMetadata.Authorization, Attribute.ToString]);
+    end
+  , True);
 
-    LResourceType.ForEachMethodWithAttribute<HttpMethodAttribute>(
-      function (AMethod: TRttiMethod; AHttpMethodAttribute: HttpMethodAttribute): Boolean
-      begin
-        Result := True;
-        ReadMethod(LResourceMetadata, AMethod);
-      end);
-  except
-    LResourceMetadata.Free;
-    raise;
-  end;
+  LResourceType.ForEachMethodWithAttribute<HttpMethodAttribute>(
+    function (AMethod: TRttiMethod; AHttpMethodAttribute: HttpMethodAttribute): Boolean
+    begin
+      Result := True;
+      ReadMethod(LResourceMetadata, AMethod);
+    end);
 end;
 
 end.

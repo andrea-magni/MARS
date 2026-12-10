@@ -274,6 +274,9 @@ type
     procedure TestOpenAPIGroupsSharingAPath;
     [Test]
     procedure TestOpenAPIUniqueTagsAndOperationIds;
+    // a type of the implementation section (or of a program) has no QualifiedName
+    [Test]
+    procedure TestOpenAPINonPublicRecord;
     [Test]
     procedure TestEnumerateRoutes;
     [Test]
@@ -347,6 +350,12 @@ uses
 , MARS.Metadata.Engine.Resource, MARS.Metadata.ReadersAndWriters, MARS.Metadata.InjectionService
 , Tests.DefaultEngine.Resources, MARS.Core.JSON
 ;
+
+type
+  // not in the interface section: not a public type (TRttiType.QualifiedName raises ENonPublicType)
+  TNonPublicGreeting = record
+    Name: string;
+  end;
 
 var
   GMiddlewaresAlive: Integer = 0;
@@ -1512,6 +1521,28 @@ begin
 
     Assert.IsNotNull(OperationById(LOpenAPI, 'get_ops_id'));
     Assert.IsNotNull(OperationById(LOpenAPI, 'get_ops_id_2'), 'operation ids must be unique');
+  finally
+    LOpenAPI.Free;
+  end;
+end;
+
+procedure TMARSRoutesFixture.TestOpenAPINonPublicRecord;
+begin
+  MARSRoutesOf(FApplication).Get<TNonPublicGreeting>('nonpublic',
+    function (const C: TMARSRouteContext): TNonPublicGreeting begin Result.Name := 'Ada'; end
+  ).Produces(TMediaType.APPLICATION_JSON);
+  MARSRoutesOf(FApplication).Post<TNonPublicGreeting, TNonPublicGreeting>('nonpublic',
+    function (const C: TMARSRouteContext; const AGreeting: TNonPublicGreeting): TNonPublicGreeting
+    begin
+      Result := AGreeting;
+    end
+  ).Produces(TMediaType.APPLICATION_JSON);
+
+  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  try
+    Assert.IsNotNull(OperationById(LOpenAPI, 'get_nonpublic'));
+    Assert.IsNotNull(OperationById(LOpenAPI, 'post_nonpublic'));
+    Assert.IsTrue(LOpenAPI.components.HasSchema('TNonPublicGreeting'), 'schema of the record');
   finally
     LOpenAPI.Free;
   end;

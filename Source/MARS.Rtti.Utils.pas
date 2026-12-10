@@ -65,6 +65,8 @@ type
     function IsArray: Boolean; overload;
     function IsArray(out AElementType: TRttiType): Boolean; overload;
     function GetArrayElementType: TRttiType;
+    // QualifiedName raises ENonPublicType for a type declared in a program or in an implementation section
+    function QualifiedNameOrName: string;
 
     function IsDictionaryOfStringAndT(): Boolean; overload;
     function IsDictionaryOfStringAndT(out AElementType: TRttiType): Boolean; overload;
@@ -633,6 +635,18 @@ begin
 end;
 
 { TRttiTypeHelper }
+
+function TRttiTypeHelper.QualifiedNameOrName: string;
+begin
+  {$IFDEF FPC}
+  Result := QualifiedName; // no IsPublicType in FPC, and its QualifiedName does not raise
+  {$ELSE}
+  if IsPublicType then
+    Result := QualifiedName
+  else
+    Result := Name;
+  {$ENDIF}
+end;
 
 function TRttiTypeHelper.FindMethodFunc<A1, A2, A3, A4, R>(const AName: string): TRttiMethod;
 var

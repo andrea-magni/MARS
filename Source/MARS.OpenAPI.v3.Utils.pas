@@ -314,7 +314,7 @@ begin
     else if AType is TRttiEnumerationType then
     begin
       LSchema.SetType('string');
-      LSchema.description := 'Schema for type ' + AType.QualifiedName;
+      LSchema.description := 'Schema for type ' + AType.QualifiedNameOrName;
       LSchema.enum := TRttiEnumerationType(AType).GetNames;
     end;
 
@@ -332,7 +332,7 @@ var
   LProperty: TSchema;
 begin
       ASchema.SetType('object');
-      ASchema.description := 'Schema for type ' + AType.QualifiedName;
+      ASchema.description := 'Schema for type ' + AType.QualifiedNameOrName;
 
       LTypeDescriptionAttr := AType.GetAttribute<OAPIDescriptionAttribute>;
       if Assigned(LTypeDescriptionAttr) then
@@ -480,7 +480,7 @@ begin
 }
 
   Result := AType.Name;
-  LQualifiedName := AType.QualifiedName;
+  LQualifiedName := AType.QualifiedNameOrName;
   {$IFDEF FPC}
   if not LQualifiedName.Contains('.') then // FPC: the types of System have no unit name
     LQualifiedName := 'System.' + LQualifiedName;
