@@ -636,10 +636,14 @@ end;
 
 function TRttiTypeHelper.QualifiedNameOrName: string;
 begin
+  {$IFDEF FPC}
+  Result := QualifiedName; // no IsPublicType in FPC, and its QualifiedName does not raise
+  {$ELSE}
   if IsPublicType then
     Result := QualifiedName
   else
     Result := Name;
+  {$ENDIF}
 end;
 
 function TRttiTypeHelper.FindMethodFunc<A1, A2, A3, A4, R>(const AName: string): TRttiMethod;
