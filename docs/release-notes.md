@@ -6,6 +6,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 - Numbers with a decimal dot (JSON values, the `q` factor of media types, strings to `TValue`) are parsed with `TFormatSettings.Invariant` instead of `TFormatSettings.Create('en')`: same separators, but no lookup of a locale name in the operating system on every call, which depends on the locales installed on Linux and macOS. ([#380](https://github.com/andrea-magni/MARS/issues/380))
+- OpenAPI: a route or a resource method with a type not declared in the interface section of a unit (i.e. a record of the `.dpr`) broke the document with "Invalid pointer operation". Errors while reading the metadata are no longer hidden by a double free either ([#381](https://github.com/andrea-magni/MARS/issues/381))
 
 ## 2.2.0 {#v2-2-0}
 
