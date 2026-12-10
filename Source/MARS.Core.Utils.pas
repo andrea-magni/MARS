@@ -66,6 +66,8 @@ type
   function GenerateRandomSecret(const ABytes: Integer = 32): string;
   // base64url (RFC 4648 §5, padding optional, as in JWT parts) to UTF-8 text
   function Base64UrlDecodeToString(const AValue: string): string;
+  // &, <, >, " as HTML entities (TNetEncoding.HTML.Encode)
+  function HTMLEncode(const AValue: string): string;
 
   function BooleanToTJSON(AValue: Boolean): TJSONValue;
 
@@ -705,6 +707,16 @@ begin
     Result := TJSONTrue.Create
   else
     Result := TJSONFalse.Create;
+end;
+
+function HTMLEncode(const AValue: string): string;
+begin
+{$IFDEF FPC}
+  // THTMLEncoding of FPC copies the UTF-16 entities as bytes: "& a m" (a bug to report)
+  Result := AValue.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;');
+{$ELSE}
+  Result := TNetEncoding.HTML.Encode(AValue);
+{$ENDIF}
 end;
 
 function GenerateRandomSecret(const ABytes: Integer): string;

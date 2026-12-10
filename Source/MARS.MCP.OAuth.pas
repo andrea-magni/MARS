@@ -720,7 +720,7 @@ function TMCPOAuthServer.RenderAuthorizePage(const AClient: TMCPOAuthClient;
 
   function E(const AValue: string): string;
   begin
-    Result := TNetEncoding.HTML.Encode(AValue);
+    Result := HTMLEncode(AValue);
   end;
 
 var

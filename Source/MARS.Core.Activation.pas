@@ -1131,6 +1131,16 @@ begin
     FContext.Add(AValue);
 end;
 
+// FPC: SetValue of an empty TValue raises (Delphi writes the default of the type)
+function ValueOrDefault(const AValue: TValue; const AType: TRttiType): TValue;
+begin
+  Result := AValue;
+{$IFDEF FPC}
+  if Result.IsEmpty and Assigned(AType) then
+    TValue.Make(nil, AType.Handle, Result);
+{$ENDIF}
+end;
+
 procedure TMARSActivation.ContextInjection();
 var
   LType: TRttiType;
@@ -1142,7 +1152,7 @@ begin
     function (AField: TRttiField; AAttrib: ContextAttribute): Boolean
     begin
       Result := True; // enumerate all
-      AField.SetValue(FResourceInstance, GetContextValue(AField).Value);
+      AField.SetValue(FResourceInstance, ValueOrDefault(GetContextValue(AField).Value, AField.FieldType));
     end
   );
 
@@ -1151,7 +1161,7 @@ begin
     function (AProperty: TRttiProperty; AAttrib: ContextAttribute): Boolean
     begin
       Result := True; // enumerate all
-      AProperty.SetValue(FResourceInstance, GetContextValue(AProperty).Value);
+      AProperty.SetValue(FResourceInstance, ValueOrDefault(GetContextValue(AProperty).Value, AProperty.PropertyType));
     end
   );
 end;

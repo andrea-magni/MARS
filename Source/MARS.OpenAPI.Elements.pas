@@ -49,7 +49,7 @@ type
 implementation
 
 uses
-  System.NetEncoding;
+  MARS.Core.Utils;
 
 { TOpenAPIElementsResource }
 
@@ -69,7 +69,7 @@ function TOpenAPIElementsResource.GetPage: string;
 
   function Attr(const AValue: string): string;
   begin
-    Result := TNetEncoding.HTML.Encode(AValue);
+    Result := HTMLEncode(AValue);
   end;
 
 begin

@@ -22,6 +22,7 @@ uses
 , Tests.JWT
 , Tests.JSONFloat
 , Tests.MARSParameters
+, Tests.DefaultEngine
 ;
 
 begin

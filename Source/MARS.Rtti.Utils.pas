@@ -218,7 +218,7 @@ end;
 function IsObjectListOfT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
-  Result := ATypeName.StartsWith('TObjectList<');
+  Result := ATypeName.StartsWith('TObjectList<', True); // FPC: TOBJECTLIST<...>
 end;
 
 function IsObjectListOfT(const AType: TRttiType): Boolean;

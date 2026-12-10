@@ -1,15 +1,19 @@
 unit Tests.DefaultEngine;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, Rtti, Types, TypInfo, Contnrs
+  System.Classes, System.SysUtils, System.Rtti, System.Types, System.TypInfo, System.Contnrs
 , DUnitX.TestFramework
 , MARS.Core.Activation, MARS.Core.Activation.Interfaces
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.MediaType
 
 , Tests.DefaultEngine.Definition
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TRequestAndResponse = record
@@ -141,6 +145,7 @@ type
     [Test]
     procedure TestObjectListBody;
 
+{$IFDEF MARS_FIREDAC}
     [Test]
     procedure TestDataSetBody;
 
@@ -149,6 +154,7 @@ type
 
     [Test]
     procedure TestNativeDataSetBody;
+{$ENDIF}
 
     [Test]
     procedure TestUnknownApplicationOrEngineIs404;
@@ -160,11 +166,12 @@ type
 implementation
 
 uses
-  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}IOUtils, DateUtils, System.TimeSpan
-, MARS.Core.JSON
-, IdCustomHTTPServer, Web.HTTPApp, MARS.http.Server.Indy
+  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}System.IOUtils, System.DateUtils, System.TimeSpan
+, MARS.Core.JSON, MARS.Utils.Parameters
+ {$IFNDEF FPC}, IdCustomHTTPServer, Web.HTTPApp, MARS.http.Server.Indy{$ENDIF} // FPC: no WebBroker
 , Mock.IMARSRequest, Mock.IMARSResponse
-, Data.DB, FireDAC.Comp.Client, FireDAC.Comp.DataSet, MARS.Data.FireDAC.Utils, MARS.Data.FireDAC.ReadersAndWriters, System.JSON;
+{$IFDEF MARS_FIREDAC}, Data.DB, FireDAC.Comp.Client, FireDAC.Comp.DataSet, MARS.Data.FireDAC.Utils, MARS.Data.FireDAC.ReadersAndWriters{$ENDIF}
+, System.JSON;
 
 const
   STATIC_FILE_NAME = 'mars-static-test.txt';
@@ -200,10 +207,13 @@ end;
 function TMARSDefaultEngineFixture.ResourcePath(
   const AResource: string;
   const AProtocol: string = 'http'; const AHostName: string = 'localhost'; const APort: Integer = 8080): string;
+var
+  LEngBasePath: string;
+  LAppBasePath: string;
 begin
   // 'http://localhost:8080/rest/default/helloworld'
-  var LEngBasePath := DefaultEngine.Engine.BasePath;
-  var LAppBasePath := DefaultEngine.Engine.ApplicationByName('DefaultApp').BasePath;
+  LEngBasePath := DefaultEngine.Engine.BasePath;
+  LAppBasePath := DefaultEngine.Engine.ApplicationByName('DefaultApp').BasePath;
   Result := AProtocol + '://' + AHostName + ':' + APort.ToString + LEngBasePath + LAppBasePath + '/' + AResource;
 end;
 
@@ -220,24 +230,31 @@ begin
 end;
 
 function TMARSDefaultEngineFixture.WriteStaticFile(const AFileName, AContent: string): Integer;
+var
+  LBytes: TBytes;
+  LFullName: string;
 begin
-  var LBytes := TEncoding.UTF8.GetBytes(AContent);
-  var LFullName := TPath.Combine(ExtractFilePath(ParamStr(0)), AFileName);
+  LBytes := TEncoding.UTF8.GetBytes(AContent);
+  LFullName := TPath.Combine(ExtractFilePath(ParamStr(0)), AFileName);
   TDirectory.CreateDirectory(ExtractFileDir(LFullName));
   TFile.WriteAllBytes(LFullName, LBytes);
   Result := Length(LBytes);
 end;
 
 function TMARSDefaultEngineFixture.StaticRequestStatus(const AMethod, AResourcePath: string): Integer;
+var
+  LMock: TRequestAndResponse;
 begin
-  var LMock := MockRequestAndResponse(AMethod, ResourcePath(AResourcePath));
+  LMock := MockRequestAndResponse(AMethod, ResourcePath(AResourcePath));
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response), 'Request should be handled: ' + AResourcePath);
   Result := LMock.Response.StatusCode;
 end;
 
 function TMARSDefaultEngineFixture.StaticRequestContent(const AResourcePath: string; out AContent: string): Integer;
+var
+  LMock: TRequestAndResponse;
 begin
-  var LMock := MockRequestAndResponse('GET', ResourcePath(AResourcePath));
+  LMock := MockRequestAndResponse('GET', ResourcePath(AResourcePath));
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response), 'Request should be handled: ' + AResourcePath);
   Result := LMock.Response.StatusCode;
   AContent := LMock.Response.Content;
@@ -249,10 +266,13 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestHelloWorld;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('GET', ResourcePath('helloworld'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('helloworld'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -262,15 +282,18 @@ end;
 procedure TMARSDefaultEngineFixture.TestJSONEscapeNonASCIIParameter;
 const
   CYRILLIC_TEXT = #$0413#$0430#$0440#$0434#$0435#$0440#$043E;
+var
+  LMock: TRequestAndResponse;
+  LParameters: TMARSParameters;
 begin
   // default: non-ASCII characters escaped, as before
-  var LMock := MockRequestAndResponse('GET', ResourcePath('unicodejson'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('unicodejson'));
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('{"name":"\u0413\u0430\u0440\u0434\u0435\u0440\u043E"}', LMock.Response.Content);
 
   // DefaultApp.JSON.EscapeNonASCII=false: plain UTF-8
-  var LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
+  LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
   LParameters.Values['JSON.EscapeNonASCII'] := False;
   try
     LMock := MockRequestAndResponse('GET', ResourcePath('unicodejson'));
@@ -285,18 +308,22 @@ end;
 procedure TMARSDefaultEngineFixture.TestJSONSerializationParameters;
 
   function GetJSON(const APath: string): string;
+  var
+    LMock: TRequestAndResponse;
   begin
-    var LMock := MockRequestAndResponse('GET', ResourcePath(APath));
+    LMock := MockRequestAndResponse('GET', ResourcePath(APath));
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
     Assert.AreEqual(200, LMock.Response.StatusCode, APath);
     Result := LMock.Response.Content;
   end;
 
+var
+  LParameters: TMARSParameters;
 begin
   // global default: empty strings are skipped
   Assert.AreEqual('{"name":"MARS"}', GetJSON('jsonoptions'));
 
-  var LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
+  LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
   LParameters.Values['JSON.SkipEmptyStrings'] := False;
   try
     // DefaultApp.JSON.SkipEmptyStrings=false
@@ -311,17 +338,23 @@ end;
 procedure TMARSDefaultEngineFixture.TestJSONReaderUsesParameters;
 
   function PostHour: string;
+  var
+    LMock: TRequestAndResponse;
   begin
-    var LMock := MockRequestAndResponse('POST', ResourcePath('jsonoptions/hour')
+    LMock := MockRequestAndResponse('POST', ResourcePath('jsonoptions/hour')
       , '{"when":"2026-10-05T10:00:00.000Z"}');
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
     Assert.AreEqual(200, LMock.Response.StatusCode, LMock.Response.Content);
     Result := LMock.Response.Content;
   end;
 
+var
+  LParameters: TMARSParameters;
+  LSaved: Boolean;
+  LLocal: TDateTime;
 begin
-  var LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
-  var LSaved := DefaultMARSJSONSerializationOptions.DateIsUTC;
+  LParameters := DefaultEngine.Engine.ApplicationByName('DefaultApp').Parameters;
+  LSaved := DefaultMARSJSONSerializationOptions.DateIsUTC;
   try
     // dates kept in UTC
     LParameters.Values['JSON.DateIsUTC'] := True;
@@ -329,7 +362,7 @@ begin
 
     // dates converted to local time
     LParameters.Values['JSON.DateIsUTC'] := False;
-    var LLocal := TTimeZone.Local.ToLocalTime(EncodeDateTime(2026, 10, 5, 10, 0, 0, 0));
+    LLocal := TTimeZone.Local.ToLocalTime(EncodeDateTime(2026, 10, 5, 10, 0, 0, 0));
     Assert.AreEqual(FormatDateTime('hh', LLocal), PostHour, 'JSON.DateIsUTC=false');
   finally
     LParameters.Values['JSON.DateIsUTC'] := LSaved;
@@ -337,11 +370,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestItemResourceWithValidBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('POST', ResourcePath('item')
+  LMock := MockRequestAndResponse('POST', ResourcePath('item')
   , '[{ "Id": 1, "Description": "Andrea" }, { "Id": 2, "Description": "Marco" }]');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -349,11 +385,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestItemResourceWithInconsistentBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // a JSON array whose items are not objects cannot fill a TArray<TItem>: client error
-  var LMock := MockRequestAndResponse('POST', ResourcePath('item'), '[1,2,3,4]');
+  LMock := MockRequestAndResponse('POST', ResourcePath('item'), '[1,2,3,4]');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(400, LMock.Response.StatusCode, 'Status code should be 400 (malformed body)');
@@ -361,11 +400,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestItemResourceWithEmptyBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // a record parameter cannot be filled without a body (an array one just stays empty)
-  var LMock := MockRequestAndResponse('POST', ResourcePath('item/single'), '');
+  LMock := MockRequestAndResponse('POST', ResourcePath('item/single'), '');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(400, LMock.Response.StatusCode, 'Status code should be 400 (missing body)');
@@ -373,11 +415,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestSingleItemResourceWithValidBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('POST', ResourcePath('item/single')
+  LMock := MockRequestAndResponse('POST', ResourcePath('item/single')
   , '{ "Id": 123, "Description": "Andrea" }');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -385,11 +430,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestSingleItemResourceWithNonObjectBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // valid JSON, but not an object: a record parameter cannot be filled with it
-  var LMock := MockRequestAndResponse('POST', ResourcePath('item/single'), '[1,2]');
+  LMock := MockRequestAndResponse('POST', ResourcePath('item/single'), '[1,2]');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(400, LMock.Response.StatusCode, 'Status code should be 400 (malformed body)');
@@ -397,12 +445,15 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestSpecificSiblingBeatsCatchAll;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // 'images/{*}' must win over the '{*}' catch-all, regardless of registration
   // (dictionary) order: resource keys are sorted by specificity in CheckResource
-  var LMock := MockRequestAndResponse('GET', ResourcePath('images/logo.png'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('images/logo.png'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -410,11 +461,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestCatchAllFallback;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // URLs not matching any specific resource fall back to '{*}' (SPA scenario)
-  var LMock := MockRequestAndResponse('GET', ResourcePath('some/client/side/route'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('some/client/side/route'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -422,41 +476,50 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestStaticFileGet;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   WriteStaticFile(STATIC_FILE_NAME, STATIC_FILE_CONTENT);
   try
-    var LMock := MockRequestAndResponse('GET', ResourcePath('static/' + STATIC_FILE_NAME));
+    LMock := MockRequestAndResponse('GET', ResourcePath('static/' + STATIC_FILE_NAME));
 
-    var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+    LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
     Assert.IsTrue(LHandled, 'Request should be handled');
     Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
     Assert.Contains(LMock.Response.ContentType, 'text/plain', 'ContentType should come from the file extension');
     Assert.AreEqual(STATIC_FILE_CONTENT, LMock.Response.Content, 'Content should be the file content');
   finally
+    LMock := Default(TRequestAndResponse); // the response may hold the file open
     DeleteStaticFile(STATIC_FILE_NAME);
   end;
 
   // the extension in any case
   WriteStaticFile('MARS-STATIC-UPPER.TXT', STATIC_FILE_CONTENT);
   try
-    var LMock := MockRequestAndResponse('GET', ResourcePath('static/MARS-STATIC-UPPER.TXT'));
+    LMock := MockRequestAndResponse('GET', ResourcePath('static/MARS-STATIC-UPPER.TXT'));
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
     Assert.AreEqual(200, LMock.Response.StatusCode);
     Assert.Contains(LMock.Response.ContentType, 'text/plain', 'an upper case extension');
   finally
+    LMock := Default(TRequestAndResponse); // the response may hold the file open
     DeleteStaticFile('MARS-STATIC-UPPER.TXT');
   end;
 end;
 
 procedure TMARSDefaultEngineFixture.TestStaticFileHead;
+var
+  LSize: Integer;
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // HEAD must answer like GET (status, Content-Type, Content-Length) without a body
-  var LSize := WriteStaticFile(STATIC_FILE_NAME, STATIC_FILE_CONTENT);
+  LSize := WriteStaticFile(STATIC_FILE_NAME, STATIC_FILE_CONTENT);
   try
-    var LMock := MockRequestAndResponse('HEAD', ResourcePath('static/' + STATIC_FILE_NAME));
+    LMock := MockRequestAndResponse('HEAD', ResourcePath('static/' + STATIC_FILE_NAME));
 
-    var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+    LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
     Assert.IsTrue(LHandled, 'Request should be handled');
     Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -465,15 +528,19 @@ begin
     Assert.IsNull(LMock.Response.ContentStream, 'HEAD should not send the file');
     Assert.AreEqual('', LMock.Response.Content, 'HEAD should have no body');
   finally
+    LMock := Default(TRequestAndResponse); // the response may hold the file open
     DeleteStaticFile(STATIC_FILE_NAME);
   end;
 end;
 
 procedure TMARSDefaultEngineFixture.TestStaticFileHeadNotFound;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('HEAD', ResourcePath('static/does-not-exist.txt'));
+  LMock := MockRequestAndResponse('HEAD', ResourcePath('static/does-not-exist.txt'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(404, LMock.Response.StatusCode, 'Status code should be 404 for a missing file');
@@ -481,11 +548,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestQueryWithBody;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // HTTP QUERY: the filter travels in the body, bound through [BodyParam]
-  var LMock := MockRequestAndResponse('QUERY', ResourcePath('item'), '{ "Description": "#1" }');
+  LMock := MockRequestAndResponse('QUERY', ResourcePath('item'), '{ "Description": "#1" }');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -493,10 +563,13 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestQueryNoMatch;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('QUERY', ResourcePath('item'), '{ "Description": "nothing like this" }');
+  LMock := MockRequestAndResponse('QUERY', ResourcePath('item'), '{ "Description": "nothing like this" }');
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -519,8 +592,10 @@ end;
 procedure TMARSDefaultEngineFixture.TestUnknownApplicationOrEngineIs404;
 
   procedure Check(const AURL, AExpected: string);
+  var
+    LMock: TRequestAndResponse;
   begin
-    var LMock := MockRequestAndResponse('GET', AURL);
+    LMock := MockRequestAndResponse('GET', AURL);
     // handled by the engine: no exception reaches the HTTP server (that would answer 500)
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response), AURL);
     Assert.AreEqual(404, LMock.Response.StatusCode, AURL);
@@ -536,6 +611,7 @@ begin
   Assert.AreEqual(200, StaticRequestStatus('GET', 'helloworld'));
 end;
 
+{$IFDEF MARS_FIREDAC}
 procedure TMARSDefaultEngineFixture.TestDataSetBody;
 
   function Post(const APath, ABody: string; out AContent: string): Integer;
@@ -639,11 +715,14 @@ begin
   Assert.AreEqual(400, Post('{"a":1}', LContent), 'not a dataset');
   Assert.AreEqual(400, Post('{"a":"bm90IGEgZGF0YXNldA=="}', LContent), 'not the FireDAC format');
 end;
+{$ENDIF}
 
 procedure TMARSDefaultEngineFixture.TestObjectListBody;
+var
+  LMock: TRequestAndResponse;
 begin
   // a JSON array into a TObjectList<T> parameter (freed by MARS)
-  var LMock := MockRequestAndResponse('POST', ResourcePath('lists'), '[{"Name":"a"},{"Name":"b"}]');
+  LMock := MockRequestAndResponse('POST', ResourcePath('lists'), '[{"Name":"a"},{"Name":"b"}]');
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
   Assert.AreEqual(200, LMock.Response.StatusCode, LMock.Response.Content);
   Assert.AreEqual('a;b;', LMock.Response.Content);
@@ -662,10 +741,12 @@ end;
 procedure TMARSDefaultEngineFixture.TestHeaderParamOfAField;
 var
   LHeader: TMARSHeader;
+var
+  LMock: TRequestAndResponse;
 begin
   LHeader.Name := 'X-Tenant';
   LHeader.Value := 'acme';
-  var LMock := MockRequestAndResponse('GET', ResourcePath('headers'), '', [LHeader]);
+  LMock := MockRequestAndResponse('GET', ResourcePath('headers'), '', [LHeader]);
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
   Assert.AreEqual(200, LMock.Response.StatusCode, LMock.Response.Content);
   Assert.AreEqual('acme', LMock.Response.Content);
@@ -679,9 +760,11 @@ end;
 procedure TMARSDefaultEngineFixture.TestRequiredParamsAre400;
 var
   LHeader: TMARSHeader;
+var
+  LMock: TRequestAndResponse;
 begin
   // present: 200
-  var LMock := MockRequestAndResponse('GET', ResourcePath('required?name=Andrea'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('required?name=Andrea'));
   Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('query Andrea', LMock.Response.Content, False);
@@ -711,11 +794,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestQueryDoesNotShadowGet;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // GET and QUERY share the same path: the verb must select the method
-  var LMock := MockRequestAndResponse('GET', ResourcePath('item'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('item'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -728,6 +814,8 @@ const
   SUB_FOLDER = 'mars-dots-sub';
 var
   LRootName: string;
+var
+  LVector: string;
 begin
   LRootName := ExtractFileName(ExcludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))));
   WriteStaticFile(STATIC_FILE_NAME, STATIC_FILE_CONTENT);
@@ -735,7 +823,7 @@ begin
   WriteStaticFile('..' + PathDelim + TRAVERSAL_FILE, 'must never be served');
   try
     // [DotSegments]: dot-segments resolving inside the root are served
-    for var LVector in [
+    for LVector in [
       'staticdots/./' + STATIC_FILE_NAME
     , 'staticdots/' + SUB_FOLDER + '/../' + STATIC_FILE_NAME
     , 'staticdots/' + SUB_FOLDER + '/./' + STATIC_FILE_NAME
@@ -749,7 +837,7 @@ begin
     end;
 
     // ...but nothing above the root, not even halfway through the path
-    for var LVector in [
+    for LVector in [
       'staticdots/../' + TRAVERSAL_FILE
     , 'staticdots/' + SUB_FOLDER + '/../../' + TRAVERSAL_FILE
     , 'staticdots/%2e%2e/' + TRAVERSAL_FILE
@@ -777,11 +865,13 @@ end;
 procedure TMARSDefaultEngineFixture.TestStaticPathTraversalRejected;
 const
   TRAVERSAL_FILE = 'mars-traversal-test.txt';
+var
+  LVector: string;
 begin
   // the file exists one level above the root: every way of climbing there must yield 404
   WriteStaticFile('..' + PathDelim + TRAVERSAL_FILE, 'must never be served');
   try
-    for var LVector in [
+    for LVector in [
       'static/../' + TRAVERSAL_FILE            // literal dot-segment
     , 'static/..%2f' + TRAVERSAL_FILE          // encoded '/', decoded inside the segment
     , 'static/..%5c' + TRAVERSAL_FILE          // encoded ''
@@ -834,11 +924,14 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestDuplicateQueryParamIsNot500;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
   // used to raise "Duplicates not allowed" while parsing the URL, before any resource code
-  var LMock := MockRequestAndResponse('GET', ResourcePath('helloworld?a=1&a=2'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('helloworld?a=1&a=2'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');
@@ -848,10 +941,12 @@ procedure TMARSDefaultEngineFixture.TestStaticDirectoryListingEscapesNamesAndLin
 const
   SUB_FOLDER = 'mars-listing-sub';
   ODD_NAME = 'a&b c.txt'; // '&' and ' ' are legal file name characters, hostile in HTML and URLs
+var
+  LContent: string;
 begin
   WriteStaticFile(SUB_FOLDER + PathDelim + ODD_NAME, 'x');
   try
-    var LContent := '';
+    LContent := '';
     // request ending with '/': links are plain entry names, resolved against the directory
     Assert.AreEqual(200, StaticRequestContent('statictree/' + SUB_FOLDER + '/', LContent), 'listing');
     Assert.Contains(LContent, '<a href="a%26b%20c.txt">a&amp;b c.txt</a>', 'href percent-encoded, text HTML-encoded');
@@ -881,16 +976,20 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestStaticResponsesCarryNosniff;
+var
+  LMock: TRequestAndResponse;
+  LResponseMock: TMARSResponseMock;
 begin
   WriteStaticFile(STATIC_FILE_NAME, STATIC_FILE_CONTENT);
   try
-    var LMock := MockRequestAndResponse('GET', ResourcePath('static/' + STATIC_FILE_NAME));
+    LMock := MockRequestAndResponse('GET', ResourcePath('static/' + STATIC_FILE_NAME));
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response), 'Request should be handled');
     Assert.AreEqual(200, LMock.Response.StatusCode);
 
-    var LResponseMock := (LMock.Response as TObject) as TMARSResponseMock;
+    LResponseMock := (LMock.Response as TObject) as TMARSResponseMock;
     Assert.AreEqual('nosniff', LResponseMock.GetHeaderValue('X-Content-Type-Options'), 'X-Content-Type-Options: nosniff expected');
   finally
+    LMock := Default(TRequestAndResponse); // the response may hold the file open
     DeleteStaticFile(STATIC_FILE_NAME);
   end;
 end;
@@ -898,6 +997,13 @@ end;
 procedure TMARSDefaultEngineFixture.TestStaticExclusionFiltersSeeTheLongName;
 const
   EXCLUDED_FILE = 'mars-exclude-test.secret'; // longer than 8.3: gets an alias like MARS-E~1.SEC
+{$IFDEF MSWINDOWS}
+var
+  LFullName: string;
+  LShort: array[0..MAX_PATH] of Char;
+  LLength: DWORD;
+  LAlias: string;
+{$ENDIF}
 begin
   WriteStaticFile(EXCLUDED_FILE, 'must never be served');
   try
@@ -907,10 +1013,9 @@ begin
 
 {$IFDEF MSWINDOWS}
     // the 8.3 alias opens the same file under a name the mask does not match
-    var LFullName := TPath.Combine(ExtractFilePath(ParamStr(0)), EXCLUDED_FILE);
-    var LShort: array[0..MAX_PATH] of Char;
-    var LLength := GetShortPathName(PChar(LFullName), LShort, Length(LShort));
-    var LAlias := ExtractFileName(Copy(LShort, 1, LLength));
+    LFullName := TPath.Combine(ExtractFilePath(ParamStr(0)), EXCLUDED_FILE);
+    LLength := GetShortPathNameW(PChar(LFullName), LShort, Length(LShort)); // W: the FPC WinApi is ANSI
+    LAlias := ExtractFileName(Copy(LShort, 1, LLength));
     if (LLength = 0) or SameText(LAlias, EXCLUDED_FILE) then
       Exit; // no 8.3 names on this volume: nothing to bypass the mask with
     Assert.AreEqual(200, StaticRequestStatus('GET', 'static/' + LAlias), 'no filter: the alias reaches the file');
@@ -922,10 +1027,13 @@ begin
 end;
 
 procedure TMARSDefaultEngineFixture.TestWildcard;
+var
+  LMock: TRequestAndResponse;
+  LHandled: Boolean;
 begin
-  var LMock := MockRequestAndResponse('GET', ResourcePath('wildcard'));
+  LMock := MockRequestAndResponse('GET', ResourcePath('wildcard'));
 
-  var LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
+  LHandled := DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response);
 
   Assert.IsTrue(LHandled, 'Request should be handled');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'Status code should be 200 OK');

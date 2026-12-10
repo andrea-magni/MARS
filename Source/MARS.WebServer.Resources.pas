@@ -156,7 +156,7 @@ function AtLeastOneMatch(const ASample: string; const AValues: TStringList): Boo
 implementation
 
 uses
-  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}System.Types, System.IOUtils, {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}, System.StrUtils, System.NetEncoding
+  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}System.Types, System.IOUtils, {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}, System.StrUtils
 , MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 ;
 
@@ -511,7 +511,7 @@ begin
       LHref := LHrefPrefix + EncodePathSegment(LEntryName) + IfThen(LIsFolder, TMARSURL.URL_PATH_SEPARATOR);
       AResponse.Content := AResponse.Content
         + '<li>'
-        + '<a href="' + LHref + '">' + TNetEncoding.HTML.Encode(LEntryName) + '</a>'
+        + '<a href="' + LHref + '">' + HTMLEncode(LEntryName) + '</a>'
         + IfThen(LIsFolder, ' (folder)')
         + '</li>';
     end;
