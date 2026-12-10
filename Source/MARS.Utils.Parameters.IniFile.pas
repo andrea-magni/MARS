@@ -252,6 +252,9 @@ class function TMARSParametersIniFileReaderWriter.ResolveIncludeFileName(
   const AFileName, AIncludingFileName: string): string;
 begin
   Result := AFileName;
+  {$IFNDEF MSWINDOWS}
+  Result := Result.Replace('\', PathDelim); // an ini file written on Windows (Base=..\Shared.ini) (#370)
+  {$ENDIF}
   if TPath.IsRelativePath(Result) then
     Result := TPath.Combine(ExtractFilePath(AIncludingFileName), Result);
   Result := ExpandFileName(Result);
