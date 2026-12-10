@@ -9,12 +9,12 @@ unit MARS.Core.MessageBodyReader;
 
 interface
 
-uses
-    Classes
-  , SysUtils
-  , Rtti
-  , Generics.Defaults
-  , Generics.Collections
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+    System.Classes
+  , System.SysUtils
+  , System.Rtti
+  , System.Generics.Defaults
+  , System.Generics.Collections
   , MARS.Core.MediaType
   , MARS.Core.Declarations
   , MARS.Core.Classes
@@ -86,6 +86,15 @@ type
     const AFFINITY_LOW = 10;
     const AFFINITY_VERY_LOW = 1;
     const AFFINITY_ZERO = 0;
+  end;
+
+  // the functions of RegisterReader<T> and GetDefaultClassAffinityFunc<T>
+  // (FPC: a generic method cannot hold a closure when another unit specializes it, a method of a
+  // generic class can)
+  TMARSMessageBodyReaderFuncs<T> = class
+  public
+    class function IsReadable: TIsReadableFunction; static;
+    class function DefaultClassAffinity: TGetAffinityFunction; static;
   end;
 
   TMARSMessageBodyReader = class
@@ -221,7 +230,7 @@ begin
       // collect compatible Readers
       for LReaderEntry in FRegistry do
       begin
-        LReaderRttiType := FRttiContext.FindType(LReaderEntry.RttiName);
+        LReaderRttiType := {$IFDEF FPC}LReaderEntry._RttiType{$ELSE}FRttiContext.FindType(LReaderEntry.RttiName){$ENDIF};
         LReaderMediaTypes := GetConsumesMediaTypes(LReaderRttiType);
         try
           if LReaderMediaTypes.Contains(TMediaType.WILDCARD) then
@@ -268,23 +277,7 @@ end;
 
 class function TMARSMessageBodyReaderRegistry.GetDefaultClassAffinityFunc<T>: TGetAffinityFunction;
 begin
-  Result :=
-    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
-    var
-      LType: TRttiType;
-    begin
-      Result := 0;
-      if not Assigned(AType) then
-        Exit;
-
-      LType := TRttiContext.Create.GetType(TypeInfo(T));
-      if (AType = LType) then
-        Result := 100
-      else if AType.IsObjectOfType<T>(False) then
-        Result := 95
-      else if AType.IsObjectOfType<T> then
-        Result := 90;
-    end
+  Result := TMARSMessageBodyReaderFuncs<T>.DefaultClassAffinity();
 end;
 
 class function TMARSMessageBodyReaderRegistry.GetInstance: TMARSMessageBodyReaderRegistry;
@@ -357,21 +350,50 @@ procedure TMARSMessageBodyReaderRegistry.RegisterReader<T>(const AReaderClass: T
 begin
   RegisterReader(
     AReaderClass
-    , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
-      var
-        LType: TRttiType;
-      begin
-        LType := TRttiContext.Create.GetType(TypeInfo(T));
-        Result := False;
-        if Assigned(AType) then
-        begin
-          Result := (AType = LType);
-          if not Result then
-            Result := AType.IsObjectOfType<T>();
-        end;
-      end
-    , Self.GetDefaultClassAffinityFunc<T>()
+    , TMARSMessageBodyReaderFuncs<T>.IsReadable()
+    , TMARSMessageBodyReaderFuncs<T>.DefaultClassAffinity()
   );
+end;
+
+{ TMARSMessageBodyReaderFuncs<T> }
+
+class function TMARSMessageBodyReaderFuncs<T>.IsReadable: TIsReadableFunction;
+begin
+  Result :=
+    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
+    var
+      LType: TRttiType;
+    begin
+      LType := TRttiContext.Create.GetType(TypeInfo(T));
+      Result := False;
+      if Assigned(AType) then
+      begin
+        Result := (AType = LType);
+        if not Result then
+          Result := AType.IsObjectOfType<T>();
+      end;
+    end;
+end;
+
+class function TMARSMessageBodyReaderFuncs<T>.DefaultClassAffinity: TGetAffinityFunction;
+begin
+  Result :=
+    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
+    var
+      LType: TRttiType;
+    begin
+      Result := 0;
+      if not Assigned(AType) then
+        Exit;
+
+      LType := TRttiContext.Create.GetType(TypeInfo(T));
+      if (AType = LType) then
+        Result := 100
+      else if AType.IsObjectOfType<T>(False) then
+        Result := 95
+      else if AType.IsObjectOfType<T> then
+        Result := 90;
+    end;
 end;
 
 procedure TMARSMessageBodyReaderRegistry.RegisterReader(

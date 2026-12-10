@@ -10,7 +10,7 @@ unit MARS.Core.Registry;
 interface
 
 uses
-  SysUtils, Classes, Rtti, TypInfo, Generics.Collections
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo, System.Generics.Collections
 , MARS.Rtti.Utils, MARS.Core.Registry.Utils
 ;
 
@@ -65,7 +65,7 @@ begin
   Result := nil;
   if Self.TryGetValue(T.ClassName, LInfo) then
   begin
-    if LInfo.ConstructorFunc <> nil then
+    if Assigned(LInfo.ConstructorFunc) then
       Result := LInfo.ConstructorFunc(AContext) as T;
   end;
 end;

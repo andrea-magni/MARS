@@ -10,8 +10,8 @@ unit MARS.Core.Engine;
 
 interface
 
-uses
-  SysUtils, Classes, Generics.Collections, SyncObjs
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Generics.Collections, System.SyncObjs
 , MARS.Core.Classes, MARS.Core.Registry
 , MARS.Utils.RateLimiter
 , MARS.Core.Exceptions
@@ -414,7 +414,7 @@ end;
 
 function TMARSEngine.IsCORSEnabled: Boolean;
 begin
-  Result := Parameters.ByName('CORS.Enabled').AsBoolean;
+  Result := Parameters.ByName('CORS.Enabled', False).AsBoolean;
 end;
 
 procedure TMARSEngine.PatchCORS(const ARequest: IMARSRequest;

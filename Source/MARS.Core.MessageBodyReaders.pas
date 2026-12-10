@@ -10,7 +10,7 @@ unit MARS.Core.MessageBodyReaders;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 
 , MARS.Core.Attributes, MARS.Core.Activation.Interfaces, MARS.Core.Declarations
 , MARS.Core.MediaType, MARS.Core.MessageBodyReader
@@ -56,6 +56,7 @@ type
 
   end;
 
+{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
   [Consumes(TMediaType.APPLICATION_XML)]
   TXMLReader = class(TInterfacedObject, IMessageBodyReader)
   public
@@ -71,6 +72,7 @@ type
       const AActivation: IMARSActivation
     ): TValue;
   end;
+{$ENDIF}
 
   [Consumes(TMediaType.APPLICATION_JSON)
  , Consumes(TMediaType.APPLICATION_FORM_URLENCODED_TYPE)
@@ -143,9 +145,9 @@ type
 implementation
 
 uses
-  StrUtils, NetEncoding, Generics.Collections
+  System.StrUtils, System.NetEncoding, System.Generics.Collections
 , System.JSON
-, Xml.XMLIntf, XMLDoc
+{$IFNDEF FPC}, Xml.XMLIntf, XMLDoc{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 ;
 
@@ -559,6 +561,7 @@ begin
 end;
 
 
+{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
 { TXMLReader }
 
 function TXMLReader.ReadFrom(
@@ -592,6 +595,7 @@ begin
     LXMLReader.Free;
   end;
 end;
+{$ENDIF}
 
 
 procedure RegisterReaders;
@@ -621,7 +625,7 @@ begin
   );
 
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader<TJSONValue>(TJSONValueReader);
-  TMARSMessageBodyReaderRegistry.Instance.RegisterReader<IXMLDocument>(TXMLReader);
+  {$IFNDEF FPC}TMARSMessageBodyReaderRegistry.Instance.RegisterReader<IXMLDocument>(TXMLReader);{$ENDIF}
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader<TStream>(TStreamReader);
 
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader(

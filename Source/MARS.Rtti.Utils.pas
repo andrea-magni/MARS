@@ -9,10 +9,10 @@ unit MARS.Rtti.Utils;
 
 interface
 
-uses
-  SysUtils, Classes, RTTI, TypInfo
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo
   , MARS.Core.JSON
-  , DB;
+  , Data.DB;
 
 type
   TRttiObjectHelper = class helper for TRttiObject
@@ -30,27 +30,29 @@ type
     function GetRttiTypeName: string;
     procedure SetValue(AInstance: Pointer; const AValue: TValue);
 
-    function HasAttribute<T: TCustomAttribute>(const AInherited: Boolean = False): Boolean; overload; inline;
+    // FPC: inline on these generic methods of a helper breaks the calls that pass a closure
+    // FPC: no default, so that HasAttribute<T> is the one of TRttiObject (the same, not inherited)
+    function HasAttribute<T: TCustomAttribute>(const AInherited: Boolean{$IFNDEF FPC} = False{$ENDIF}): Boolean; overload; {$IFNDEF FPC}inline;{$ENDIF}
     function HasAttribute<T: TCustomAttribute>(
-      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Boolean; overload; inline;
+      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Boolean; overload; {$IFNDEF FPC}inline;{$ENDIF}
 
     function GetAllAttributes(const AInherited: Boolean = False): TArray<TCustomAttribute>; inline;
 
-    {$IFNDEF Delphi11Alexandria_UP}
+    {$IF not DEFINED(Delphi11Alexandria_UP) and not DEFINED(FPC)} // FPC: TRttiObject has it
     function GetAttribute<T: TCustomAttribute>(): T;
     {$ENDIF}
 
     function ForEachAttribute<T: TCustomAttribute>(
-      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Integer; overload; inline;
+      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Integer; overload; {$IFNDEF FPC}inline;{$ENDIF}
     function ForEachAttribute<T: TCustomAttribute>(
-      const ADoSomething: TFunc<T, Boolean>; const AInherited: Boolean = False): Integer; overload; inline;
+      const ADoSomething: TFunc<T, Boolean>; const AInherited: Boolean = False): Integer; overload; {$IFNDEF FPC}inline;{$ENDIF}
   end;
 
   TRttiTypeHelper = class helper(TRttiObjectHelper) for TRttiType
   protected
   public
     function ForEachMethodWithAttribute<T: TCustomAttribute>(
-      const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer; inline;
+      const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer; {$IFNDEF FPC}inline;{$ENDIF}
 
     function ForEachFieldWithAttribute<T: TCustomAttribute>(
       const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer;
@@ -167,7 +169,7 @@ type
 implementation
 
 uses
-    StrUtils, DateUtils, Generics.Collections
+    System.StrUtils, System.DateUtils, System.Generics.Collections
   , MARS.Core.Utils
 ;
 
@@ -319,7 +321,7 @@ begin
                 if AString.IsEmpty then
                   Result := ''
                 else
-                  Result := TValue.From(AString.Chars[0]);
+                  Result := TValue.From<Char>(AString.Chars[0]);
               end;
       else
         Result := AString;
@@ -560,7 +562,7 @@ begin
   end;
 end;
 
-{$IFNDEF Delphi11Alexandria_UP}
+{$IF not DEFINED(Delphi11Alexandria_UP) and not DEFINED(FPC)}
 function TRttiObjectHelper.GetAttribute<T>: T;
 var LAttribute: TCustomAttribute;
 begin
@@ -602,22 +604,19 @@ end;
 function TRttiObjectHelper.HasAttribute<T>(
   const ADoSomething: TProc<T>; const AInherited: Boolean): Boolean;
 var
-  LResult: Boolean;
+  LAttribute: TCustomAttribute;
 begin
-  LResult := False;
-
-  ForEachAttribute<T>(
-    function (AAttr: T): Boolean
+  // the first attribute of type T, if any (no closures in the generic methods: FPC cannot
+  // specialize them in another unit)
+  Result := False;
+  for LAttribute in GetAllAttributes(AInherited) do
+    if LAttribute.InheritsFrom(TClass(T)) then
     begin
-      Result := False;
-      LResult := True;
+      Result := True;
       if Assigned(ADoSomething) then
-        ADoSomething(AAttr);
-    end
-  , AInherited
-  );
-
-  Result := LResult;
+        ADoSomething(T(LAttribute));
+      Break;
+    end;
 end;
 
 procedure TRttiObjectHelper.SetValue(AInstance: Pointer; const AValue: TValue);
@@ -641,7 +640,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2,A3,A4>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2,A3,A4>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -658,7 +657,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2,A3>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2,A3>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -675,7 +674,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -692,7 +691,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -721,27 +720,18 @@ function TRttiTypeHelper.ForEachFieldWithAttribute<T>(
   const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer;
 var
   LField: TRttiField;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   for LField in Self.GetFields do
   begin
-    LBreak := False;
-    if LField.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if Assigned(ADoSomething) then
-           begin
-             if not ADoSomething(LField, AAttrib) then
-               LBreak := True;
-           end;
-         end
-       )
-    then
+    LAttrib := LField.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if Assigned(ADoSomething) and not ADoSomething(LField, LAttrib) then
+        Break;
+    end;
   end;
 end;
 
@@ -755,27 +745,18 @@ function TRttiTypeHelper.ForEachPropertyWithAttribute<T>(
   const ADoSomething: TFunc<TRttiProperty, T, Boolean>): Integer;
 var
   LProperty: TRttiProperty;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   for LProperty in Self.GetProperties do
   begin
-    LBreak := False;
-    if LProperty.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if Assigned(ADoSomething) then
-           begin
-             if not ADoSomething(LProperty, AAttrib) then
-               LBreak := True;
-           end;
-         end
-       )
-    then
+    LAttrib := LProperty.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if Assigned(ADoSomething) and not ADoSomething(LProperty, LAttrib) then
+        Break;
+    end;
   end;
 end;
 
@@ -1218,7 +1199,7 @@ class function TRttiHelper.ForEachMethodWithAttribute<T>(
   const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer;
 var
   LMethod: TRttiMethod;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   if not Assigned(ADoSomething) then
@@ -1226,19 +1207,13 @@ begin
 
   for LMethod in AMethods do
   begin
-    LBreak := False;
-    if LMethod.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if not ADoSomething(LMethod, AAttrib) then
-             LBreak := True;
-         end
-       )
-    then
+    LAttrib := LMethod.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if not ADoSomething(LMethod, LAttrib) then
+        Break;
+    end;
   end;
 end;
 

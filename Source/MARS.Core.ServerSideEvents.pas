@@ -8,7 +8,7 @@ unit MARS.Core.ServerSideEvents;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   Classes, SysUtils, System.JSON
 , Web.HttpApp
 , MARS.Core.JSON

@@ -7,8 +7,8 @@ unit MARS.Core.MessageBodyWriter;
 
 interface
 
-uses
-  Classes, SysUtils, Rtti, Generics.Defaults, Generics.Collections
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.Rtti, System.Generics.Defaults, System.Generics.Collections
 , MARS.Core.MediaType, MARS.Core.Declarations, MARS.Core.Classes
 , MARS.Core.Activation.Interfaces, MARS.Core.Application.Interfaces
 ;
@@ -103,6 +103,15 @@ type
     const AFFINITY_ZERO = 0;
 
     const PRODUCES_DEFAULT_PARAM = 'Produces.Default';
+  end;
+
+  // the functions of RegisterWriter<T> and GetDefaultClassAffinityFunc<T>
+  // (FPC: a generic method cannot hold a closure when another unit specializes it, a method of a
+  // generic class can)
+  TMARSMessageBodyWriterFuncs<T> = class
+  public
+    class function IsWritable: TIsWritableFunction; static;
+    class function DefaultClassAffinity: TGetAffinityFunction; static;
   end;
 
   TMARSMessageBodyWriter = class
@@ -295,7 +304,7 @@ begin
         // collect compatible writers
         for LWriterEntry in FRegistry do
         begin
-          LWriterRttiType := FRttiContext.FindType(LWriterEntry.RttiName);
+          LWriterRttiType := {$IFDEF FPC}LWriterEntry._RttiType{$ELSE}FRttiContext.FindType(LWriterEntry.RttiName){$ENDIF};
           LWriterMediaTypes := GetProducesMediaTypes(LWriterRttiType);
           try
             if LWriterMediaTypes.Contains(TMediaType.WILDCARD) then
@@ -341,7 +350,7 @@ begin
         // (writers that declare only */*, i.e. TPrimitiveTypesWriter, set their own)
         if LCandidateMediaType = TMediaType.WILDCARD then
         begin
-          LWriterMediaTypes := GetProducesMediaTypes(FRttiContext.FindType(LCandidate.RttiName));
+          LWriterMediaTypes := GetProducesMediaTypes({$IFDEF FPC}LCandidate._RttiType{$ELSE}FRttiContext.FindType(LCandidate.RttiName){$ENDIF});
           try
             for LMediaType in LWriterMediaTypes.ToArrayOfString do
               if LMediaType <> TMediaType.WILDCARD then
@@ -402,7 +411,7 @@ begin
   try
     for LWriterEntry in FRegistry do
     begin
-      LWriterMediaTypes := GetProducesMediaTypes(FRttiContext.FindType(LWriterEntry.RttiName));
+      LWriterMediaTypes := GetProducesMediaTypes({$IFDEF FPC}LWriterEntry._RttiType{$ELSE}FRttiContext.FindType(LWriterEntry.RttiName){$ENDIF});
       try
         if LWriterMediaTypes.Contains(TMediaType.WILDCARD) then
           LMediaTypes := LAllowedMediaTypes
@@ -425,21 +434,7 @@ end;
 
 class function TMARSMessageBodyRegistry.GetDefaultClassAffinityFunc<T>: TGetAffinityFunction;
 begin
-  Result :=
-    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
-    var
-      LType: TRttiType;
-    begin
-      Result := AFFINITY_ZERO;
-      if not Assigned(AType) then
-        Exit;
-
-      LType := TRttiContext.Create.GetType(TypeInfo(T));
-      if (AType = LType) or (AType.IsObjectOfType<T>(False)) then
-        Result := AFFINITY_HIGH
-      else if AType.IsObjectOfType<T> then
-        Result := AFFINITY_MEDIUM + AFFINITY_LOW;
-    end
+  Result := TMARSMessageBodyWriterFuncs<T>.DefaultClassAffinity();
 end;
 
 class function TMARSMessageBodyRegistry.GetInstance: TMARSMessageBodyRegistry;
@@ -454,6 +449,7 @@ function TMARSMessageBodyRegistry.GetProducesMediaTypes(
 var
   LList: TMediaTypeList;
   LMethod: TRttiMethod;
+  LDefault: string;
 begin
   LList := TMediaTypeList.Create;
   try
@@ -506,7 +502,7 @@ begin
 
     // nothing declared: the default of the application, if any
     if LList.Count = 0 then
-      for var LDefault in GetDefaultProduces(AActivation.Application) do
+      for LDefault in GetDefaultProduces(AActivation.Application) do
         LList.Add(TMediaType.Create(LDefault));
   except
     LList.Free;
@@ -518,12 +514,14 @@ end;
 
 class function TMARSMessageBodyRegistry.GetDefaultProduces(
   const AApplication: IMARSApplication): TArray<string>;
+var
+  LMediaType: string;
 begin
   Result := [];
   if not Assigned(AApplication) then
     Exit;
 
-  for var LMediaType in AApplication.Parameters.ByName(PRODUCES_DEFAULT_PARAM, '').AsString.Split([',']) do
+  for LMediaType in AApplication.Parameters.ByName(PRODUCES_DEFAULT_PARAM, '').AsString.Split([',']) do
     if LMediaType.Trim <> '' then
       Result := Result + [LMediaType.Trim];
 end;
@@ -599,20 +597,43 @@ begin
   if not Assigned(LGetAffinityFunc) then
     LGetAffinityFunc := GetDefaultClassAffinityFunc<T>();
 
-  RegisterWriter(
-    AWriterClass
-  , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
+  RegisterWriter(AWriterClass, TMARSMessageBodyWriterFuncs<T>.IsWritable(), LGetAffinityFunc);
+end;
+
+{ TMARSMessageBodyWriterFuncs<T> }
+
+class function TMARSMessageBodyWriterFuncs<T>.IsWritable: TIsWritableFunction;
+begin
+  Result :=
+    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
     var
       LType: TRttiType;
     begin
       LType := TRttiContext.Create.GetType(TypeInfo(T));
       Result := Assigned(AType) and (
         (AType = LType) // non class types (records, primitives, Interfaces)
-        or (AType.IsInstance and AType.IsObjectOfType<T>) // class types
+        or (AType.IsInstance and (AType.IsObjectOfType<T>)) // class types
       );
-    end
-  , LGetAffinityFunc
-  );
+    end;
+end;
+
+class function TMARSMessageBodyWriterFuncs<T>.DefaultClassAffinity: TGetAffinityFunction;
+begin
+  Result :=
+    function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
+    var
+      LType: TRttiType;
+    begin
+      Result := TMARSMessageBodyRegistry.AFFINITY_ZERO;
+      if not Assigned(AType) then
+        Exit;
+
+      LType := TRttiContext.Create.GetType(TypeInfo(T));
+      if (AType = LType) or (AType.IsObjectOfType<T>(False)) then
+        Result := TMARSMessageBodyRegistry.AFFINITY_HIGH
+      else if AType.IsObjectOfType<T> then
+        Result := TMARSMessageBodyRegistry.AFFINITY_MEDIUM + TMARSMessageBodyRegistry.AFFINITY_LOW;
+    end;
 end;
 
 procedure TMARSMessageBodyRegistry.RegisterWriter(

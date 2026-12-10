@@ -8,17 +8,18 @@ unit MARS.Core.Classes;
 interface
 
 uses
-  SysUtils
-  , Generics.Collections
-  , Classes
+  System.SysUtils
+  , System.Generics.Collections
+  , System.Classes
   , MARS.Core.Declarations;
 
 type
   TNonInterfacedObject = class(TObject, IInterface)
   protected
-    function QueryInterface(const IID: TGUID; out Obj): HResult; stdcall;
-    function _AddRef: Integer; stdcall;
-    function _Release: Integer; stdcall;
+    // the signatures of IInterface (FPC: constref, and cdecl outside Windows)
+    function QueryInterface({$IFDEF FPC}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IF DEFINED(FPC) and not DEFINED(MSWINDOWS)}cdecl{$ELSE}stdcall{$IFEND};
+    function _AddRef: Integer; {$IF DEFINED(FPC) and not DEFINED(MSWINDOWS)}cdecl{$ELSE}stdcall{$IFEND};
+    function _Release: Integer; {$IF DEFINED(FPC) and not DEFINED(MSWINDOWS)}cdecl{$ELSE}stdcall{$IFEND};
   end;
 
 implementation
@@ -28,7 +29,7 @@ uses
 
 { TNonInterfacedObject }
 
-function TNonInterfacedObject.QueryInterface(const IID: TGUID; out Obj): HResult;
+function TNonInterfacedObject.QueryInterface({$IFDEF FPC}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult;
 begin
   if GetInterface(IID, Obj) then
     Result := 0

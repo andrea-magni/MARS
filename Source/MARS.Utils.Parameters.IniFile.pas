@@ -2,7 +2,7 @@ unit MARS.Utils.Parameters.IniFile;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   SysUtils, Classes, IniFiles, Generics.Collections
   , MARS.Utils.Parameters;
 

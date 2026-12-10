@@ -8,7 +8,7 @@ unit MARS.Core.RequestAndResponse.Interfaces;
 interface
 
 uses
-  Classes, SysUtils;
+  System.Classes, System.SysUtils;
 
 type
 

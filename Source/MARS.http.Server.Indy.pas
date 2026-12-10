@@ -9,8 +9,8 @@ unit MARS.http.Server.Indy;
 
 interface
 
-uses
-  Classes, SysUtils, TimeSpan, SyncObjs, Web.HttpApp
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.TimeSpan, System.SyncObjs, Web.HttpApp
 // Indy
 , IdContext, IdCustomHTTPServer, IdException, IdTCPServer, IdIOHandlerSocket
 , IdSchedulerOfThreadPool, IdHeaderList
@@ -210,7 +210,7 @@ type
 implementation
 
 uses
-  StrUtils, DateUtils, System.Rtti
+  System.StrUtils, System.DateUtils, System.Rtti
 , IdCookie
 , MARS.Core.Utils, MARS.Utils.Parameters, MARS.Core.URL
 ;

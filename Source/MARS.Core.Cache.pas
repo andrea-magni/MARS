@@ -7,7 +7,7 @@ unit MARS.Core.Cache;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   Classes, SysUtils, Generics.Collections, Rtti,
   SyncObjs;
 

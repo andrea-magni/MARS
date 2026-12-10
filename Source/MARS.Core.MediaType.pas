@@ -8,10 +8,10 @@ unit MARS.Core.MediaType;
 interface
 
 uses
-  SysUtils
-  , Classes
-  , Generics.Defaults
-  , Generics.Collections
+  System.SysUtils
+  , System.Classes
+  , System.Generics.Defaults
+  , System.Generics.Collections
   , MARS.Core.Declarations;
 
 type
@@ -149,7 +149,7 @@ type
 implementation
 
 uses
-  StrUtils;
+  System.StrUtils;
 
 { TMediaType }
 

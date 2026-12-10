@@ -8,7 +8,7 @@ unit MARS.mORMotJWT.Token;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Utils.Parameters, MARS.Utils.Parameters.JSON
 , MARS.Core.Token
 
@@ -29,7 +29,7 @@ type
 implementation
 
 uses
-  DateUtils, Generics.Collections, Rtti, TypInfo, NetEncoding
+  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding
 , MARS.Core.JSON
 , MARS.Core.Utils, MARS.Utils.JWT, MARS.Core.Exceptions
 , MARS.mORMotJWT.Token.InjectionService
@@ -145,6 +145,7 @@ var
   LContent: TJWTContent;
   LPayloadJSON: TJSONObject;
   LJSONString: string;
+  LParts: TArray<string>;
 begin
   LJWT := CreateJWT('', ASecret);
   try
@@ -155,7 +156,7 @@ begin
     if not Result then
       Exit;
 
-    var LParts := AToken.Split(['.']);
+    LParts := AToken.Split(['.']);
     if Length(LParts) < 2 then
       Exit(False);
     LJSONString := Base64UrlDecodeToString(LParts[1]);

@@ -10,7 +10,7 @@ unit MARS.Core.Injection.Types;
 interface
 
 uses
-  Classes, SysUtils, Rtti
+  System.Classes, System.SysUtils, System.Rtti
 ;
 
 type

@@ -7,8 +7,8 @@ unit MARS.Core.MessageBodyWriters;
 
 interface
 
-uses
-  Classes, SysUtils, Rtti, System.JSON
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.Rtti, System.JSON
 
   , MARS.Core.Attributes
   , MARS.Core.Declarations
@@ -64,6 +64,7 @@ type
       AOutputStream: TStream; const AActivation: IMARSActivation); inline;
   end;
 
+{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
   [Produces(TMediaType.APPLICATION_XML)]
   TXMLWriter = class(TInterfacedObject, IMessageBodyWriter)
   protected
@@ -74,6 +75,7 @@ type
     class procedure WriteXML(const AValue: TValue; const AMediaType: TMediaType;
       AOutputStream: TStream; const AActivation: IMARSActivation); inline;
   end;
+{$ENDIF}
 
   [Produces(TMediaType.APPLICATION_JSON)]
   TRecordWriter = class(TInterfacedObject, IMessageBodyWriter)
@@ -126,7 +128,7 @@ type
 implementation
 
 uses
-  System.TypInfo, Xml.XMLIntf
+  System.TypInfo{$IFNDEF FPC}, Xml.XMLIntf{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 //, CodeSiteLogging
 ;
@@ -225,6 +227,7 @@ var
   LJSONArray: TJSONArray;
   LParameters: TMARSParameters;
   LOutputOptions: TJSONAncestor.TJSONOutputOptions;
+  LChar: Char;
 begin
   if not TMARSMessageBodyWriter.GetDesiredEncoding(AActivation, LEncoding) then
     LEncoding := TEncoding.UTF8; // UTF8 by default
@@ -246,9 +249,10 @@ begin
       LJSONArray.Free;
     end;
   end
-  else if AValue.IsType<TJSONValue> then
+  // not IsType<TJSONValue>: FPC matches the exact class only, not the descendants (TJSONObject...)
+  else if AValue.IsObject and (AValue.AsObject is TJSONValue) then
   begin
-    LJSONValue := AValue.AsObject as TJSONValue;
+    LJSONValue := TJSONValue(AValue.AsObject);
     LJSONString := LJSONValue.ToJSON(LOutputOptions);
   end;
   if LJSONString = '' then
@@ -274,7 +278,7 @@ begin
       if LCallbackName = '' then
         LCallbackName := 'callback';
       // the name is written as script in the response: a function name (a.b.c), nothing else
-      for var LChar in LCallbackName do
+      for LChar in LCallbackName do
         if not (CharInSet(LChar, ['A'..'Z', 'a'..'z', '0'..'9', '_', '$', '.'])) then
           raise EMARSHttpException.Create('Invalid JSONP callback name', 400);
 
@@ -467,6 +471,7 @@ var
   LProduces: string;
   LFound: Boolean;
   LProducesProc: TProc<ProducesAttribute>;
+  LDefault: string;
 begin
   LFound := False;
   LProduces := '';
@@ -482,7 +487,7 @@ begin
 
   // nothing declared: the Produces.Default parameter of the application, as for the negotiation
   if not LFound then
-    for var LDefault in TMARSMessageBodyRegistry.GetDefaultProduces(AActivation.Application) do
+    for LDefault in TMARSMessageBodyRegistry.GetDefaultProduces(AActivation.Application) do
     begin
       LProduces := LDefault;
       LFound := True;
@@ -539,6 +544,7 @@ begin
   AOutputStream.Write(LContentBytes, Length(LContentBytes));
 end;
 
+{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
 { TXMLWriter }
 
 procedure TXMLWriter.WriteTo(const AValue: TValue; const AMediaType: TMediaType;
@@ -580,6 +586,7 @@ class procedure TXMLWriter.WriteXML(const AValue: TValue;
 begin
   TMARSMessageBodyWriter.WriteWith<TXMLWriter>(AValue, AMediaType, AOutputStream, AActivation);
 end;
+{$ENDIF}
 
 
 { TObjectListOfTWriter }
@@ -632,8 +639,10 @@ begin
   );
 
 
+{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLDocument>(TXMLWriter);
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLNode>(TXMLWriter);
+{$ENDIF}
 
   TMARSMessageBodyRegistry.Instance.RegisterWriter<TStream>(TStreamValueWriter);
 

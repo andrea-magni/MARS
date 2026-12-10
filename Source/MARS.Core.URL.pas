@@ -13,9 +13,9 @@ unit MARS.Core.URL;
 interface
 
 uses
-  Classes, SysUtils, System.JSON
+  System.Classes, System.SysUtils, System.JSON
 , MARS.Core.JSON, MARS.Core.RequestAndResponse.Interfaces
-, Generics.Collections
+, System.Generics.Collections
 ;
 
 type
@@ -116,11 +116,11 @@ type
 implementation
 
 uses
-    StrUtils
+    System.StrUtils
   , System.NetEncoding
   , MARS.Core.Utils
   , MARS.Core.Exceptions
-  , IdURI
+  , {$IFDEF FPC}Fcl.UriParser{$ELSE}IdURI{$ENDIF}
   ;
 
 { TMARSURL }
@@ -153,14 +153,14 @@ end;
 
 class function TMARSURL.OriginForm(const ARequestTarget: string): string;
 var
-  LSchemeEnd, LPathStart: Integer;
+  LSchemeEnd, LPathStart, LIndex: Integer;
 begin
   Result := ARequestTarget;
   // scheme "://" authority path: a scheme is a letter, then letters, digits, + - .
   LSchemeEnd := Pos('://', Result);
   if (LSchemeEnd < 2) or not CharInSet(Result[1], ['a'..'z', 'A'..'Z']) then
     Exit;
-  for var LIndex := 2 to LSchemeEnd - 1 do
+  for LIndex := 2 to LSchemeEnd - 1 do
     if not CharInSet(Result[LIndex], ['a'..'z', 'A'..'Z', '0'..'9', '+', '-', '.']) then
       Exit;
   LPathStart := Pos('/', Result, LSchemeEnd + 3);
@@ -368,8 +368,36 @@ end;
 procedure TMARSURL.Parse;
 var
   LDefaultPortNumber: Integer;
+{$IFDEF FPC}
+  LURI: TURI;
+{$ELSE}
   LURI: TIdURI;
+{$ENDIF}
 begin
+{$IFDEF FPC}
+  // the same fields of TIdURI, not decoded (the query string is parsed later)
+  LURI := ParseURI(FURL, False);
+  FProtocol := LURI.Protocol;
+  if SameText(FProtocol, '') or SameText(FProtocol, 'http') then
+    LDefaultPortNumber := 80
+  else if SameText(FProtocol, 'https') then
+    LDefaultPortNumber := 443
+  else
+    LDefaultPortNumber := 0;
+  FUserName := LURI.Username;
+  FPassword := LURI.Password;
+  FHostName := LURI.Host;
+  if LURI.Port <> 0 then
+    FPortNumber := LURI.Port
+  else
+    FPortNumber := LDefaultPortNumber;
+  FDocument := LURI.Document;
+  FPath := LURI.Path + LURI.Document;
+  FPathTokens := ParsePathTokens(FPath);
+  FQuery := LURI.Params;
+  ParseQueryTokens;
+  BasePathChanged;
+{$ELSE}
   LURI := TIdURI.Create(FURL);
   try
     FProtocol := LURI.Protocol;
@@ -393,6 +421,7 @@ begin
   finally
     FreeAndNil(LURI);
   end;
+{$ENDIF}
 end;
 
 function TMARSURL.ParsePathTokens(const APath: string): TArray<string>;
@@ -500,7 +529,7 @@ var
   LIndex: Integer;
 begin
   LKeys := FSubResources.Keys.ToArray;
-  TArray.Sort<Integer>(LKeys);
+  {$IFDEF FPC}TArrayHelper<Integer>.Sort{$ELSE}TArray.Sort<Integer>{$ENDIF}(LKeys);
   SetLength(Result, Length(LKeys));
   for LIndex := Low(LKeys) to High(LKeys) do
     Result[LIndex] := FSubResources.Items[LKeys[LIndex]];

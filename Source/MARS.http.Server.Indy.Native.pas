@@ -1,0 +1,611 @@
+(*
+  Copyright 2025, MARS-Curiosity library
+
+  Home: https://github.com/andrea-magni/MARS
+*)
+unit MARS.http.Server.Indy.Native;
+
+// An Indy HTTP server for MARS without WebBroker: IMARSRequest and IMARSResponse on
+// TIdHTTPRequestInfo and TIdHTTPResponseInfo. Delphi and Free Pascal (where WebBroker is not).
+
+{$I MARS.inc}
+
+interface
+
+uses
+  System.Classes, System.SysUtils
+, IdContext, IdCustomHTTPServer
+, MARS.Core.Engine.Interfaces, MARS.Core.RequestAndResponse.Interfaces
+;
+
+type
+  TMARSIdRequest = class(TInterfacedObject, IMARSRequest)
+  private
+    FContext: TIdContext;
+    FRequestInfo: TIdHTTPRequestInfo;
+    FRawContent: TBytes;
+    FQueryFields: TStringList;    // name=value, decoded
+    FContentFields: TStringList;  // name=value, decoded (application/x-www-form-urlencoded)
+    class procedure ParseFields(const AText: string; const AFields: TStrings);
+  public
+    constructor Create(AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo);
+    destructor Destroy; override;
+
+    // IMARSRequest ------------------------------------------------------------
+    function GetRawContent: TBytes;
+    function GetContent: string;
+    function GetQueryParamIndex(const AName: string): Integer;
+    function GetQueryParamName(const AIndex: Integer): string;
+    function GetQueryParamValue(const AIndex: Integer): string; overload;
+    function GetQueryParamValue(const AName: string): string; overload;
+    function GetQueryParamCount: Integer;
+    function GetQueryParams: TMARSQueryParams;
+
+    function GetFormParamIndex(const AName: string): Integer;
+    function GetFormParamName(const AIndex: Integer): string;
+    function GetFormParamValue(const AIndex: Integer): string; overload;
+    function GetFormParamValue(const AName: string): string; overload;
+    function GetFormFileParamIndex(const AName: string): Integer;
+    function GetFormFileParam(const AIndex: Integer; out AFieldName, AFileName: string;
+      out ABytes: TBytes; out AContentType: string): Boolean;
+    function GetFormParamCount: Integer;
+    function GetFilesCount: Integer;
+    function GetFormParams: string;
+
+    function GetHeaderParamCount: Integer;
+    function GetHeaderParamIndex(const AName: string): Integer;
+    function GetHeaderParamName(const AIndex: Integer): string;
+    function GetHeaderParamValue(const AHeaderName: string): string; overload;
+    function GetHeaderParamValue(const AIndex: Integer): string; overload;
+    function GetHeaders: TMARSHeaders;
+
+    function GetCookieParamIndex(const AName: string): Integer;
+    function GetCookieParamValue(const AIndex: Integer): string; overload;
+    function GetCookieParamValue(const AName: string): string; overload;
+    function GetCookieParamCount: Integer;
+    function GetCookies: TMARSCookies;
+
+    function GetAccept: string;
+    function GetAuthorization: string;
+    function GetMethod: string;
+    function GetQueryString: string;
+    function GetHostName: string;
+    function GetPort: Integer;
+    function GetRawPath: string;
+    function GetDate: TDateTime;
+    function GetContentFields: TArray<string>;
+    function GetQueryFields: TArray<string>;
+    function GetRemoteIP: string;
+    function GetUserAgent: string;
+    function GetIsSecure: Boolean;
+
+    function AsObject: TObject;
+    procedure CheckWorkaroundForISAPI;
+    // -------------------------------------------------------------------------
+
+    property RequestInfo: TIdHTTPRequestInfo read FRequestInfo;
+  end;
+
+  TMARSIdResponse = class(TInterfacedObject, IMARSResponse)
+  private
+    FResponseInfo: TIdHTTPResponseInfo;
+  public
+    constructor Create(AResponseInfo: TIdHTTPResponseInfo);
+
+    // IMARSResponse -----------------------------------------------------------
+    function GetContentStream: TStream;
+    procedure SetContentStream(const AContentStream: TStream);
+    function GetContentType: string;
+    procedure SetContentType(const AContentType: string);
+    function GetContentLength: Integer;
+    procedure SetContentLength(const ALength: Integer);
+    function GetContentEncoding: string;
+    procedure SetContentEncoding(const AContentEncoding: string);
+    function GetStatusCode: Integer;
+    procedure SetStatusCode(const AStatusCode: Integer);
+    function GetReasonString: string;
+    procedure SetReasonString(const AReasonString: string);
+    function GetContent: string;
+    procedure SetContent(const AContent: string);
+    procedure SetHeader(const AName, AValue: string);
+    procedure SetCookie(const AName, AValue, ADomain, APath: string; const AExpiration: TDateTime; const ASecure: Boolean); overload;
+    procedure SetCookie(const AName, AValue, ADomain, APath: string; const AExpiration: TDateTime;
+      const ASecure, AHttpOnly: Boolean; const ASameSite: TMARSCookieSameSite); overload;
+    procedure RedirectTo(const AURL: string);
+    // -------------------------------------------------------------------------
+
+    property ResponseInfo: TIdHTTPResponseInfo read FResponseInfo;
+  end;
+
+  // shortcut: no SSL, no server-sent events, no multipart/form-data uploads, no MaxRequestSize
+  // and no BeforeCommandGet (all in MARS.http.Server.Indy): add them when this host is used
+  // beyond the routes of a plain HTTP server
+  TMARShttpServerIndyNative = class(TIdCustomHTTPServer)
+  private
+    FEngine: IMARSEngine;
+  protected
+    procedure Startup; override;
+    procedure DoCommandGet(AContext: TIdContext;
+      ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo); override;
+    procedure DoCommandOther(AContext: TIdContext;
+      ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo); override;
+  public
+    constructor Create(AEngine: IMARSEngine); reintroduce; virtual;
+    destructor Destroy; override;
+
+    property Engine: IMARSEngine read FEngine;
+  end;
+
+implementation
+
+uses
+  IdGlobalProtocols, IdCookie
+, MARS.Core.Utils, MARS.Core.URL
+;
+
+{ TMARSIdRequest }
+
+constructor TMARSIdRequest.Create(AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo);
+var
+  LStream: TStream;
+  LIndex: Integer;
+begin
+  inherited Create;
+  FContext := AContext;
+  FRequestInfo := ARequestInfo;
+
+  // the body: Indy reads an url-encoded form into FormParams (8 bit) and drops the stream
+  LStream := ARequestInfo.PostStream;
+  if Assigned(LStream) and (LStream.Size > 0) then
+  begin
+    SetLength(FRawContent, LStream.Size);
+    LStream.Position := 0;
+    LStream.ReadBuffer(FRawContent[0], LStream.Size);
+    LStream.Position := 0;
+  end
+  else
+  begin
+    SetLength(FRawContent, Length(ARequestInfo.FormParams));
+    for LIndex := 1 to Length(ARequestInfo.FormParams) do
+      FRawContent[LIndex - 1] := Byte(Ord(ARequestInfo.FormParams[LIndex]));
+  end;
+
+  FQueryFields := TStringList.Create;
+  ParseFields(ARequestInfo.QueryParams, FQueryFields);
+  FContentFields := TStringList.Create;
+  if SameText(ExtractHeaderItem(ARequestInfo.ContentType), 'application/x-www-form-urlencoded') then
+    ParseFields(TEncoding.UTF8.GetString(FRawContent), FContentFields);
+end;
+
+destructor TMARSIdRequest.Destroy;
+begin
+  FContentFields.Free;
+  FQueryFields.Free;
+  inherited;
+end;
+
+class procedure TMARSIdRequest.ParseFields(const AText: string; const AFields: TStrings);
+var
+  LPair: string;
+  LPos: Integer;
+  function Decode(const AValue: string): string;
+  begin
+    Result := TMARSURL.URLDecode(StringReplace(AValue, '+', ' ', [rfReplaceAll]));
+  end;
+begin
+  for LPair in AText.Split(['&']) do
+  begin
+    if LPair = '' then
+      Continue;
+    LPos := Pos('=', LPair);
+    if LPos > 0 then
+      AFields.Add(Decode(Copy(LPair, 1, LPos - 1)) + '=' + Decode(Copy(LPair, LPos + 1, MaxInt)))
+    else
+      AFields.Add(Decode(LPair) + '=');
+  end;
+end;
+
+function TMARSIdRequest.AsObject: TObject;
+begin
+  Result := Self;
+end;
+
+procedure TMARSIdRequest.CheckWorkaroundForISAPI;
+begin
+  // nothing to do
+end;
+
+function TMARSIdRequest.GetAccept: string;
+begin
+  Result := FRequestInfo.Accept;
+end;
+
+function TMARSIdRequest.GetAuthorization: string;
+begin
+  Result := FRequestInfo.RawHeaders.Values['Authorization'];
+end;
+
+function TMARSIdRequest.GetContent: string;
+begin
+  Result := TEncoding.UTF8.GetString(FRawContent);
+end;
+
+function TMARSIdRequest.GetContentFields: TArray<string>;
+begin
+  Result := FContentFields.ToStringArray;
+end;
+
+function TMARSIdRequest.GetCookieParamCount: Integer;
+begin
+  Result := FRequestInfo.Cookies.Count;
+end;
+
+function TMARSIdRequest.GetCookieParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
+begin
+  Result := -1;
+  for LIndex := 0 to FRequestInfo.Cookies.Count - 1 do
+    if SameText(FRequestInfo.Cookies[LIndex].CookieName, AName) then
+      Exit(LIndex);
+end;
+
+function TMARSIdRequest.GetCookieParamValue(const AIndex: Integer): string;
+begin
+  Result := FRequestInfo.Cookies[AIndex].Value;
+end;
+
+function TMARSIdRequest.GetCookieParamValue(const AName: string): string;
+var
+  LIndex: Integer;
+begin
+  Result := '';
+  LIndex := GetCookieParamIndex(AName);
+  if LIndex >= 0 then
+    Result := GetCookieParamValue(LIndex);
+end;
+
+function TMARSIdRequest.GetCookies: TMARSCookies;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, FRequestInfo.Cookies.Count);
+  for LIndex := 0 to High(Result) do
+  begin
+    Result[LIndex].Name := FRequestInfo.Cookies[LIndex].CookieName;
+    Result[LIndex].Value := FRequestInfo.Cookies[LIndex].Value;
+  end;
+end;
+
+function TMARSIdRequest.GetDate: TDateTime;
+var
+  LDate: string;
+begin
+  LDate := GetHeaderParamValue('Date');
+  if LDate = '' then
+    Result := -1
+  else
+    Result := GMTToLocalDateTime(LDate);
+end;
+
+function TMARSIdRequest.GetFilesCount: Integer;
+begin
+  Result := 0; // shortcut: no multipart/form-data
+end;
+
+function TMARSIdRequest.GetFormFileParam(const AIndex: Integer; out AFieldName,
+  AFileName: string; out ABytes: TBytes; out AContentType: string): Boolean;
+begin
+  Result := False; // shortcut: no multipart/form-data
+end;
+
+function TMARSIdRequest.GetFormFileParamIndex(const AName: string): Integer;
+begin
+  Result := -1; // shortcut: no multipart/form-data
+end;
+
+function TMARSIdRequest.GetFormParamCount: Integer;
+begin
+  Result := FContentFields.Count;
+end;
+
+function TMARSIdRequest.GetFormParamIndex(const AName: string): Integer;
+begin
+  Result := FContentFields.IndexOfName(AName);
+end;
+
+function TMARSIdRequest.GetFormParamName(const AIndex: Integer): string;
+begin
+  Result := FContentFields.Names[AIndex];
+end;
+
+function TMARSIdRequest.GetFormParams: string;
+begin
+  Result := FContentFields.Text;
+end;
+
+function TMARSIdRequest.GetFormParamValue(const AIndex: Integer): string;
+begin
+  Result := FContentFields.ValueFromIndex[AIndex];
+end;
+
+function TMARSIdRequest.GetFormParamValue(const AName: string): string;
+begin
+  Result := FContentFields.Values[AName];
+end;
+
+function TMARSIdRequest.GetHeaderParamCount: Integer;
+begin
+  Result := FRequestInfo.RawHeaders.Count;
+end;
+
+function TMARSIdRequest.GetHeaderParamIndex(const AName: string): Integer;
+begin
+  Result := FRequestInfo.RawHeaders.IndexOfName(AName);
+end;
+
+function TMARSIdRequest.GetHeaderParamName(const AIndex: Integer): string;
+begin
+  Result := FRequestInfo.RawHeaders.Names[AIndex];
+end;
+
+function TMARSIdRequest.GetHeaderParamValue(const AHeaderName: string): string;
+begin
+  Result := FRequestInfo.RawHeaders.Values[AHeaderName];
+end;
+
+function TMARSIdRequest.GetHeaderParamValue(const AIndex: Integer): string;
+begin
+  Result := FRequestInfo.RawHeaders.Values[GetHeaderParamName(AIndex)];
+end;
+
+function TMARSIdRequest.GetHeaders: TMARSHeaders;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, GetHeaderParamCount);
+  for LIndex := 0 to High(Result) do
+  begin
+    Result[LIndex].Name := GetHeaderParamName(LIndex);
+    Result[LIndex].Value := GetHeaderParamValue(LIndex);
+  end;
+end;
+
+function TMARSIdRequest.GetHostName: string;
+begin
+  Result := FRequestInfo.Host;
+end;
+
+function TMARSIdRequest.GetIsSecure: Boolean;
+begin
+  Result := False; // shortcut: no SSL
+end;
+
+function TMARSIdRequest.GetMethod: string;
+begin
+  Result := FRequestInfo.Command;
+end;
+
+function TMARSIdRequest.GetPort: Integer;
+begin
+  Result := FContext.Binding.Port;
+end;
+
+function TMARSIdRequest.GetQueryFields: TArray<string>;
+begin
+  Result := FQueryFields.ToStringArray;
+end;
+
+function TMARSIdRequest.GetQueryParamCount: Integer;
+begin
+  Result := FQueryFields.Count;
+end;
+
+function TMARSIdRequest.GetQueryParamIndex(const AName: string): Integer;
+begin
+  Result := FQueryFields.IndexOfName(AName);
+end;
+
+function TMARSIdRequest.GetQueryParamName(const AIndex: Integer): string;
+begin
+  Result := FQueryFields.Names[AIndex];
+end;
+
+function TMARSIdRequest.GetQueryParams: TMARSQueryParams;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, FQueryFields.Count);
+  for LIndex := 0 to High(Result) do
+  begin
+    Result[LIndex].Name := FQueryFields.Names[LIndex];
+    Result[LIndex].Value := FQueryFields.ValueFromIndex[LIndex];
+  end;
+end;
+
+function TMARSIdRequest.GetQueryParamValue(const AIndex: Integer): string;
+begin
+  Result := FQueryFields.ValueFromIndex[AIndex];
+end;
+
+function TMARSIdRequest.GetQueryParamValue(const AName: string): string;
+begin
+  Result := FQueryFields.Values[AName];
+end;
+
+function TMARSIdRequest.GetQueryString: string;
+begin
+  Result := FRequestInfo.QueryParams;
+end;
+
+function TMARSIdRequest.GetRawContent: TBytes;
+begin
+  Result := FRawContent;
+end;
+
+function TMARSIdRequest.GetRawPath: string;
+begin
+  // the request-target without the query (URI), the absolute-form as the origin-form (#30)
+  Result := TMARSURL.OriginForm(FRequestInfo.URI);
+end;
+
+function TMARSIdRequest.GetRemoteIP: string;
+begin
+  Result := FRequestInfo.RemoteIP;
+end;
+
+function TMARSIdRequest.GetUserAgent: string;
+begin
+  Result := FRequestInfo.UserAgent;
+end;
+
+{ TMARSIdResponse }
+
+constructor TMARSIdResponse.Create(AResponseInfo: TIdHTTPResponseInfo);
+begin
+  inherited Create;
+  FResponseInfo := AResponseInfo;
+  FResponseInfo.FreeContentStream := True;
+end;
+
+function TMARSIdResponse.GetContent: string;
+begin
+  Result := FResponseInfo.ContentText;
+end;
+
+function TMARSIdResponse.GetContentEncoding: string;
+begin
+  Result := FResponseInfo.ContentEncoding;
+end;
+
+function TMARSIdResponse.GetContentLength: Integer;
+begin
+  Result := FResponseInfo.ContentLength;
+end;
+
+function TMARSIdResponse.GetContentStream: TStream;
+begin
+  Result := FResponseInfo.ContentStream;
+end;
+
+function TMARSIdResponse.GetContentType: string;
+begin
+  Result := FResponseInfo.ContentType;
+end;
+
+function TMARSIdResponse.GetReasonString: string;
+begin
+  Result := FResponseInfo.ResponseText;
+end;
+
+function TMARSIdResponse.GetStatusCode: Integer;
+begin
+  Result := FResponseInfo.ResponseNo;
+end;
+
+procedure TMARSIdResponse.RedirectTo(const AURL: string);
+begin
+  FResponseInfo.Redirect(AURL);
+end;
+
+procedure TMARSIdResponse.SetContent(const AContent: string);
+begin
+  FResponseInfo.ContentText := AContent;
+end;
+
+procedure TMARSIdResponse.SetContentEncoding(const AContentEncoding: string);
+begin
+  FResponseInfo.ContentEncoding := AContentEncoding;
+end;
+
+procedure TMARSIdResponse.SetContentLength(const ALength: Integer);
+begin
+  FResponseInfo.ContentLength := ALength;
+end;
+
+procedure TMARSIdResponse.SetContentStream(const AContentStream: TStream);
+begin
+  // Indy owns the content stream (FreeContentStream); as with TWebResponse, the previous one
+  // is not freed (i.e. the compression hook frees it)
+  FResponseInfo.ContentStream := AContentStream;
+end;
+
+procedure TMARSIdResponse.SetContentType(const AContentType: string);
+begin
+  FResponseInfo.ContentType := AContentType;
+end;
+
+procedure TMARSIdResponse.SetCookie(const AName, AValue, ADomain, APath: string;
+  const AExpiration: TDateTime; const ASecure: Boolean);
+begin
+  // HttpOnly, as with the other hosts: the token cookie must not be readable by scripts
+  SetCookie(AName, AValue, ADomain, APath, AExpiration, ASecure, True, TMARSCookieSameSite.Unspecified);
+end;
+
+procedure TMARSIdResponse.SetCookie(const AName, AValue, ADomain, APath: string;
+  const AExpiration: TDateTime; const ASecure, AHttpOnly: Boolean;
+  const ASameSite: TMARSCookieSameSite);
+begin
+  FResponseInfo.CustomHeaders.AddValue('Set-Cookie'
+    , SetCookieHeaderValue(AName, AValue, ADomain, APath, AExpiration, ASecure, AHttpOnly, ASameSite));
+end;
+
+procedure TMARSIdResponse.SetHeader(const AName, AValue: string);
+begin
+  FResponseInfo.CustomHeaders.Values[AName] := AValue;
+end;
+
+procedure TMARSIdResponse.SetReasonString(const AReasonString: string);
+begin
+  FResponseInfo.ResponseText := AReasonString;
+end;
+
+procedure TMARSIdResponse.SetStatusCode(const AStatusCode: Integer);
+begin
+  FResponseInfo.ResponseNo := AStatusCode;
+end;
+
+{ TMARShttpServerIndyNative }
+
+constructor TMARShttpServerIndyNative.Create(AEngine: IMARSEngine);
+begin
+  inherited Create(nil);
+  FEngine := AEngine;
+  ParseParams := False; // MARS reads the query and the form (TMARSIdRequest)
+end;
+
+destructor TMARShttpServerIndyNative.Destroy;
+begin
+  Active := False;
+  FEngine := nil;
+  inherited;
+end;
+
+procedure TMARShttpServerIndyNative.DoCommandGet(AContext: TIdContext;
+  ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo);
+begin
+  inherited;
+  if not FEngine.HandleRequest(TMARSIdRequest.Create(AContext, ARequestInfo), TMARSIdResponse.Create(AResponseInfo)) then
+  begin
+    AResponseInfo.ContentType := 'application/json';
+    AResponseInfo.ContentText :=
+      '{"success": false, "details": {"error": "Request not found", "pathinfo": "' + ARequestInfo.Document + '"}}';
+  end;
+end;
+
+procedure TMARShttpServerIndyNative.DoCommandOther(AContext: TIdContext;
+  ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo);
+begin
+  inherited;
+  DoCommandGet(AContext, ARequestInfo, AResponseInfo);
+end;
+
+procedure TMARShttpServerIndyNative.Startup;
+begin
+  Bindings.Clear;
+  if FEngine.Port <> 0 then
+    Bindings.Add.Port := FEngine.Port;
+  inherited;
+end;
+
+end.

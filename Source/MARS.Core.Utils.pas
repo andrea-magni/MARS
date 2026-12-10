@@ -10,8 +10,7 @@ unit MARS.Core.Utils;
 interface
 
 uses
-  SysUtils, Classes, RTTI, SyncObjs, Math, Generics.Collections, DateUtils
-, REST.JSON
+  System.SysUtils, System.Classes, System.Rtti, System.SyncObjs, System.Math, System.Generics.Collections, System.DateUtils
 , System.JSON
 , MARS.Core.JSON
 , MARS.Core.RequestAndResponse.Interfaces
@@ -19,7 +18,9 @@ uses
 
 type
   TStringCompareFunc = reference to function (const AString1, AString2: string): Boolean;
-  TStringArrayHelper = record helper for TArray<string>
+  // an alias, the same type as TArray<string> (FPC: a helper cannot name a specialization)
+  TMARSStringArray = TArray<string>;
+  TStringArrayHelper = record helper for TMARSStringArray
     function RemoveDuplicates: TArray<string>;
     function StartsWith(const AArray: TArray<string>; const AIgnoreCase: Boolean): Boolean; overload;
     function StartsWith(const AArray: TArray<string>; const ACompareFunc: TStringCompareFunc): Boolean; overload;
@@ -138,13 +139,13 @@ type
 implementation
 
 uses
-  TypInfo
-  , StrUtils, Masks, TimeSpan
+  System.TypInfo
+  , System.StrUtils, {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}, System.TimeSpan
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
 {$IFDEF POSIX}, Posix.SysTime{$ENDIF}
-{$IFDEF MARS_ZLIB}, ZLib {$ENDIF}
-{$IFDEF MARS_ZIP}, Zip {$ENDIF}
-  , NetEncoding
+{$IFDEF MARS_ZLIB}, System.ZLib {$ENDIF}
+{$IFDEF MARS_ZIP}, System.Zip {$ENDIF}
+  , System.NetEncoding
 ;
 
 function MARSNowUTC: TDateTime;
@@ -473,7 +474,7 @@ end;
 
 function MatchesMask(const AString, AMask: string): Boolean;
 begin
-  Result := Masks.MatchesMask(AString, AMask);
+  Result := {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}.MatchesMask(AString, AMask);
 end;
 
 
@@ -857,11 +858,15 @@ begin
 end;
 
 class function TFormParam.ToString(const AArray: TArray<TFormParam>): string;
+var
+  LItems: TArray<string>;
+  LIndex: Integer;
+  LItem: string;
 begin
-  var LItems: TArray<string> := [];
-  for var LIndex := Low(AArray) to High(AArray) do
+  LItems := [];
+  for LIndex := Low(AArray) to High(AArray) do
   begin
-    var LItem := AArray[LIndex].ToString;
+    LItem := AArray[LIndex].ToString;
     LItems := LItems + [LItem];
   end;
   Result := string.Join(sLineBreak, LItems);
@@ -1016,7 +1021,7 @@ var
 {$endif}
 begin
   {$ifdef Delphi12Athens_UP}
-  Result := TArray.Contains<string>(Self, AString);
+  Result := {$IFDEF FPC}TArrayHelper<string>.Contains{$ELSE}TArray.Contains<string>{$ENDIF}(Self, AString);
   {$else}
   for LIndex := Low(Self) to High(Self) do
     if AString = Self[LIndex] then

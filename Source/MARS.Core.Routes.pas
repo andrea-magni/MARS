@@ -9,8 +9,8 @@ unit MARS.Core.Routes;
 
 interface
 
-uses
-  SysUtils, Classes, Rtti, TypInfo, Generics.Collections, SyncObjs
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo, System.Generics.Collections, System.SyncObjs
 , MARS.Core.Activation.Interfaces, MARS.Core.Application.Interfaces
 , MARS.Core.Engine.Interfaces, MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.URL, MARS.Core.Token, MARS.Core.Attributes, MARS.Core.Exceptions
@@ -114,6 +114,19 @@ type
   end;
 
   TMARSRouteInvoker = reference to function (const AActivation: IMARSActivation): TValue;
+
+  // the invokers of the typed handlers of TMARSRouter.Map and MapBody (FPC: a generic method
+  // cannot hold a closure when another unit specializes it, a method of a generic class can)
+  TMARSRouteInvokers<T> = class
+  public
+    class function FromFunc(const AHandler: TMARSRouteFunc<T>): TMARSRouteInvoker; static;
+    class function FromBodyProc(const AHandler: TMARSRouteBodyProc<T>): TMARSRouteInvoker; static;
+  end;
+
+  TMARSRouteInvokers<TBody, TResult> = class
+  public
+    class function FromBodyFunc(const AHandler: TMARSRouteBodyFunc<TBody, TResult>): TMARSRouteInvoker; static;
+  end;
 
   // holder whose field is the injection destination of TMARSRouteContext (type T, [Context])
   TMARSRouteValue<T> = class
@@ -446,7 +459,7 @@ const
 implementation
 
 uses
-  StrUtils, Character
+  System.StrUtils, System.Character
 , MARS.Core.MediaType, MARS.Core.Utils
 ;
 
@@ -1390,40 +1403,60 @@ function TMARSRouter.Map<TResult>(const AHttpMethod, APath: string;
   const AHandler: TMARSRouteFunc<TResult>): TMARSRoute;
 begin
   Result := AddRoute(AHttpMethod, APath, TypeInfo(TResult), nil,
-    function (const AActivation: IMARSActivation): TValue
-    begin
-      Result := TValue.From<TResult>(AHandler(TMARSRouteContext.Create(AActivation)));
-    end
-  );
+    TMARSRouteInvokers<TResult>.FromFunc(AHandler));
 end;
 
 function TMARSRouter.Map<TBody, TResult>(const AHttpMethod, APath: string;
   const AHandler: TMARSRouteBodyFunc<TBody, TResult>): TMARSRoute;
 begin
   Result := AddRoute(AHttpMethod, APath, TypeInfo(TResult), TypeInfo(TBody),
-    function (const AActivation: IMARSActivation): TValue
-    var
-      LContext: TMARSRouteContext;
-    begin
-      LContext := TMARSRouteContext.Create(AActivation);
-      Result := TValue.From<TResult>(AHandler(LContext, LContext.Body<TBody>));
-    end
-  );
+    TMARSRouteInvokers<TBody, TResult>.FromBodyFunc(AHandler));
 end;
 
 function TMARSRouter.MapBody<TBody>(const AHttpMethod, APath: string;
   const AHandler: TMARSRouteBodyProc<TBody>): TMARSRoute;
 begin
   Result := AddRoute(AHttpMethod, APath, nil, TypeInfo(TBody),
+    TMARSRouteInvokers<TBody>.FromBodyProc(AHandler));
+end;
+
+{ TMARSRouteInvokers<T> }
+
+class function TMARSRouteInvokers<T>.FromFunc(const AHandler: TMARSRouteFunc<T>): TMARSRouteInvoker;
+begin
+  Result :=
+    function (const AActivation: IMARSActivation): TValue
+    begin
+      Result := TValue.From<T>(AHandler(TMARSRouteContext.Create(AActivation)));
+    end;
+end;
+
+class function TMARSRouteInvokers<T>.FromBodyProc(const AHandler: TMARSRouteBodyProc<T>): TMARSRouteInvoker;
+begin
+  Result :=
     function (const AActivation: IMARSActivation): TValue
     var
       LContext: TMARSRouteContext;
     begin
       LContext := TMARSRouteContext.Create(AActivation);
-      AHandler(LContext, LContext.Body<TBody>);
+      AHandler(LContext, LContext.Body<T>);
       Result := TValue.Empty;
-    end
-  );
+    end;
+end;
+
+{ TMARSRouteInvokers<TBody, TResult> }
+
+class function TMARSRouteInvokers<TBody, TResult>.FromBodyFunc(
+  const AHandler: TMARSRouteBodyFunc<TBody, TResult>): TMARSRouteInvoker;
+begin
+  Result :=
+    function (const AActivation: IMARSActivation): TValue
+    var
+      LContext: TMARSRouteContext;
+    begin
+      LContext := TMARSRouteContext.Create(AActivation);
+      Result := TValue.From<TResult>(AHandler(LContext, LContext.Body<TBody>));
+    end;
 end;
 
 function TMARSRouter.PostBody<TBody>(const APath: string; const AHandler: TMARSRouteBodyProc<TBody>): TMARSRoute;
@@ -1850,7 +1883,7 @@ begin
   LModulesToLower := AModules.ToLower;
 
   LKeys := FModules.Keys.ToArray;
-  TArray.Sort<string>(LKeys);
+  {$IFDEF FPC}TArrayHelper<string>.Sort{$ELSE}TArray.Sort<string>{$ENDIF}(LKeys);
   for LKey in LKeys do
   begin
     if (IsMask(AModules) and MatchesMask(LKey, LModulesToLower)) or (LKey = LModulesToLower) then

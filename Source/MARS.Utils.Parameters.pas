@@ -10,9 +10,12 @@ unit MARS.Utils.Parameters;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections, Rtti;
+  System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti;
 
 type
+  // the enumerator of TMARSParametersSlice (FPC: a nested type cannot be named as the generic it specializes)
+  TMARSParametersEnumerator = TEnumerator<TPair<string, TValue>>;
+
   TMARSParametersSlice = class
   private
     FItems: TDictionary<string, TValue>;
@@ -76,7 +79,7 @@ type
     class function CombineSliceAndParamName(const ASlice, AParam: string): string;
     class procedure GetSliceAndParamName(const AName: string; out ASliceName, AParamName: string);
   public
-    type TEnumerator = TEnumerator<TPair<string, TValue>>;
+    type TEnumerator = TMARSParametersEnumerator;
     function GetEnumerator: TEnumerator;
   end;
 
@@ -89,7 +92,7 @@ type
 implementation
 
 uses
-  DateUtils, TypInfo
+  System.DateUtils, System.TypInfo
 , MARS.Core.Utils;
 
 { TMARSParametersSlice }
@@ -216,9 +219,10 @@ function TMARSParametersSlice.ByNameAsText(const AName, ADefault: string): strin
 var
   LName: string;
   LValue: TValue;
+  LParamName: string;
 begin
   LName := AName;
-  for var LParamName in ParamNames do
+  for LParamName in ParamNames do
     if SameText(LParamName, AName) then
     begin
       LName := LParamName;
@@ -302,9 +306,9 @@ end;
 
 function TMARSParametersSlice.ContainsSlice(const ASliceName: string): Boolean;
 var
-  LIndex: Integer;
+  LIndex: {$IFDEF FPC}SizeInt{$ELSE}Integer{$ENDIF};
 begin
-  Result := TArray.BinarySearch<string>(GetSliceNames, ASliceName, LIndex);
+  Result := {$IFDEF FPC}TArrayHelper<string>.BinarySearch{$ELSE}TArray.BinarySearch<string>{$ENDIF}(GetSliceNames, ASliceName, LIndex);
 end;
 
 function TMARSParametersSlice.CopyFrom(const ASource: TMARSParametersSlice;
@@ -370,7 +374,7 @@ var
   LPrevValue: string;
 begin
   LSortedArray := AArray;
-  TArray.Sort<string>(LSortedArray);
+  {$IFDEF FPC}TArrayHelper<string>.Sort{$ELSE}TArray.Sort<string>{$ENDIF}(LSortedArray);
 
   SetLength(Result, 0);
   LPrevValue := '';

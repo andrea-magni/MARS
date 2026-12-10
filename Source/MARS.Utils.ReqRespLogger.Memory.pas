@@ -8,7 +8,7 @@ unit MARS.Utils.ReqRespLogger.Memory;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   Classes, SysUtils, Diagnostics
   , Data.DB, FireDAC.Comp.Client, FireDAC.Stan.Param, FireDAC.Comp.DataSet
   , MARS.Utils.ReqRespLogger.Interfaces

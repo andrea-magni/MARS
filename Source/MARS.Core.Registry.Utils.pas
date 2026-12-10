@@ -10,7 +10,7 @@ unit MARS.Core.Registry.Utils;
 interface
 
 uses
-  SysUtils, Classes, Rtti, TypInfo, Generics.Collections
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo, System.Generics.Collections
 , MARS.Rtti.Utils
 ;
 
