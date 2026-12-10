@@ -12,7 +12,7 @@ interface
 uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   System.SysUtils, System.Classes, System.Rtti, System.TypInfo
   , MARS.Core.JSON
-  , Data.DB;
+  , Data.Db; // the case of the FPC unit: on Linux, unit file names are case sensitive
 
 type
   TRttiObjectHelper = class helper for TRttiObject
@@ -312,7 +312,7 @@ begin
         else
         begin
           Result := StrToFloatDef(AString
-            , StrToFloatDef(AString, 0.0, TFormatSettings.Create('en')) // second chance
+            , StrToFloatDef(AString, 0.0, TFormatSettings.Invariant) // second chance
           );
         end;
       end;

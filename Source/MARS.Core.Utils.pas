@@ -149,12 +149,16 @@ uses
 ;
 
 function MARSNowUTC: TDateTime;
-{$IFDEF MSWINDOWS}
+{$IF DEFINED(MSWINDOWS)}
 var
   LSystemTime: TSystemTime;
 begin
   GetSystemTime(LSystemTime);
   Result := SystemTimeToDateTime(LSystemTime);
+end;
+{$ELSEIF DEFINED(FPC)}
+begin
+  Result := NowUTC; // FPC defines UNIX, not POSIX: no Posix.SysTime
 end;
 {$ELSE}
 var
@@ -163,7 +167,7 @@ begin
   gettimeofday(LTime, nil);
   Result := IncMilliSecond(UnixToDateTime(LTime.tv_sec, True), LTime.tv_usec div 1000);
 end;
-{$ENDIF}
+{$IFEND}
 
 function SetCookieHeaderValue(const AName, AValue, ADomain, APath: string;
   const AExpiration: TDateTime; const ASecure, AHttpOnly: Boolean;
@@ -355,7 +359,7 @@ begin
       Result := LValueInt64
     else if TryStrToFloat(AString, LValueDouble) then
       Result := LValueDouble
-    else if TryStrToFloat(AString, LValueDouble, TFormatSettings.Create('en')) then
+    else if TryStrToFloat(AString, LValueDouble, TFormatSettings.Invariant) then
       Result := LValueDouble
     else if TryStrToBool(AString, LValueBool) then
       Result := LValueBool
