@@ -1,0 +1,161 @@
+# Prepares Indy and mORMot 2 for the Free Pascal Unicode RTL (experimental MARS FPC build, see README.md).
+#
+#   python prepare.py --fpc C:\FPC\trunk --mormot C:\src\mORMot2 [--indy <Indy10 folder>] [--out <folder>]
+#
+# Copies the sources into <out>\indy and <out>\mormot (default: the lib folder next to this script), writes the
+# RTL unit names in their uses clauses in full (Classes -> System.Classes: with -FN a short name would load a
+# second copy of the unit, with types incompatible with the ones MARS sees) and applies the patches below.
+# The originals are not touched. Each patch must match exactly once, or the script stops.
+import argparse, os, re, shutil, stat, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MARS = os.path.normpath(os.path.join(HERE, '..', '..'))
+
+INDY_PATCHES = [
+ ('IdCompilerDefines.inc', "  // on an as-needed basis...\n  {$MODE Delphi}",
+  "  // on an as-needed basis...\n  // MARS FPC build: the Unicode RTL, String = UnicodeString as in MARS\n  {$IFDEF UNICODERTL}{$MODE DelphiUnicode}{$ELSE}{$MODE Delphi}{$ENDIF}"),
+ ('IdCompilerDefines.inc', "// NOTE: Do not define UNICODE here.  The compiler defines\n// the symbol automatically.\n",
+  "// NOTE: Do not define UNICODE here.  The compiler defines\n// the symbol automatically.\n// MARS FPC build: the Windows API of the FPC Unicode RTL is the Ansi one (WinApi.Windows is\n// built without UNICODE), so Indy takes its String/API mismatch path\n{$IFDEF UNICODERTL}{$UNDEF UNICODE}{$ENDIF}\n"),
+ ('IdGlobal.pas', "function TIdMBCSEncoding.GetChars(const ABytes: PByte; AByteCount: Integer; AChars: PWideChar;",
+  "function TIdMBCSEncoding.GetChars(const ABytes: PByte; AByteCount: Integer; AChars: PIdWideChar;"),
+ ('IdGlobal.pas', "  {$ELSE}\n  TIdLibFuncName = String;\n  PIdLibFuncNameChar = PChar;\n  {$ENDIF}",
+  "  {$ELSEIF DEFINED(WINDOWS) and DEFINED(STRING_UNICODE_MISMATCH)} // MARS FPC build: Ansi GetProcAddress\n  TIdLibFuncName = AnsiString;\n  PIdLibFuncNameChar = PAnsiChar;\n  {$ELSE}\n  TIdLibFuncName = String;\n  PIdLibFuncNameChar = PChar;\n  {$ENDIF}"),
+ ('IdGlobal.pas', "  Result := SysUtils.AnsiStrScan(Str, Chr);",
+  "  Result := {$IFDEF UNICODERTL}StrScan{$ELSE}SysUtils.AnsiStrScan{$ENDIF}(Str, Chr); // MARS FPC build"),
+ ('IdGlobalProtocols.pas', "  {$ELSE}\n  TIdFileName = String;\n  PIdFileNameChar = PChar;",
+  "  {$ELSEIF DEFINED(WINDOWS) and DEFINED(STRING_UNICODE_MISMATCH)} // MARS FPC build: Ansi file API\n  TIdFileName = AnsiString;\n  PIdFileNameChar = PAnsiChar;\n  {$ELSE}\n  TIdFileName = String;\n  PIdFileNameChar = PChar;"),
+ ('IdComponent.pas', "const\n  IdStati: array[TIdStatus] of string = (",
+  "{$IFDEF UNICODERTL}\n// MARS FPC build: FPC cannot initialize a typed constant with resourcestrings in Unicode mode\nvar\n  IdStati: array[TIdStatus] of string;\n{$ELSE}\nconst\n  IdStati: array[TIdStatus] of string = ("),
+ ('IdComponent.pas', "                RSStatusText);\n",
+  "                RSStatusText);\n{$ENDIF}\n"),
+ ('IdComponent.pas', "\nend.",
+  "\n{$IFDEF UNICODERTL}\ninitialization\n  IdStati[hsResolving] := RSStatusResolving;\n  IdStati[hsConnecting] := RSStatusConnecting;\n  IdStati[hsConnected] := RSStatusConnected;\n  IdStati[hsDisconnecting] := RSStatusDisconnecting;\n  IdStati[hsDisconnected] := RSStatusDisconnected;\n  IdStati[hsStatusText] := RSStatusText;\n  IdStati[ftpTransfer] := RSStatusText;\n  IdStati[ftpReady] := RSStatusText;\n  IdStati[ftpAborted] := RSStatusText;\n{$ENDIF}\nend."),
+]
+
+# the FPC Windows unit has the Ansi API only, and lacks some declarations mORMot expects with UNICODE
+MORMOT_PATCHES = [
+ ('src/core/mormot.core.os.pas', "  _AW = 'A';\n\ntype\n  /// low-level API structure, not defined in old Delphi versions\n",
+  "  _AW = 'A';\n{$endif UNICODE}\n{$if not defined(UNICODE) or defined(FPC)}\ntype\n  /// low-level API structure, not defined in old Delphi versions\n"),
+ ('src/core/mormot.core.os.pas', "    wReserved: Byte;\n  end;\n\n{$endif UNICODE}\n\n{$endif OSWINDOWS}",
+  "    wReserved: Byte;\n  end;\n\n{$ifend}\n\n{$endif OSWINDOWS}"),
+ ('src/core/mormot.core.os.pas', "  HResInfo := FindResource(Instance, ResourceName, ResType);",
+  "  HResInfo := {$ifdef UNICODERTL}FindResourceW{$else}FindResource{$endif}(Instance, ResourceName, ResType);"),
+ ('src/core/mormot.core.os.pas', "  result := FindResource(Instance, ResourceName, ResType) <> 0;",
+  "  result := {$ifdef UNICODERTL}FindResourceW{$else}FindResource{$endif}(Instance, ResourceName, ResType) <> 0;"),
+ ('src/core/mormot.core.os.windows.inc', "{$ifndef UNICODE} // 64-bit aware Windows API missing on FPC and oldest Delphi",
+  "{$if not defined(UNICODE) or defined(FPC)} // 64-bit aware Windows API missing on FPC and oldest Delphi"),
+ ('src/core/mormot.core.os.windows.inc', "  stdcall; external kernel32;\n\n{$endif UNICODE}\n\nfunction CoCreateGuid",
+  "  stdcall; external kernel32;\n\n{$ifend}\n\nfunction CoCreateGuid"),
+ ('src/core/mormot.core.os.windows.inc', "  stdcall; external kernel32 name 'GetVersionExA';\n{$endif UNICODE}",
+  "  stdcall; external kernel32 name 'GetVersionExA';\n{$else}{$ifdef FPC}\nfunction GetVersionEx(var lpVersionInformation: TOSVersionInfoEx): BOOL;\n  stdcall; external kernel32 name 'GetVersionExW';\n{$endif FPC}\n{$endif UNICODE}"),
+ ('src/core/mormot.core.os.windows.inc', "  result := Windows.GetModuleHandle(lpModuleName); // call either A or W API",
+  "  result := {$ifdef UNICODERTL}Windows.GetModuleHandleW{$else}Windows.GetModuleHandle{$endif}(lpModuleName); // call either A or W API"),
+ ('src/core/mormot.core.os.windows.inc', "      lib := Windows.LoadLibrary(libname);",
+  "      lib := {$ifdef UNICODERTL}Windows.LoadLibraryW{$else}Windows.LoadLibrary{$endif}(libname);"),
+]
+
+def rtl_names(fpc):
+    """short unit name -> namespaced name, from the ppu files of the FPC Unicode RTL"""
+    units = os.path.join(fpc, 'units', 'x86_64-win64-unicodertl')
+    if not os.path.isdir(units):
+        sys.exit('not found: %s (build the Unicode RTL first, see README.md)' % units)
+    pref = ['System', 'WinApi', 'Data', 'Xml', 'Fcl', 'Api']
+    best = {}
+    for d in os.listdir(units):
+        for f in os.listdir(os.path.join(units, d)):
+            name = f[:-4]
+            if f.lower().endswith('.ppu') and '.' in name:
+                ns, short = name.split('.', 1)
+                ns = next((p for p in pref if p.lower() == ns.lower()), None)
+                if ns:  # some ppu names are lower case (system.netencoding): keep the Delphi spelling
+                    full = ns + '.' + short if name[0].islower() else name
+                    if short.lower() not in best or pref.index(ns) < best[short.lower()][0]:
+                        best[short.lower()] = (pref.index(ns), full)
+    return {k: v[1] for k, v in best.items()}
+
+TOKEN = re.compile(r"\{[^}]*\}|\(\*.*?\*\)|//[^\n]*|'[^']*'|[A-Za-z_][\w.]*|;|.", re.S)
+
+def full_uses(text, names):
+    """the unit names in the uses clauses written in full; comments, directives and strings skipped"""
+    out, in_uses = [], False
+    for m in TOKEN.finditer(text):
+        s = m.group(0)
+        if len(s) > 1 and (s[0] in "{/'" or s.startswith('(*')):
+            out.append(s)
+            continue
+        if in_uses:
+            if s == ';':
+                in_uses = False
+            elif re.match(r'[A-Za-z_]', s) and s.lower() != 'in':
+                s = names.get(s.lower(), s)
+        elif s.lower() == 'uses':
+            in_uses = True
+        out.append(s)
+    return ''.join(out)
+
+def read(p):
+    return open(p, 'rb').read().decode('latin-1')
+
+def write(p, t):
+    os.chmod(p, os.stat(p).st_mode | stat.S_IWRITE)  # the Delphi sources are read-only
+    open(p, 'wb').write(t.encode('latin-1'))
+
+def patch(root, patches):
+    for f, old, new in patches:
+        p = os.path.join(root, f)
+        t = read(p)
+        nl = '\r\n' if '\r\n' in t else '\n'
+        old, new = old.replace('\n', nl), new.replace('\n', nl)
+        if t.count(old) != 1:
+            sys.exit('patch failed (%d matches): %s: %r' % (t.count(old), f, old[:60]))
+        write(p, t.replace(old, new))
+
+def copy_sources(src_dirs, dest):
+    for s in src_dirs:
+        if not os.path.isdir(s):
+            sys.exit('not found: ' + s)
+    shutil.rmtree(dest, ignore_errors=True)
+    for s, d in src_dirs.items():
+        os.makedirs(d, exist_ok=True)
+        for f in os.listdir(s):
+            if f.lower().endswith(('.pas', '.inc')):
+                shutil.copyfile(os.path.join(s, f), os.path.join(d, f))
+
+def convert_all(root, names):
+    for d, _, files in os.walk(root):
+        for f in files:
+            if f.lower().endswith(('.pas', '.inc')):
+                p = os.path.join(d, f)
+                t = read(p)
+                n = full_uses(t, names)
+                if n != t:
+                    write(p, n)
+
+def main():
+    a = argparse.ArgumentParser(description='Prepares Indy and mORMot 2 for the FPC Unicode RTL')
+    a.add_argument('--fpc', required=True, help='FPC trunk install folder (with units\\x86_64-win64-unicodertl)')
+    a.add_argument('--mormot', required=True, help='upstream mORMot 2 checkout (the commit vendored in ThirdParty\\mORMot2)')
+    a.add_argument('--indy', default=r'C:\Program Files (x86)\Embarcadero\Studio\37.0\source\Indy10',
+                   help='Indy10 sources (default: the copy shipped with Delphi 13)')
+    a.add_argument('--out', default=os.path.join(HERE, 'lib'))
+    o = a.parse_args()
+    names = rtl_names(o.fpc)
+
+    indy = os.path.join(o.out, 'indy')
+    copy_sources({os.path.join(o.indy, s): indy for s in ('System', 'Core', 'Protocols')}, indy)
+    convert_all(indy, names)
+    patch(indy, INDY_PATCHES)
+    print('Indy ready:', indy)
+
+    mormot = os.path.join(o.out, 'mormot')
+    src = os.path.join(o.mormot, 'src')
+    copy_sources({src: os.path.join(mormot, 'src'),
+                  **{os.path.join(src, s): os.path.join(mormot, 'src', s) for s in ('core', 'crypt', 'lib')}}, mormot)
+    # the {$L ..\..\static\delphi\*.obj} of src\crypt: the objects MARS already ships
+    shutil.copytree(os.path.join(MARS, 'ThirdParty', 'mORMot2', 'static'), os.path.join(mormot, 'static'))
+    convert_all(mormot, names)
+    patch(mormot, MORMOT_PATCHES)
+    print('mORMot ready:', mormot)
+
+if __name__ == '__main__':
+    main()

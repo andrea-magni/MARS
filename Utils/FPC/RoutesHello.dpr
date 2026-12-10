@@ -1,0 +1,100 @@
+program RoutesHello;
+
+// MARS routes on the Indy server without WebBroker: the same source for Delphi and Free Pascal
+// (see README.md). RoutesHello [port] [seconds]: serves until Enter, or for that many seconds.
+// Try: /rest/default/ping, /rest/default/hello/Ada?tag=x, POST /rest/default/echo {"Name":"Ada"}
+
+{$APPTYPE CONSOLE}
+{$I MARS.inc}
+
+uses
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Rtti
+, MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces
+, MARS.Core.Routes, MARS.Core.MediaType
+, MARS.Core.MessageBodyWriters, MARS.Core.MessageBodyReaders
+, MARS.http.Server.Indy.Native
+, MARS.mORMotJWT.Token
+, IdContext, IdCustomHTTPServer
+;
+
+{$I MARS.FPC.RTTI.inc}
+
+type
+  TGreeting = record
+    Name: string;
+    Length: Integer;
+    Tags: TArray<string>;
+  end;
+
+type
+  TErrorLog = class
+    class procedure CommandError(AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo;
+      AResponseInfo: TIdHTTPResponseInfo; AException: Exception);
+  end;
+
+class procedure TErrorLog.CommandError(AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo;
+  AResponseInfo: TIdHTTPResponseInfo; AException: Exception);
+begin
+  Writeln('ERROR ', ARequestInfo.Document, ': ', AException.ClassName, ': ', AException.Message);
+  {$IFDEF FPC}DumpExceptionBackTrace(Output);{$ENDIF}
+end;
+
+var
+  LEngine: IMARSEngine;
+  LServer: TMARShttpServerIndyNative;
+begin
+  {$IFDEF FPC}GlobalUsePublishedOnly := False;{$ENDIF}
+  try
+    MARSRoutes('Hello', '',
+      procedure (const R: TMARSRouter)
+      begin
+        R.Get<string>('ping',
+          function (const C: TMARSRouteContext): string
+          begin
+            Result := 'pong';
+          end
+        ).Produces(TMediaType.TEXT_PLAIN);
+
+        R.Get<TGreeting>('hello/{name}',
+          function (const C: TMARSRouteContext): TGreeting
+          begin
+            Result.Name := C.Path<string>('name');
+            Result.Length := System.Length(Result.Name);
+            Result.Tags := ['fpc', C.Query<string>('tag', 'none')];
+          end
+        ).Produces(TMediaType.APPLICATION_JSON);
+
+        R.Post<TGreeting, TGreeting>('echo',
+          function (const C: TMARSRouteContext; const AGreeting: TGreeting): TGreeting
+          begin
+            Result := AGreeting;
+            Result.Length := System.Length(AGreeting.Name);
+          end
+        ).Produces(TMediaType.APPLICATION_JSON);
+      end
+    );
+
+    LEngine := TMARSEngine.Create;
+    LEngine.Port := StrToIntDef(ParamStr(1), 8099);
+    LEngine.AddApplication('DefaultApp', '/default', []).AddRoutes('Hello');
+
+    LServer := TMARShttpServerIndyNative.Create(LEngine);
+    try
+      LServer.OnCommandError := TErrorLog.CommandError;
+      LServer.Active := True;
+      Writeln('listening on ', LEngine.Port);
+      if ParamStr(2) = '' then
+        Readln
+      else
+        Sleep(StrToInt(ParamStr(2)) * 1000);
+      LServer.Active := False;
+    finally
+      LServer.Free;
+    end;
+    Writeln('stopped');
+  except
+    on E: Exception do
+      Writeln(E.ClassName, ': ', E.Message);
+  end;
+end.
