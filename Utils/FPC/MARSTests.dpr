@@ -13,6 +13,7 @@ uses
 , DUnitX.TestFramework
 , Tests.MessageBodyReaders
 , Tests.MessageBodyWriters
+, Tests.Routes
 ;
 
 begin

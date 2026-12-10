@@ -119,7 +119,9 @@ A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides 
 `{$I MARS.FPC.RTTI.inc}` after its interface uses clause (without method RTTI the runner finds no tests), and no
 inline variables.
 
-So far: `Tests.MessageBodyReaders` and `Tests.MessageBodyWriters`, 36 tests, 3 not passing yet (see "What is left").
+So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters` and `Tests.Routes`, 112 tests, 12 not passing yet
+(see "What is left"). In `Tests.DefaultEngine.Resources` (used by `Tests.Routes`) the FireDAC resources are
+under `{$IFDEF MARS_FIREDAC}`.
 
 ## Writing code that builds with both
 
@@ -129,7 +131,13 @@ So far: `Tests.MessageBodyReaders` and `Tests.MessageBodyWriters`, 36 tests, 3 n
   (injection), and set `GlobalUsePublishedOnly := False` at startup.
 - On Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString` (threads and string
   conversions); FPC defines `UNIX`, not `POSIX`.
-- No inline variables; no generic methods holding anonymous methods (use a method of a generic class).
+- No inline variables or constants; no generic methods holding anonymous methods (use a method of a generic class).
+- A keyword after a dot needs `&`: `TParallel.&For`. A negated generic call needs parentheses:
+  `not (X.IsObjectOfType<T>)`.
+- `System.Threading` of FPC declares a generic `TProc<T>` only, which hides `TProc` in the units that use it
+  after `MARS.FPC.Compat`: declare `TProc = MARS.FPC.Compat.TProc` there.
+- A unit with short RTL names may also build and then crash at shutdown: the second copy of `System.Classes`
+  finalizes twice.
 - `TValue` differs: `TValue.Empty.AsBoolean` raises instead of returning False, and `IsType<TBaseClass>` is
   False for descendant classes (test `IsObject and (AsObject is TBaseClass)`).
 
@@ -137,12 +145,19 @@ So far: `Tests.MessageBodyReaders` and `Tests.MessageBodyWriters`, 36 tests, 3 n
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs the first two test units (see "Tests"). Next: the other units, which
-   use about 800 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer` (WebBroker host,
-   FireDAC resources). Not passing yet: a malformed JSON array makes the FPC `ParseJSONValue` raise an access
-   violation (`MBR_Records.Malformed`); `TValue.AsString` of a `Char` raises `EInvalidCast` in `TValueToJSONValue`
-   (`MBW_Records.PrimitiveTypes`); Cyrillic text does not survive the FPC JSON parser
-   (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`).
+1. **Tests under FPC.** `MARSTests.dpr` runs three test units (see "Tests"). Next: the other units, which
+   use about 680 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer` (WebBroker host,
+   FireDAC resources). Not passing yet:
+   - a malformed JSON array makes the FPC `ParseJSONValue` raise an access violation (`MBR_Records.Malformed`);
+   - `TValue.AsString` of a `Char` raises `EInvalidCast` in `TValueToJSONValue` (`MBW_Records.PrimitiveTypes`);
+   - `Routes`: `/metadata` not found (`TestMetadata`), a token not verified gives 500 instead of 403
+     (`TestAuthenticated`), `EInvalidCast` (`TestClassPermitAllKeepsMethodRoles`), 406 for results without
+     `[Produces]` (`TestPrimitiveResultsWithoutProduces`, `TestWildcardIsNotTheContentType`), resource paths from a
+     base class (`TestInheritedResourcePath`, `TestOwnResourcePathWins`), a Boolean query parameter passed as a
+     string (`TestTypedParamsValid`, `TestTypedParamsInvalidAre400`), text/plain for records and arrays
+     (`TestRecordsAndArraysAsTextOnlyForTextPlain`);
+   - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
+     `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
    `[RolesAllowed]` with the mORMot JWT end to end, every kind of injection, the other message body readers and
    writers.

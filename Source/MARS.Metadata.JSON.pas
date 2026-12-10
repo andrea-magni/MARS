@@ -113,7 +113,7 @@ begin
       else if LField.FieldType is TRttiInstanceType then
       begin
         // other objects (i.e. the RTTI of the endpoint, used by OpenAPI) are not serialized
-        if not LField.FieldType.IsObjectOfType<TMARSMetadataList> then
+        if not (LField.FieldType.IsObjectOfType<TMARSMetadataList>) then
           Continue;
 
         LList := LField.GetValue(Self).AsType<TMARSMetadataList>;
@@ -147,7 +147,7 @@ begin
       else if LProperty.PropertyType is TRttiInstanceType then
       begin
         // other objects (i.e. the RTTI of the endpoint, used by OpenAPI) are not serialized
-        if not LProperty.PropertyType.IsObjectOfType<TMARSMetadataList> then
+        if not (LProperty.PropertyType.IsObjectOfType<TMARSMetadataList>) then
           Continue;
 
         LList := LProperty.GetValue(Self).AsType<TMARSMetadataList>;

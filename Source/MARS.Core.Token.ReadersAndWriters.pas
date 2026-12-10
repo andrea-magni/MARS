@@ -10,7 +10,7 @@ unit MARS.Core.Token.ReadersAndWriters;
 interface
 
 uses
-  Classes, SysUtils, Rtti
+  System.Classes, System.SysUtils, System.Rtti
 
   , MARS.Core.Attributes
   , MARS.Core.Declarations
@@ -39,7 +39,7 @@ type
 implementation
 
 uses
-  Generics.Collections
+  System.Generics.Collections
 , MARS.Core.Utils, MARS.Rtti.Utils
 , MARS.Core.Token, MARS.Core.JSON, MARS.Core.MessageBodyWriters, MARS.Core.RequestAndResponse.Interfaces
 , MARS.Utils.Parameters, MARS.Utils.Parameters.JSON

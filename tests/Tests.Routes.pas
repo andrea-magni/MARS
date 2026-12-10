@@ -5,13 +5,15 @@ interface
 {$I MARS.inc}
 
 uses
-  Classes, SysUtils, Rtti, Types, TypInfo
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.Rtti, System.Types, System.TypInfo
 , DUnitX.TestFramework
 , MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.MediaType
 , MARS.Core.Routes, MARS.Core.URL, MARS.Core.Attributes
 , MARS.OpenAPI.v3, MARS.OpenAPI.Elements, MARS.WebServer.Resources
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TRoutePerson = record
@@ -351,6 +353,12 @@ uses
 , Tests.DefaultEngine.Resources, MARS.Core.JSON
 ;
 
+{$IFDEF FPC}
+type
+  // System.Threading of FPC declares a generic TProc<T> only, hiding the TProc of MARS.FPC.Compat
+  TProc = MARS.FPC.Compat.TProc;
+{$ENDIF}
+
 type
   // not in the interface section: not a public type (TRttiType.QualifiedName raises ENonPublicType)
   TNonPublicGreeting = record
@@ -429,22 +437,27 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestEndpointsAsText;
+var
+  LLine: string;
+  LLines: TArray<string>;
+  LText: string;
+  LCount: Integer;
 begin
   FEngine.Port := 8080;
-  var LLines := MARSEndpointsAsText(FEngine).Split([sLineBreak]);
+  LLines := MARSEndpointsAsText(FEngine).Split([sLineBreak]);
   Assert.AreEqual(FEngine.Name + '  /rest  (port 8080)', LLines[0]);
   Assert.AreEqual('  RoutesApp  /rest/routes', LLines[1]);
 
   // a resource with its endpoint, then the groups of routes
-  var LText := string.Join(#10, LLines);
+  LText := string.Join(#10, LLines);
   Assert.Contains(LText, #10'    THelloWorldResource'#10'      GET     /rest/routes/helloworld'#10);
   Assert.Contains(LText, #10'      GET     /rest/routes/ping'#10);
   Assert.Contains(LText, #10'      GET     /rest/routes/signed'#10'      GET     /rest/routes/signed/admin'#10
     , 'sorted by path');
 
   // one line for each endpoint, and their number at the end
-  var LCount := 0;
-  for var LLine in LLines do
+  LCount := 0;
+  for LLine in LLines do
     if LLine.StartsWith('      ') then
       Inc(LCount);
   Assert.IsTrue(LCount > 10);
@@ -452,21 +465,26 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestStartupURLsAsText;
+var
+  LResource: string;
+  LSwaggerUIPage: string;
+  LWithoutPage: string;
+  LLines: TArray<string>;
 begin
   // nothing but the application
   FEngine.Port := 8080;
   FEngine.PortSSL := 0;
   Assert.AreEqual('- RoutesApp: http://localhost:8080/rest/routes', MARSStartupURLsAsText(FEngine));
 
-  for var LResource in ['TStartupOpenAPIResource', 'TStartupSwaggerUIResource', 'TStartupDocsResource'
+  for LResource in ['TStartupOpenAPIResource', 'TStartupSwaggerUIResource', 'TStartupDocsResource'
     , 'TStartupPagesResource', 'TStartupNowhereResource'] do
     Assert.IsTrue(FApplication.AddResource('Tests.Routes.' + LResource), LResource);
 
   // Swagger UI only where it can work: without its page in the folder, "www" is a static content
-  var LSwaggerUIPage := TPath.Combine(ExtractFilePath(ParamStr(0)), 'index.html');
+  LSwaggerUIPage := TPath.Combine(ExtractFilePath(ParamStr(0)), 'index.html');
   if TFile.Exists(LSwaggerUIPage) then
     TFile.Delete(LSwaggerUIPage);
-  var LWithoutPage := MARSStartupURLsAsText(FEngine);
+  LWithoutPage := MARSStartupURLsAsText(FEngine);
   Assert.IsFalse(LWithoutPage.Contains('Swagger UI'), 'no page, no Swagger UI');
   Assert.Contains(LWithoutPage, '  - Static content: http://localhost:8080/rest/routes/www/');
   Assert.Contains(LWithoutPage, '  - Static content: http://localhost:8080/rest/routes/pages/');
@@ -484,7 +502,7 @@ begin
 
   // https too, and another host name
   FEngine.PortSSL := 8443;
-  var LLines := MARSStartupURLsAsText(FEngine, 'example.org').Split([sLineBreak]);
+  LLines := MARSStartupURLsAsText(FEngine, 'example.org').Split([sLineBreak]);
   Assert.AreEqual<Integer>(10, Length(LLines));
   Assert.AreEqual('- RoutesApp: http://example.org:8080/rest/routes', LLines[0]);
   Assert.AreEqual('- RoutesApp: https://example.org:8443/rest/routes', LLines[5]);
@@ -576,37 +594,47 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestLiteralRoute;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'ping');
+  LMock := Send('GET', 'ping');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('pong', LMock.Response.Content);
   Assert.StartsWith(TMediaType.TEXT_PLAIN, LMock.Response.ContentType);
 end;
 
 procedure TMARSRoutesFixture.TestPathParamRecordResult;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'people/42');
+  LMock := Send('GET', 'people/42');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('{"Id":42,"Name":"Person 42"}', LMock.Response.Content);
   Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType);
 end;
 
 procedure TMARSRoutesFixture.TestLiteralBeatsParameter;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'people/me');
+  LMock := Send('GET', 'people/me');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('{"Id":0,"Name":"Me"}', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestConstraintMismatchIs404;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'people/abc');
+  LMock := Send('GET', 'people/abc');
   Assert.AreEqual(404, LMock.Response.StatusCode);
 end;
 
 procedure TMARSRoutesFixture.TestQueryParamsWithDefault;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'sum?a=2&b=3');
+  LMock := Send('GET', 'sum?a=2&b=3');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('5', LMock.Response.Content);
 
@@ -618,10 +646,12 @@ end;
 procedure TMARSRoutesFixture.TestHeaderParam;
 var
   LHeader: TMARSHeader;
+var
+  LMock: TRouteMock;
 begin
   LHeader.Name := 'X-Greeting';
   LHeader.Value := 'Ciao';
-  var LMock := Send('GET', 'greeting', '', [LHeader]);
+  LMock := Send('GET', 'greeting', '', [LHeader]);
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('Ciao', LMock.Response.Content);
 
@@ -630,16 +660,20 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestPostBodyCreated;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('POST', 'people', '{"Id":7,"Name":"Andrea"}');
+  LMock := Send('POST', 'people', '{"Id":7,"Name":"Andrea"}');
   Assert.AreEqual(201, LMock.Response.StatusCode);
   Assert.AreEqual('{"Id":7,"Name":"ANDREA"}', LMock.Response.Content);
   Assert.AreEqual('people/7', HeaderOf(LMock.Response, 'Location'));
 end;
 
 procedure TMARSRoutesFixture.TestWrongMethodIs405;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('DELETE', 'people/42');
+  LMock := Send('DELETE', 'people/42');
   Assert.AreEqual(405, LMock.Response.StatusCode);
   Assert.AreEqual('GET', HeaderOf(LMock.Response, 'Allow'));
 
@@ -649,55 +683,71 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestNestedGroup;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'people/3/orders/12');
+  LMock := Send('GET', 'people/3/orders/12');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('person 3, order 12', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestWildcard;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'files/docs/readme.txt');
+  LMock := Send('GET', 'files/docs/readme.txt');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('docs/readme.txt', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestObjectResultIsFreed;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'thing');
+  LMock := Send('GET', 'thing');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, 'thing');
   Assert.AreEqual(0, GThingsAlive, 'the result object should be freed with the activation');
 end;
 
 procedure TMARSRoutesFixture.TestInject;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'whereami');
+  LMock := Send('GET', 'whereami');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('/rest/routes/whereami', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestGroupRolesDenyWithoutToken;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'admin/stats');
+  LMock := Send('GET', 'admin/stats');
   Assert.AreEqual(403, LMock.Response.StatusCode);
 end;
 
 procedure TMARSRoutesFixture.TestRouteDenyAll;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'closed');
+  LMock := Send('GET', 'closed');
   Assert.AreEqual(403, LMock.Response.StatusCode);
 end;
 
 procedure TMARSRoutesFixture.TestProcedureRoute;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('DELETE', 'things/5');
+  LMock := Send('DELETE', 'things/5');
   Assert.AreEqual(204, LMock.Response.StatusCode);
 end;
 
 procedure TMARSRoutesFixture.TestRoutesAndResourcesTogether;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'helloworld');
+  LMock := Send('GET', 'helloworld');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('Hello, world!', LMock.Response.Content);
 
@@ -706,6 +756,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestRoutesInCode;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<string>('incode',
     function (const C: TMARSRouteContext): string
@@ -714,7 +766,7 @@ begin
     end
   ).Produces(TMediaType.TEXT_PLAIN);
 
-  var LMock := Send('GET', 'incode');
+  LMock := Send('GET', 'incode');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('defined in code', LMock.Response.Content);
 end;
@@ -769,21 +821,29 @@ begin
 end;
 
 function OperationById(const AOpenAPI: TOpenAPI; const AOperationId: string): TOperation;
+var
+  LPath: TPathItem;
+  LOperation: TOperation;
 begin
   Result := nil;
-  for var LPath in AOpenAPI.paths.Values do
-    for var LOperation in [LPath.get, LPath.post, LPath.put, LPath.delete, LPath.patch] do
+  for LPath in AOpenAPI.paths.Values do
+    for LOperation in [LPath.get, LPath.post, LPath.put, LPath.delete, LPath.patch] do
       if Assigned(LOperation) and (LOperation.operationId = AOperationId) then
         Exit(LOperation);
 end;
 
 procedure TMARSRoutesFixture.TestOpenAPI;
+var
+  LPath: string;
+  LOpenAPI: TOpenAPI;
+  LPeoplePathFound: Boolean;
+  LOperation: TOperation;
 begin
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
     // constraints are not part of the documented paths
-    var LPeoplePathFound := False;
-    for var LPath in LOpenAPI.paths.Keys do
+    LPeoplePathFound := False;
+    for LPath in LOpenAPI.paths.Keys do
     begin
       Assert.IsFalse(LPath.Contains(':'), 'constraint in path ' + LPath);
       if LPath.EndsWith('people/{id}') then
@@ -795,7 +855,7 @@ begin
     Assert.IsNotNull(OperationById(LOpenAPI, 'GetContent'), 'resource method');
 
     // path parameter typed by its constraint, record result
-    var LOperation := OperationById(LOpenAPI, 'get_people_id');
+    LOperation := OperationById(LOpenAPI, 'get_people_id');
     Assert.IsNotNull(LOperation, 'get_people_id');
     Assert.AreEqual('people', LOperation.tags[0]);
     Assert.AreEqual<Integer>(1, LOperation.parameters.Count);
@@ -837,11 +897,12 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMetadata;
+var
+  LMock: TRouteMock;
 begin
   // resources only (/metadata failed with EInvalidCast since the OpenAPI fields were added)
   FEngine.AddApplication('PlainApp', '/plain'
     , ['Tests.DefaultEngine.Resources.THelloWorldResource', 'MARS.Metadata.Engine.Resource.TMetadataResource']);
-  var LMock: TRouteMock;
   LMock.Request := TMARSRequestMock.Create('GET', 'http://localhost:8080/rest/plain/metadata/PlainApp', [], '');
   LMock.Response := TMARSResponseMock.Create();
   Assert.IsTrue(FEngine.HandleRequest(LMock.Request, LMock.Response));
@@ -858,26 +919,32 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareOrder;
+var
+  LMock: TRouteMock;
 begin
   GTrace := '';
-  var LMock := Send('GET', 'mw/inner/trace');
+  LMock := Send('GET', 'mw/inner/trace');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('ok', LMock.Response.Content);
   Assert.AreEqual('g1>g2>r>h r<g2<g1<', GTrace, 'outer group first, route last');
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareShortCircuit;
+var
+  LMock: TRouteMock;
 begin
   GTrace := '';
-  var LMock := Send('GET', 'mw/limited');
+  LMock := Send('GET', 'mw/limited');
   Assert.AreEqual(429, LMock.Response.StatusCode);
   Assert.AreEqual('slow down', LMock.Response.Content);
   Assert.AreEqual('g1>g1<', GTrace, 'the handler should not run');
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareSeesResponseAndResult;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('POST', 'mw/created');
+  LMock := Send('POST', 'mw/created');
   Assert.AreEqual(201, LMock.Response.StatusCode);
   Assert.AreEqual('made', LMock.Response.Content);
   Assert.AreEqual('201', HeaderOf(LMock.Response, 'X-Seen-Status'));
@@ -885,24 +952,30 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareHandlesException;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'mw/failing');
+  LMock := Send('GET', 'mw/failing');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('recovered from 409', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareNextTwice;
+var
+  LMock: TRouteMock;
 begin
   GTrace := '';
-  var LMock := Send('GET', 'mw/twice');
+  LMock := Send('GET', 'mw/twice');
   Assert.AreEqual(500, LMock.Response.StatusCode);
   Assert.AreEqual(1, GTrace.CountChar('h'), 'the handler should run once');
 end;
 
 procedure TMARSRoutesFixture.TestAuthorizationBeforeMiddleware;
+var
+  LMock: TRouteMock;
 begin
   GTrace := '';
-  var LMock := Send('GET', 'mw/secure/data');
+  LMock := Send('GET', 'mw/secure/data');
   Assert.AreEqual(403, LMock.Response.StatusCode);
   Assert.AreEqual('', GTrace, 'no middleware should run without authorization');
 end;
@@ -912,9 +985,10 @@ procedure TMARSRoutesFixture.TestAuthenticated;
   function Bearer(const ARoles: TArray<string>): TMARSHeaders;
   var
     LHeader: TMARSHeader;
+    LToken: TMARSToken;
   begin
     // the token class of the platform (TMARSToken itself does not sign)
-    var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
+    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;
@@ -927,10 +1001,12 @@ procedure TMARSRoutesFixture.TestAuthenticated;
     Result := [LHeader];
   end;
 
+var
+  LMock: TRouteMock;
+  LInvalid: TMARSHeader;
 begin
-  var LMock := Send('GET', 'signed');
+  LMock := Send('GET', 'signed');
   Assert.AreEqual(403, LMock.Response.StatusCode, 'no token');
-  var LInvalid: TMARSHeader;
   LInvalid.Name := 'Authorization';
   LInvalid.Value := 'Bearer not.a.token';
   LMock := Send('GET', 'signed', '', [LInvalid]);
@@ -964,8 +1040,9 @@ procedure TMARSRoutesFixture.TestClassPermitAllKeepsMethodRoles;
   function Bearer(const ARoles: TArray<string>): TMARSHeaders;
   var
     LHeader: TMARSHeader;
+    LToken: TMARSToken;
   begin
-    var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
+    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;
@@ -978,12 +1055,18 @@ procedure TMARSRoutesFixture.TestClassPermitAllKeepsMethodRoles;
     Result := [LHeader];
   end;
 
+var
+  LBase: string;
+  LMock: TRouteMock;
+  LOpenAPI: TOpenAPI;
+  LPrefix: string;
+  LSecret: TOperation;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TPermitAllClassResource'));
 
-  for var LBase in ['permitallclass', 'permitallgroup'] do
+  for LBase in ['permitallclass', 'permitallgroup'] do
   begin
-    var LMock := Send('GET', LBase);
+    LMock := Send('GET', LBase);
     Assert.AreEqual(200, LMock.Response.StatusCode, LBase + ': the default of the class, public');
     LMock := Send('GET', LBase + '/secret');
     Assert.AreEqual(403, LMock.Response.StatusCode, LBase + '/secret: no token');
@@ -998,13 +1081,13 @@ begin
   end;
 
   // the document says the same
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    for var LBase in ['permitallclass', 'permitallgroup'] do
+    for LBase in ['permitallclass', 'permitallgroup'] do
     begin
-      var LPrefix := '/' + LBase;
+      LPrefix := '/' + LBase;
       Assert.AreEqual<Integer>(0, LOpenAPI.paths[LPrefix].get.security.Count, LBase);
-      var LSecret := LOpenAPI.paths[LPrefix + '/secret'].get;
+      LSecret := LOpenAPI.paths[LPrefix + '/secret'].get;
       Assert.IsTrue(LSecret.security.Count > 0, LBase + '/secret');
       Assert.AreEqual('admin', string.Join(',', LSecret.security[0]['JWT_bearer']), LBase + '/secret');
       Assert.IsTrue(LOpenAPI.paths[LPrefix + '/signed'].get.security.Count > 0, LBase + '/signed');
@@ -1015,6 +1098,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestApplicationMiddleware;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Use(
     procedure (const C: TMARSRouteContext; const ANext: TProc)
@@ -1024,7 +1109,7 @@ begin
     end
   );
 
-  var LMock := Send('GET', 'ping');
+  LMock := Send('GET', 'ping');
   Assert.AreEqual('pong', LMock.Response.Content);
   Assert.AreEqual('yes', HeaderOf(LMock.Response, 'X-App'), 'application middleware on a module route');
 
@@ -1033,6 +1118,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestApplicationMiddlewareOnResourcesByParameter;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Use(
     procedure (const C: TMARSRouteContext; const ANext: TProc)
@@ -1043,7 +1130,7 @@ begin
   );
   FApplication.Parameters.Values[MIDDLEWARES_RESOURCES_PARAM] := True;
 
-  var LMock := Send('GET', 'helloworld');
+  LMock := Send('GET', 'helloworld');
   Assert.AreEqual('Hello, world!', LMock.Response.Content);
   Assert.AreEqual('yes 200', HeaderOf(LMock.Response, 'X-App'), 'resource wrapped by the application middleware');
 
@@ -1056,6 +1143,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestApplicationMiddlewareOnResourcesByDefault;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Use(
     procedure (const C: TMARSRouteContext; const ANext: TProc)
@@ -1067,7 +1156,7 @@ begin
 
   TMARSRouteTable.DefaultMiddlewaresOnResources := True;
   try
-    var LMock := Send('GET', 'helloworld');
+    LMock := Send('GET', 'helloworld');
     Assert.AreEqual('yes', HeaderOf(LMock.Response, 'X-App'), 'global default');
 
     // the application parameter wins over the global default
@@ -1080,8 +1169,10 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestTrailingSlashAndCase;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('GET', 'PING/');
+  LMock := Send('GET', 'PING/');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('pong', LMock.Response.Content);
 
@@ -1091,12 +1182,16 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMalformedBodyIs400;
+var
+  LMock: TRouteMock;
 begin
-  var LMock := Send('POST', 'people', '{"Id": 7, "Name": ');
+  LMock := Send('POST', 'people', '{"Id": 7, "Name": ');
   Assert.AreEqual(400, LMock.Response.StatusCode, LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestObjectBodyIsFreed;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Post<TRouteBodyThing, string>('bodything',
     function (const C: TMARSRouteContext; const AThing: TRouteBodyThing): string
@@ -1105,7 +1200,7 @@ begin
     end
   ).Produces(TMediaType.TEXT_PLAIN);
 
-  var LMock := Send('POST', 'bodything', '{"Name":"box"}');
+  LMock := Send('POST', 'bodything', '{"Name":"box"}');
   Assert.AreEqual(200, LMock.Response.StatusCode, LMock.Response.Content);
   Assert.AreEqual('got box', LMock.Response.Content);
   Assert.AreEqual(0, GBodyThingsAlive, 'the body object should be freed with the activation');
@@ -1114,6 +1209,10 @@ end;
 procedure TMARSRoutesFixture.TestBodyWithoutResult;
 var
   LReceived: string;
+var
+  LMock: TRouteMock;
+  LOpenAPI: TOpenAPI;
+  LOperation: TOperation;
 begin
   // a typed body, no content (as a resource procedure with a [BodyParam])
   MARSRoutesOf(FApplication).PostBody<TRoutePerson>('silent',
@@ -1130,7 +1229,7 @@ begin
     end
   ).BodyRequired(False);
 
-  var LMock := Send('POST', 'silent', '{"Id":7,"Name":"Andrea"}');
+  LMock := Send('POST', 'silent', '{"Id":7,"Name":"Andrea"}');
   Assert.AreEqual(204, LMock.Response.StatusCode, LMock.Response.Content);
   Assert.AreEqual('Andrea', LReceived);
 
@@ -1144,9 +1243,9 @@ begin
   Assert.AreEqual(400, LMock.Response.StatusCode, LMock.Response.Content);
 
   // the body in the OpenAPI document, no content in the response
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    var LOperation := OperationById(LOpenAPI, 'post_silent');
+    LOperation := OperationById(LOpenAPI, 'post_silent');
     Assert.IsNotNull(LOperation, 'post_silent');
     Assert.AreEqual('#/components/schemas/TRoutePerson'
       , LOperation.requestBody.content['application/json'].schema.ref);
@@ -1161,6 +1260,10 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMetaResult;
+var
+  LOpenAPI: TOpenAPI;
+  LOperation: TOperation;
+  LSchema: TSchema;
 begin
   MARSRoutesOf(FApplication).Get<TJSONObject>('people',
     function (const C: TMARSRouteContext): TJSONObject
@@ -1170,11 +1273,11 @@ begin
   ).Produces(TMediaType.APPLICATION_JSON)
    .MetaResult(TypeInfo(TArray<TRoutePerson>), 'The people');
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    var LOperation := OperationById(LOpenAPI, 'get_people');
+    LOperation := OperationById(LOpenAPI, 'get_people');
     Assert.IsNotNull(LOperation, 'get_people');
-    var LSchema := LOperation.responses['200'].content['application/json'].schema;
+    LSchema := LOperation.responses['200'].content['application/json'].schema;
     Assert.AreEqual('array', LSchema.&type);
     Assert.AreEqual('#/components/schemas/TRoutePerson', LSchema.items.ref);
     Assert.AreEqual('The people', LSchema.description);
@@ -1186,13 +1289,20 @@ end;
 procedure TMARSRoutesFixture.TestMetaHeader;
 
   function HeaderOf(const AOperation: TOperation; const AName: string): TParameter;
+  var
+    LParameter: TParameter;
   begin
     Result := nil;
-    for var LParameter in AOperation.parameters do
+    for LParameter in AOperation.parameters do
       if (LParameter.&in = 'header') and (LParameter.name = AName) then
         Exit(LParameter);
   end;
 
+var
+  LParameter: TParameter;
+  LOpenAPI: TOpenAPI;
+  LOperation: TOperation;
+  LCount: Integer;
 begin
   FApplication.Parameters.Values['OpenAPI.Header.X-Client'] := 'required; The client';
   MARSRoutesOf(FApplication).Group('secure',
@@ -1208,17 +1318,17 @@ begin
        .HeaderParam<string>('X-Api-Key', 'Own key'); // the route parameter wins
     end);
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    var LOperation := OperationById(LOpenAPI, 'get_secure_ping');
+    LOperation := OperationById(LOpenAPI, 'get_secure_ping');
     Assert.IsNotNull(LOperation, 'get_secure_ping');
     Assert.AreEqual('A trace id', HeaderOf(LOperation, 'X-Trace').description);
     Assert.IsFalse(HeaderOf(LOperation, 'X-Trace').required);
     Assert.AreEqual('Own key', HeaderOf(LOperation, 'X-Api-Key').description);
     Assert.AreEqual('The client', HeaderOf(LOperation, 'X-Client').description);
     Assert.IsTrue(HeaderOf(LOperation, 'X-Client').required);
-    var LCount := 0;
-    for var LParameter in LOperation.parameters do
+    LCount := 0;
+    for LParameter in LOperation.parameters do
       if LParameter.name = 'X-Api-Key' then
         Inc(LCount);
     Assert.AreEqual(1, LCount, 'X-Api-Key once');
@@ -1228,8 +1338,11 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestResultIsReference;
+var
+  LShared: TRouteThing;
+  LMock: TRouteMock;
 begin
-  var LShared := TRouteThing.Create('shared');
+  LShared := TRouteThing.Create('shared');
   try
     MARSRoutesOf(FApplication).Get<TRouteThing>('shared',
       function (const C: TMARSRouteContext): TRouteThing
@@ -1238,7 +1351,7 @@ begin
       end
     ).Produces(TMediaType.APPLICATION_JSON).ResultIsReference;
 
-    var LMock := Send('GET', 'shared');
+    LMock := Send('GET', 'shared');
     Assert.AreEqual(200, LMock.Response.StatusCode);
     Assert.Contains(LMock.Response.Content, 'shared');
     Assert.AreEqual(1, GThingsAlive, 'a reference result must not be freed');
@@ -1250,6 +1363,9 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestGuidConstraint;
+var
+  LGuid: string;
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<string>('items/{id:guid}',
     function (const C: TMARSRouteContext): string
@@ -1258,8 +1374,8 @@ begin
     end
   ).Produces(TMediaType.TEXT_PLAIN);
 
-  var LGuid := '6F9619FF-8B86-D011-B42D-00C04FC964FF';
-  var LMock := Send('GET', 'items/' + LGuid);
+  LGuid := '6F9619FF-8B86-D011-B42D-00C04FC964FF';
+  LMock := Send('GET', 'items/' + LGuid);
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual(LGuid, LMock.Response.Content);
 
@@ -1268,6 +1384,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestMapCustomMethod;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Map<string>('QUERY', 'search',
     function (const C: TMARSRouteContext): string
@@ -1276,7 +1394,7 @@ begin
     end
   ).Produces(TMediaType.TEXT_PLAIN);
 
-  var LMock := Send('QUERY', 'search', 'mars');
+  LMock := Send('QUERY', 'search', 'mars');
   Assert.AreEqual(200, LMock.Response.StatusCode, LMock.Response.Content);
   Assert.AreEqual('searching mars', LMock.Response.Content);
 
@@ -1286,11 +1404,13 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestSameModuleInTwoApplications;
+var
+  LOther: IMARSApplication;
+  LMock: TRouteMock;
 begin
-  var LOther := FEngine.AddApplication('OtherApp', '/other', []);
+  LOther := FEngine.AddApplication('OtherApp', '/other', []);
   Assert.IsTrue(LOther.AddRoutes('Tests.Routes.People'));
 
-  var LMock: TRouteMock;
   LMock.Request := TMARSRequestMock.Create('GET', 'http://localhost:8080/rest/other/people/5', [], '');
   LMock.Response := TMARSResponseMock.Create();
   Assert.IsTrue(FEngine.HandleRequest(LMock.Request, LMock.Response));
@@ -1334,7 +1454,7 @@ begin
   LFirstFailure := '';
   LLock := TCriticalSection.Create;
   try
-    TParallel.For(1, REQUESTS,
+    TParallel.&For(1, REQUESTS,
       procedure (AIndex: Integer)
       var
         LRequest: IMARSRequest;
@@ -1430,8 +1550,11 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestRootRouteBeatsWildcard;
+var
+  LApp: IMARSApplication;
+  LMock: TRouteMock;
 begin
-  var LApp := FEngine.AddApplication('RootApp', '/rootapp', []);
+  LApp := FEngine.AddApplication('RootApp', '/rootapp', []);
   MARSRoutesOf(LApp).Get<string>('{*}',
     function (const C: TMARSRouteContext): string begin Result := 'any'; end
   ).Produces(TMediaType.TEXT_PLAIN);
@@ -1439,7 +1562,6 @@ begin
     function (const C: TMARSRouteContext): string begin Result := 'root'; end
   ).Produces(TMediaType.TEXT_PLAIN);
 
-  var LMock: TRouteMock;
   LMock.Request := TMARSRequestMock.Create('GET', 'http://localhost:8080/rest/rootapp', [], '');
   LMock.Response := TMARSResponseMock.Create();
   Assert.IsTrue(FEngine.HandleRequest(LMock.Request, LMock.Response));
@@ -1452,9 +1574,11 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestDeclaredRequiredParam;
+var
+  LMock: TRouteMock;
 begin
   // sum declares a as required, b as optional
-  var LMock := Send('GET', 'sum?b=1');
+  LMock := Send('GET', 'sum?b=1');
   Assert.AreEqual(400, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, 'Required query parameter missing: a');
 
@@ -1474,8 +1598,11 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestOpenAPIGroupsSharingAPath;
+var
+  LRoot: TMARSRouter;
+  LOpenAPI: TOpenAPI;
 begin
-  var LRoot := MARSRoutesOf(FApplication);
+  LRoot := MARSRoutesOf(FApplication);
   LRoot.Group('shared',
     procedure (const G: TMARSRouter)
     begin
@@ -1488,7 +1615,7 @@ begin
       G.Get<string>('b', function (const C: TMARSRouteContext): string begin Result := 'b'; end);
     end);
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
     Assert.IsNull(OperationById(LOpenAPI, 'get_shared_a'), 'route of the hidden group');
     Assert.IsNotNull(OperationById(LOpenAPI, 'get_shared_b'), 'route of the visible group');
@@ -1498,6 +1625,10 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestOpenAPIUniqueTagsAndOperationIds;
+var
+  LTag: TTag;
+  LOpenAPI: TOpenAPI;
+  LCount: Integer;
 begin
   // a route group with the path of a resource (POST, no conflict with its GET)
   MARSRoutesOf(FApplication).Group('helloworld',
@@ -1511,10 +1642,10 @@ begin
   MARSRoutesOf(FApplication).Get<string>('ops/id',
     function (const C: TMARSRouteContext): string begin Result := '2'; end);
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    var LCount := 0;
-    for var LTag in LOpenAPI.tags do
+    LCount := 0;
+    for LTag in LOpenAPI.tags do
       if LTag.name = 'helloworld' then
         Inc(LCount);
     Assert.AreEqual(1, LCount, 'tag names must be unique');
@@ -1527,6 +1658,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestOpenAPINonPublicRecord;
+var
+  LOpenAPI: TOpenAPI;
 begin
   MARSRoutesOf(FApplication).Get<TNonPublicGreeting>('nonpublic',
     function (const C: TMARSRouteContext): TNonPublicGreeting begin Result.Name := 'Ada'; end
@@ -1538,7 +1671,7 @@ begin
     end
   ).Produces(TMediaType.APPLICATION_JSON);
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
     Assert.IsNotNull(OperationById(LOpenAPI, 'get_nonpublic'));
     Assert.IsNotNull(OperationById(LOpenAPI, 'post_nonpublic'));
@@ -1549,11 +1682,14 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestEnumerateRoutes;
+var
+  LLines: TStringList;
+  LCount: Integer;
 begin
   MARSRoutesOf(FApplication).Get<string>('direct',
     function (const C: TMARSRouteContext): string begin Result := ''; end);
 
-  var LLines := TStringList.Create;
+  LLines := TStringList.Create;
   try
     TMARSRouteTable.EnumerateRoutes(FApplication,
       procedure (AGroupName, ARoutePath, AHttpMethod: string)
@@ -1570,7 +1706,7 @@ begin
   end;
 
   // an application without routes: nothing, no error
-  var LCount := 0;
+  LCount := 0;
   TMARSRouteTable.EnumerateRoutes(FEngine.AddApplication('NoRoutes', '/noroutes', []),
     procedure (AGroupName, ARoutePath, AHttpMethod: string)
     begin
@@ -1615,6 +1751,8 @@ end;
 procedure TMARSRoutesFixture.TestNamedMiddlewareSkippedByRoute;
 var
   LHeader: TMARSHeader;
+var
+  LMock: TRouteMock;
 begin
   DefineGuardedGroup(FApplication);
 
@@ -1623,25 +1761,29 @@ begin
   LHeader.Value := 'secret';
   Assert.AreEqual('data', Send('GET', 'guarded/data', '', [LHeader]).Response.Content, 'with key');
 
-  var LMock := Send('GET', 'guarded/health');
+  LMock := Send('GET', 'guarded/health');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'the route skips apikey');
   Assert.AreEqual('ok', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestNamedMiddlewareSkippedByGroup;
+var
+  LMock: TRouteMock;
 begin
   DefineGuardedGroup(FApplication);
 
-  var LMock := Send('GET', 'guarded/public/info');
+  LMock := Send('GET', 'guarded/public/info');
   Assert.AreEqual(200, LMock.Response.StatusCode, 'the nested group skips apikey');
   Assert.AreEqual('info', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestClassMiddleware;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Use<TStampMiddleware>;
 
-  var LMock := Send('GET', 'ping');
+  LMock := Send('GET', 'ping');
   Assert.AreEqual('pong', LMock.Response.Content);
   Assert.AreEqual('/rest/routes/ping', HeaderOf(LMock.Response, 'X-Stamp'), '[Context] field injected');
   Assert.AreEqual(0, GMiddlewaresAlive, 'one instance per request, freed');
@@ -1652,6 +1794,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestClassMiddlewareNames;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Use(TNamedMiddleware).Use<TStampMiddleware>;
   // default name: the class name; custom name: MiddlewareName
@@ -1659,7 +1803,7 @@ begin
     function (const C: TMARSRouteContext): string begin Result := 'quiet'; end
   ).Produces(TMediaType.TEXT_PLAIN).SkipMiddleware('TStampMiddleware').SkipMiddleware('named');
 
-  var LMock := Send('GET', 'ping');
+  LMock := Send('GET', 'ping');
   Assert.AreEqual('yes', HeaderOf(LMock.Response, 'X-Named'));
   Assert.AreEqual('/rest/routes/ping', HeaderOf(LMock.Response, 'X-Stamp'));
 
@@ -1671,6 +1815,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestSkipMiddlewareOnResource;
+var
+  LMock: TRouteMock;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TSkipMiddlewareResource'));
   MARSRoutesOf(FApplication).Use('stamp',
@@ -1684,12 +1830,14 @@ begin
 
   Assert.AreEqual('stamped', HeaderOf(Send('GET', 'helloworld').Response, 'X-Stamp'), 'resource without SkipMiddleware');
 
-  var LMock := Send('GET', 'skipme');
+  LMock := Send('GET', 'skipme');
   Assert.AreEqual('skipped', LMock.Response.Content);
   Assert.AreEqual('', HeaderOf(LMock.Response, 'X-Stamp'), '[SkipMiddleware] on the resource class');
 end;
 
 procedure TMARSRoutesFixture.TestNextTwiceNamesTheMiddleware;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<string>('twicenamed',
     function (const C: TMARSRouteContext): string begin Result := 'once'; end
@@ -1702,12 +1850,14 @@ begin
     end
   );
 
-  var LMock := Send('GET', 'twicenamed');
+  LMock := Send('GET', 'twicenamed');
   Assert.AreEqual(500, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, 'Middleware doubler: next called more than once');
 end;
 
 procedure TMARSRoutesFixture.TestMiddlewareNameInContext;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<string>('whoisit',
     function (const C: TMARSRouteContext): string
@@ -1731,7 +1881,7 @@ begin
   )
    .Use(TNamedMiddleware);
 
-  var LMock := Send('GET', 'whoisit');
+  LMock := Send('GET', 'whoisit');
   Assert.AreEqual('[]', LMock.Response.Content, 'handler');
   Assert.AreEqual('TestMW', HeaderOf(LMock.Response, 'X-MW'), 'named procedure');
   Assert.AreEqual('[]', HeaderOf(LMock.Response, 'X-Unnamed'), 'unnamed procedure');
@@ -1748,6 +1898,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestNotAcceptableIs406;
+var
+  LMock: TRouteMock;
 begin
   // objects have JSON writers only (records and primitive types have a */* writer)
   MARSRoutesOf(FApplication).Get<TRouteThing>('negotiation-route',
@@ -1758,7 +1910,7 @@ begin
   ).Produces(TMediaType.APPLICATION_JSON).Produces('application/x-nowriter');
 
   // a declared media type that no writer produces
-  var LMock := Send('GET', 'negotiation-route', '', AcceptHeader('application/x-nowriter'));
+  LMock := Send('GET', 'negotiation-route', '', AcceptHeader('application/x-nowriter'));
   Assert.AreEqual(406, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, TMediaType.APPLICATION_JSON, 'available media types');
 
@@ -1784,10 +1936,12 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestNotAcceptableIs406OnResource;
+var
+  LMock: TRouteMock;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TNegotiationResource'));
 
-  var LMock := Send('GET', 'negotiation', '', AcceptHeader('application/x-nowriter'));
+  LMock := Send('GET', 'negotiation', '', AcceptHeader('application/x-nowriter'));
   Assert.AreEqual(406, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, 'TNegotiationResource.Get');
 
@@ -1797,6 +1951,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestNoWriterForTheResultIs500;
+var
+  LMock: TRouteMock;
 begin
   // only media types no writer produces: a server error, whatever the client accepts
   MARSRoutesOf(FApplication).Get<TRouteThing>('no-writer',
@@ -1806,7 +1962,7 @@ begin
     end
   ).Produces('application/x-nowriter');
 
-  var LMock := Send('GET', 'no-writer');
+  LMock := Send('GET', 'no-writer');
   Assert.AreEqual(500, LMock.Response.StatusCode);
   LMock := Send('GET', 'no-writer', '', AcceptHeader('application/x-nowriter'));
   Assert.AreEqual(500, LMock.Response.StatusCode);
@@ -1814,6 +1970,9 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestPrimitiveResultsWithoutProduces;
+var
+  LAccept: string;
+  LMock: TRouteMock;
 begin
   // no [Produces], no Accept or */* (also with MARS.YAML.ReadersAndWriters registered):
   // scalars as text/plain, arrays as JSON
@@ -1830,9 +1989,9 @@ begin
     end
   );
 
-  for var LAccept in ['', TMediaType.WILDCARD] do
+  for LAccept in ['', TMediaType.WILDCARD] do
   begin
-    var LMock := Send('GET', 'integers', '', AcceptHeader(LAccept));
+    LMock := Send('GET', 'integers', '', AcceptHeader(LAccept));
     Assert.AreEqual(200, LMock.Response.StatusCode);
     Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType, 'integers, Accept: ' + LAccept);
     Assert.AreEqual('{"result":[1,2,3]}', LMock.Response.Content);
@@ -1844,12 +2003,16 @@ begin
   end;
 
   // asking for JSON explicitly
-  var LMock := Send('GET', 'answer', '', AcceptHeader(TMediaType.APPLICATION_JSON));
+  LMock := Send('GET', 'answer', '', AcceptHeader(TMediaType.APPLICATION_JSON));
   Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType);
   Assert.AreEqual('{"result":42}', LMock.Response.Content);
 end;
 
 procedure TMARSRoutesFixture.TestWildcardIsNotTheContentType;
+var
+  LPath: string;
+  LAccept: string;
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<TStream>('stream',
     function (const C: TMARSRouteContext): TStream
@@ -1870,10 +2033,10 @@ begin
     end
   );
 
-  for var LPath in ['stream', 'doubles', 'text'] do
-    for var LAccept in ['', TMediaType.WILDCARD] do
+  for LPath in ['stream', 'doubles', 'text'] do
+    for LAccept in ['', TMediaType.WILDCARD] do
     begin
-      var LMock := Send('GET', LPath, '', AcceptHeader(LAccept));
+      LMock := Send('GET', LPath, '', AcceptHeader(LAccept));
       Assert.AreEqual(200, LMock.Response.StatusCode);
       Assert.IsFalse(LMock.Response.ContentType.StartsWith(TMediaType.WILDCARD), LPath + ', Accept: ' + LAccept);
     end;
@@ -1881,6 +2044,8 @@ end;
 
 {$IFDEF MARS_YAML}
 procedure TMARSRoutesFixture.TestPrimitiveArraysAsYAML;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<TArray<Integer>>('yaml-integers',
     function (const C: TMARSRouteContext): TArray<Integer>
@@ -1901,7 +2066,7 @@ begin
     end
   );
 
-  var LMock := Send('GET', 'yaml-integers', '', AcceptHeader(TMediaType.APPLICATION_YAML));
+  LMock := Send('GET', 'yaml-integers', '', AcceptHeader(TMediaType.APPLICATION_YAML));
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.StartsWith(TMediaType.APPLICATION_YAML, LMock.Response.ContentType);
   Assert.AreEqual('- 1'#10'- 0'#10'- 3', LMock.Response.Content.Replace(#13, '').Trim);
@@ -1915,6 +2080,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestYAMLDatesOfTheApplication;
+var
+  LMock: TRouteMock;
 begin
   FApplication.Parameters.Values[JSON_DATEISUTC_PARAM] := True;
   FApplication.Parameters.Values[JSON_TDATEASDATE_PARAM] := False;
@@ -1931,7 +2098,7 @@ begin
     end
   );
 
-  var LMock := Send('GET', 'yaml-dates', '', AcceptHeader(TMediaType.APPLICATION_YAML));
+  LMock := Send('GET', 'yaml-dates', '', AcceptHeader(TMediaType.APPLICATION_YAML));
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('- 2026-10-19T09:30:00.000Z', LMock.Response.Content.Replace(#13, '').Trim);
 
@@ -1943,6 +2110,12 @@ end;
 {$ENDIF}
 
 procedure TMARSRoutesFixture.TestProducesDefaultJSON;
+var
+  LAccept: string;
+  LOperationId: string;
+  LMock: TRouteMock;
+  LOpenAPI: TOpenAPI;
+  LOperation: TOperation;
 begin
   FApplication.Parameters.Values['Produces.Default'] := TMediaType.APPLICATION_JSON;
 
@@ -1960,9 +2133,9 @@ begin
   ).Produces(TMediaType.TEXT_PLAIN);
 
   // no [Produces]: JSON, whatever the client accepts
-  for var LAccept in ['', TMediaType.WILDCARD, TMediaType.TEXT_PLAIN] do
+  for LAccept in ['', TMediaType.WILDCARD, TMediaType.TEXT_PLAIN] do
   begin
-    var LMock := Send('GET', 'defaultanswer', '', AcceptHeader(LAccept));
+    LMock := Send('GET', 'defaultanswer', '', AcceptHeader(LAccept));
     Assert.AreEqual(200, LMock.Response.StatusCode);
     Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType, 'route, Accept: ' + LAccept);
     Assert.AreEqual('{"result":42}', LMock.Response.Content);
@@ -1974,21 +2147,21 @@ begin
   end;
 
   // a declared [Produces] wins over the default
-  var LMock := Send('GET', 'declaredtext');
+  LMock := Send('GET', 'declaredtext');
   Assert.StartsWith(TMediaType.TEXT_PLAIN, LMock.Response.ContentType);
   Assert.AreEqual('declared', LMock.Response.Content);
 
   // the OpenAPI document shows the default instead of */*
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    for var LOperationId in ['GetContent', 'get_defaultanswer'] do
+    for LOperationId in ['GetContent', 'get_defaultanswer'] do
     begin
-      var LOperation := OperationById(LOpenAPI, LOperationId);
+      LOperation := OperationById(LOpenAPI, LOperationId);
       Assert.IsNotNull(LOperation, LOperationId);
       Assert.IsTrue(LOperation.responses['200'].content.ContainsKey(TMediaType.APPLICATION_JSON), LOperationId + ': JSON');
       Assert.IsFalse(LOperation.responses['200'].content.ContainsKey(TMediaType.WILDCARD), LOperationId + ': */*');
     end;
-    var LOperation := OperationById(LOpenAPI, 'get_declaredtext');
+    LOperation := OperationById(LOpenAPI, 'get_declaredtext');
     Assert.IsNotNull(LOperation, 'get_declaredtext');
     Assert.IsTrue(LOperation.responses['200'].content.ContainsKey(TMediaType.TEXT_PLAIN), 'declared');
     Assert.IsFalse(LOperation.responses['200'].content.ContainsKey(TMediaType.APPLICATION_JSON), 'declared, not the default');
@@ -1998,11 +2171,13 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestProducesDefaultText;
+var
+  LMock: TRouteMock;
 begin
   // the Content-Type of TPrimitiveTypesWriter follows the default as it follows [Produces]
   FApplication.Parameters.Values['Produces.Default'] := TMediaType.TEXT_HTML;
 
-  var LMock := Send('GET', 'helloworld');
+  LMock := Send('GET', 'helloworld');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('text/html; charset=utf-8', LMock.Response.ContentType);
   Assert.AreEqual('Hello, world!', LMock.Response.Content);
@@ -2010,6 +2185,8 @@ end;
 
 {$IFDEF MARS_YAML}
 procedure TMARSRoutesFixture.TestProducesDefaultList;
+var
+  LMock: TRouteMock;
 begin
   // more media types, comma separated (spaces allowed): negotiated as a [Produces] list
   FApplication.Parameters.Values['Produces.Default'] := 'application/json, ' + TMediaType.APPLICATION_YAML;
@@ -2022,7 +2199,7 @@ begin
     end
   );
 
-  var LMock := Send('GET', 'defaultperson');
+  LMock := Send('GET', 'defaultperson');
   Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType);
   Assert.AreEqual('{"Id":5,"Name":"Five"}', LMock.Response.Content);
 
@@ -2034,6 +2211,9 @@ end;
 {$ENDIF}
 
 procedure TMARSRoutesFixture.TestTextContentTypeIsNegotiated;
+var
+  LAccept: string;
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<string>('textorhtml',
     function (const C: TMARSRouteContext): string
@@ -2042,7 +2222,7 @@ begin
     end
   ).Produces(TMediaType.TEXT_PLAIN).Produces(TMediaType.TEXT_HTML);
 
-  var LMock := Send('GET', 'textorhtml', '', AcceptHeader(TMediaType.TEXT_HTML));
+  LMock := Send('GET', 'textorhtml', '', AcceptHeader(TMediaType.TEXT_HTML));
   Assert.AreEqual('text/html; charset=utf-8', LMock.Response.ContentType, 'Accept: text/html');
   Assert.AreEqual('<b>text</b>', LMock.Response.Content);
 
@@ -2075,7 +2255,7 @@ begin
       Result := 'plain';
     end
   );
-  for var LAccept in [TMediaType.TEXT_HTML, 'text/event-stream'] do
+  for LAccept in [TMediaType.TEXT_HTML, 'text/event-stream'] do
   begin
     LMock := Send('GET', 'undeclaredtext', '', AcceptHeader(LAccept));
     Assert.AreEqual(200, LMock.Response.StatusCode);
@@ -2084,6 +2264,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestRecordsAndArraysAsTextOnlyForTextPlain;
+var
+  LMock: TRouteMock;
 begin
   MARSRoutesOf(FApplication).Get<TRoutePerson>('person-json-nowriter',
     function (const C: TMARSRouteContext): TRoutePerson
@@ -2114,7 +2296,7 @@ begin
   );
 
   // no text under another label: no writer for x-nowriter, the JSON one exists
-  var LMock := Send('GET', 'person-json-nowriter', '', AcceptHeader('application/x-nowriter'));
+  LMock := Send('GET', 'person-json-nowriter', '', AcceptHeader('application/x-nowriter'));
   Assert.AreEqual(406, LMock.Response.StatusCode, 'record, x-nowriter');
   LMock := Send('GET', 'integers-undeclared', '', AcceptHeader('application/x-nowriter'));
   Assert.AreEqual(406, LMock.Response.StatusCode, 'array, x-nowriter');
@@ -2183,11 +2365,15 @@ end;
 procedure TMARSRoutesFixture.TestInheritedResourcePath;
 var
   LContentType: TMARSHeader;
+var
+  LMock: TRouteMock;
+  LOpenAPI: TOpenAPI;
+  LOperation: TOperation;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TInheritedPathResource'), 'added with the inherited path');
 
   // the attributes of the base class, the code of the subclass
-  var LMock := Send('GET', 'inheritedpets/7?verbose=true');
+  LMock := Send('GET', 'inheritedpets/7?verbose=true');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.StartsWith(TMediaType.APPLICATION_JSON, LMock.Response.ContentType);
   Assert.AreEqual('{"Id":7,"Name":"verbose True"}', LMock.Response.Content);
@@ -2202,9 +2388,9 @@ begin
   LMock := Send('DELETE', 'inheritedpets/7');
   Assert.AreEqual(501, LMock.Response.StatusCode);
 
-  var LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(FEngine, FApplication);
   try
-    var LOperation := OperationById(LOpenAPI, 'GetPet');
+    LOperation := OperationById(LOpenAPI, 'GetPet');
     Assert.IsNotNull(LOperation, 'GetPet');
     Assert.AreEqual<Integer>(2, LOperation.parameters.Count);
     Assert.IsNotNull(OperationById(LOpenAPI, 'AddPet'), 'AddPet');
@@ -2215,10 +2401,12 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestOwnResourcePathWins;
+var
+  LMock: TRouteMock;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TOwnPathResource'));
 
-  var LMock := Send('GET', 'ownpets/1');
+  LMock := Send('GET', 'ownpets/1');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('{"Id":1,"Name":"own"}', LMock.Response.Content);
 
@@ -2260,10 +2448,12 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestTypedParamsValid;
+var
+  LMock: TRouteMock;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TTypedParamsResource'));
 
-  var LMock := Send('GET', 'typedparams/int/9007199254740993');
+  LMock := Send('GET', 'typedparams/int/9007199254740993');
   Assert.AreEqual(200, LMock.Response.StatusCode);
   Assert.AreEqual('9007199254740993', LMock.Response.Content);
 
@@ -2298,15 +2488,18 @@ const
     ('typedparams/query?d=yesterday&r=1', 'Invalid query parameter d: "yesterday" is not a date'),
     ('typedparams/query?r=', 'Required query parameter empty: r')
   );
+var
+  LIndex: Integer;
+  LMock: TRouteMock;
 begin
   Assert.IsTrue(FApplication.AddResource('Tests.Routes.TTypedParamsResource'));
-  for var LIndex := Low(INVALID) to High(INVALID) do
+  for LIndex := Low(INVALID) to High(INVALID) do
   begin
-    var LMock := Send('GET', INVALID[LIndex][0]);
+    LMock := Send('GET', INVALID[LIndex][0]);
     Assert.AreEqual(400, LMock.Response.StatusCode, INVALID[LIndex][0] + ': ' + LMock.Response.Content);
     Assert.Contains(LMock.Response.Content, INVALID[LIndex][1], INVALID[LIndex][0]);
   end;
-  var LMock := Send('GET', 'typedparams/header', '', Header('X-N', '1x'));
+  LMock := Send('GET', 'typedparams/header', '', Header('X-N', '1x'));
   Assert.AreEqual(400, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, 'Invalid header parameter X-N');
   LMock := Send('GET', 'typedparams/cookie', '', Header('Cookie', 'c=one'));
@@ -2315,6 +2508,8 @@ begin
 end;
 
 procedure TMARSRoutesFixture.TestTypedRouteParamInvalidIs400;
+var
+  LMock: TRouteMock;
 begin
   // without a constraint: the value reaches the conversion
   MARSRoutesOf(FApplication).Get<string>('typedroute/{id}',
@@ -2325,7 +2520,7 @@ begin
   ).Produces(TMediaType.TEXT_PLAIN);
 
   Assert.AreEqual('42', Send('GET', 'typedroute/42').Response.Content);
-  var LMock := Send('GET', 'typedroute/abc');
+  LMock := Send('GET', 'typedroute/abc');
   Assert.AreEqual(400, LMock.Response.StatusCode);
   Assert.Contains(LMock.Response.Content, '"abc" is not an integer');
 end;

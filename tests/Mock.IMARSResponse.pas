@@ -3,7 +3,7 @@ unit Mock.IMARSResponse;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Core.RequestAndResponse.Interfaces
 ;
 
@@ -105,9 +105,11 @@ begin
 end;
 
 function TMARSResponseMock.GetHeaderValue(const AName: string): string;
+var
+  LHeader: TMARSHeader;
 begin
   Result := '';
-  for var LHeader in FHeaders do
+  for LHeader in FHeaders do
     if SameText(LHeader.Name, AName) then
       Exit(LHeader.Value);
 end;
@@ -156,9 +158,12 @@ end;
 
 procedure TMARSResponseMock.SetCookie(const AName, AValue, ADomain,
   APath: string; const AExpiration: TDateTime; const ASecure: Boolean);
+var
+  LIndex: Integer;
+  LFound: Boolean;
 begin
-  var LFound := False;
-  for var LIndex := Low(FCookies) to High(FCookies) do
+  LFound := False;
+  for LIndex := Low(FCookies) to High(FCookies) do
   begin
     if SameText(FCookies[LIndex].Name, AName) then
     begin
@@ -179,9 +184,12 @@ begin
 end;
 
 procedure TMARSResponseMock.SetHeader(const AName, AValue: string);
+var
+  LIndex: Integer;
+  LFound: Boolean;
 begin
-  var LFound := False;
-  for var LIndex := Low(FHeaders) to High(FHeaders) do
+  LFound := False;
+  for LIndex := Low(FHeaders) to High(FHeaders) do
   begin
     if SameText(FHeaders[LIndex].Name, AName) then
     begin

@@ -10,7 +10,7 @@ unit MARS.Core.Token.Resource;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Core.Registry, MARS.Core.Classes
 , MARS.Core.Application.Interfaces, MARS.Core.Activation.Interfaces
 , MARS.Core.Attributes
@@ -58,7 +58,7 @@ type
 implementation
 
 uses
-  DateUtils
+  System.DateUtils
 , MARS.Utils.JWT, MARS.Core.Exceptions
 ;
 
