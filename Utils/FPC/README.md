@@ -100,6 +100,27 @@ Linux, with `-s` and `AS=gecho`, by a compiler built with `OPT=-dFPC_SOFT_FPUX80
 Extra options go to the compiler: `-dDEBUG` puts the exception text in the 500 responses, `-g -gl` adds line
 numbers to stack traces.
 
+## Tests
+
+DUnitX does not build with FPC: `DUnitX.TestFramework.pas` here is the part of it the MARS test units use
+(attributes, `Assert`, `TDUnitX.RegisterTestFixture`), with a console runner. `MARSTests.dpr` runs, with FPC,
+the test units of `Tests` listed in its uses clause, the same sources the Delphi suite runs:
+
+```
+python build.py --fpc C:\FPC\trunk MARSTests.dpr -g -gl -dDEBUG
+out\MARSTests.exe [filter]
+```
+
+It writes the tests that fail (with the stack trace of an exception, with line numbers thanks to `-gl`) and a
+summary; the exit code is the number of tests not passed. The filter runs only the tests whose
+`fixture.method` contains it.
+
+A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides the rules below:
+`{$I MARS.FPC.RTTI.inc}` after its interface uses clause (without method RTTI the runner finds no tests), and no
+inline variables.
+
+So far: `Tests.MessageBodyReaders` and `Tests.MessageBodyWriters`, 36 tests, 3 not passing yet (see "What is left").
+
 ## Writing code that builds with both
 
 - Write the RTL unit names in full in the uses clauses (`System.Rtti`, not `Rtti`).
@@ -116,8 +137,12 @@ numbers to stack traces.
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** The MARS suite uses DUnitX, which does not build with FPC: either a small adapter to
-   fpcunit, or an FPC test program that calls a running server over HTTP. Until then every step is checked by hand.
+1. **Tests under FPC.** `MARSTests.dpr` runs the first two test units (see "Tests"). Next: the other units, which
+   use about 800 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer` (WebBroker host,
+   FireDAC resources). Not passing yet: a malformed JSON array makes the FPC `ParseJSONValue` raise an access
+   violation (`MBR_Records.Malformed`); `TValue.AsString` of a `Char` raises `EInvalidCast` in `TValueToJSONValue`
+   (`MBW_Records.PrimitiveTypes`); Cyrillic text does not survive the FPC JSON parser
+   (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
    `[RolesAllowed]` with the mORMot JWT end to end, every kind of injection, the other message body readers and
    writers.

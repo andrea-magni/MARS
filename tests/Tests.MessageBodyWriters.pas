@@ -3,12 +3,14 @@ unit Tests.MessageBodyWriters;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 , MARS.Core.MediaType
 , MARS.Core.MessageBodyWriter
 , MARS.Core.MessageBodyWriters
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('MBW_Records')]
@@ -100,7 +102,7 @@ type
 implementation
 
 uses
-  DateUtils, Rtti, Generics.Collections
+  System.DateUtils, System.Rtti, System.Generics.Collections
 , System.JSON, MARS.Core.JSON, MARS.Utils.Parameters
 , Tests.Records.Types
 ;
@@ -557,11 +559,12 @@ end;
 procedure TMARSJSONValueWriterTest.WritesRawUTF8WhenNotEscaping;
 var
   LJSON: string;
+  LParsed: TJSONValue;
 begin
   TJSONValueWriter.DefaultEscapeNonASCII := False;
   LJSON := WriteJSON(CYRILLIC_TEXT);
   Assert.AreEqual('{"name":"' + CYRILLIC_TEXT + '"}', LJSON, 'UTF-8 text, no \u escapes');
-  var LParsed := TJSONObject.ParseJSONValue(LJSON);
+  LParsed :=TJSONObject.ParseJSONValue(LJSON);
   try
     Assert.AreEqual(CYRILLIC_TEXT, (LParsed as TJSONObject).GetValue<string>('name'), 'still valid JSON');
   finally
