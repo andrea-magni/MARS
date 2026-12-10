@@ -8,7 +8,7 @@ interface
 uses
   Classes, SysUtils
 , DUnitX.TestFramework
-, Data.DB, Variants, FireDAC.Comp.Client, FireDAC.Stan.Intf, FireDAC.Comp.DataSet, Datasnap.DBClient, MidasLib
+, Data.DB, Variants, FireDAC.Comp.Client, FireDAC.Stan.Intf, FireDAC.Comp.DataSet, Datasnap.DBClient{$IFDEF MSWINDOWS}, MidasLib{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Data.Utils
 ;
 

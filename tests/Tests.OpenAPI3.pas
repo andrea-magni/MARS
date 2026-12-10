@@ -124,9 +124,9 @@ begin
   try
     var LOpenAPI := TOpenAPI.BuildFrom(LEngine.Engine, LEngine.Engine.ApplicationByName('DefaultApp'));
     try
-      Assert.AreEqual(2, LOpenAPI.servers.Count);
+      Assert.AreEqual<Integer>(2, LOpenAPI.servers.Count);
       Assert.AreEqual('/rest/default', LOpenAPI.servers[0].url, 'relative: engine and application base paths');
-      Assert.AreEqual(0, LOpenAPI.servers[0].variables.Count);
+      Assert.AreEqual<Integer>(0, LOpenAPI.servers[0].variables.Count);
       Assert.AreEqual('{protocol}://{hostname}:{port}{engine}{application}', LOpenAPI.servers[1].url);
       Assert.AreEqual('/default', LOpenAPI.servers[1].variables['application'].default);
     finally
@@ -148,7 +148,7 @@ begin
     var LOpenAPI := TOpenAPI.BuildFrom(LEngine.Engine, LApp);
     try
       Assert.AreEqual('3.0.2', LOpenAPI.openapi);
-      Assert.AreEqual(0, Length(QueryOperationIds(LOpenAPI)), 'QUERY endpoints must not appear in a 3.0 document');
+      Assert.AreEqual<Integer>(0, Length(QueryOperationIds(LOpenAPI)), 'QUERY endpoints must not appear in a 3.0 document');
     finally
       LOpenAPI.Free;
     end;
@@ -159,7 +159,7 @@ begin
     try
       Assert.AreEqual('3.2.0', LOpenAPI.openapi);
       var LIds := QueryOperationIds(LOpenAPI);
-      Assert.AreEqual(1, Length(LIds), 'The QUERY endpoint should be documented');
+      Assert.AreEqual<Integer>(1, Length(LIds), 'The QUERY endpoint should be documented');
       Assert.AreEqual('Search', LIds[0]);
     finally
       LOpenAPI.Free;
@@ -192,7 +192,7 @@ begin
       Assert.AreEqual('#/components/schemas/TOpenAPIPayload'
         , LOperation.requestBody.content['application/json'].schema.ref);
       Assert.IsTrue(LOpenAPI.components.schemas.ContainsKey('TOpenAPIPayload'), 'record schema');
-      Assert.AreEqual(2, LOpenAPI.components.schemas['TOpenAPIPayload'].properties.Count);
+      Assert.AreEqual<Integer>(2, LOpenAPI.components.schemas['TOpenAPIPayload'].properties.Count);
 
       // string: text/plain
       LOperation := OperationById(LOpenAPI, 'Text');
@@ -205,7 +205,7 @@ begin
 
       // no body, no requestBody
       LOperation := OperationById(LOpenAPI, 'NoBody');
-      Assert.AreEqual(0, LOperation.requestBody.content.Count, 'no body');
+      Assert.AreEqual<Integer>(0, LOperation.requestBody.content.Count, 'no body');
     finally
       LOpenAPI.Free;
     end;
@@ -226,7 +226,7 @@ begin
       var LContent := LOperation.requestBody.content['application/x-www-form-urlencoded'];
       Assert.AreEqual('#/components/schemas/TCredentials', LContent.schema.ref);
       var LCredentials := LOpenAPI.components.schemas['TCredentials'];
-      Assert.AreEqual(2, LCredentials.properties.Count);
+      Assert.AreEqual<Integer>(2, LCredentials.properties.Count);
       Assert.AreEqual('username', LCredentials.properties[0].Key);
       Assert.AreEqual('password', LCredentials.properties[1].Key);
       Assert.AreEqual('Credentials: username and password', LOperation.requestBody.description);
@@ -244,7 +244,7 @@ begin
 
       // a type that does not exist: no body, no error
       LOperation := OperationById(LOpenAPI, 'ManualWrong');
-      Assert.AreEqual(0, LOperation.requestBody.content.Count);
+      Assert.AreEqual<Integer>(0, LOperation.requestBody.content.Count);
     finally
       LOpenAPI.Free;
     end;
@@ -272,23 +272,23 @@ begin
 
       // PermitAll alone: public
       var LCases := LOpenAPI.paths['/openapicases'];
-      Assert.AreEqual(0, LCases.get.security.Count, 'PermitAll: no security requirement');
+      Assert.AreEqual<Integer>(0, LCases.get.security.Count, 'PermitAll: no security requirement');
       Assert.IsFalse(LCases.get.responses.ContainsKey('403'));
       // roles: the scopes
-      Assert.AreEqual(2, LCases.delete.security.Count, 'bearer and cookie');
+      Assert.AreEqual<Integer>(2, LCases.delete.security.Count, 'bearer and cookie');
       Assert.AreEqual('admin', string.Join(',', LCases.delete.security[0]['JWT_bearer']));
       // a token, any role: a requirement without scopes ([Authenticated], or PermitAll with roles)
       for var LPath in ['/openapicases/signed', '/openapicases/anytoken'] do
       begin
         var LOperation := LOpenAPI.paths[LPath].get;
-        Assert.AreEqual(2, LOperation.security.Count, LPath);
-        Assert.AreEqual(0, Length(LOperation.security[0]['JWT_bearer']), LPath);
+        Assert.AreEqual<Integer>(2, LOperation.security.Count, LPath);
+        Assert.AreEqual<Integer>(0, Length(LOperation.security[0]['JWT_bearer']), LPath);
         Assert.IsTrue(LOperation.responses.ContainsKey('403'), LPath);
       end;
 
       // a procedure: a response without content
-      Assert.AreEqual(0, LCases.delete.responses['200'].content.Count, 'no content for a procedure');
-      Assert.AreEqual(1, LCases.get.responses['200'].content.Count);
+      Assert.AreEqual<Integer>(0, LCases.delete.responses['200'].content.Count, 'no content for a procedure');
+      Assert.AreEqual<Integer>(1, LCases.get.responses['200'].content.Count);
     finally
       LOpenAPI.Free;
     end;
@@ -318,13 +318,13 @@ begin
       // JSON values are JSON: any value, an object, an array; not their Delphi properties
       var LValue := LOpenAPI.components.schemas['TJSONValue'];
       Assert.AreEqual('', LValue.&type, 'any JSON value');
-      Assert.AreEqual(0, LValue.properties.Count);
+      Assert.AreEqual<Integer>(0, LValue.properties.Count);
       Assert.AreEqual('object', LOpenAPI.components.schemas['TJSONObject'].&type);
-      Assert.AreEqual(0, LOpenAPI.components.schemas['TJSONObject'].properties.Count);
+      Assert.AreEqual<Integer>(0, LOpenAPI.components.schemas['TJSONObject'].properties.Count);
       Assert.AreEqual('array', LOpenAPI.components.schemas['TJSONArray'].&type);
       // a stream: its bytes
       Assert.AreEqual('string', LOpenAPI.components.schemas['TStream'].&type);
-      Assert.AreEqual(0, LOpenAPI.components.schemas['TStream'].properties.Count);
+      Assert.AreEqual<Integer>(0, LOpenAPI.components.schemas['TStream'].properties.Count);
     finally
       LOpenAPI.Free;
     end;
@@ -391,7 +391,7 @@ begin
       Assert.AreEqual('array', LHolder.GetProperty('Rows').&type, 'a dataset member: its rows');
       Assert.IsTrue(LOpenAPI.components.schemas.ContainsKey('TComponent'), 'TComponent: ' + string.Join(',', LOpenAPI.components.schemas.Keys.ToArray));
       Assert.AreEqual('object', LOpenAPI.components.schemas['TComponent'].&type, 'a component: opaque');
-      Assert.AreEqual(0, LOpenAPI.components.schemas['TComponent'].properties.Count);
+      Assert.AreEqual<Integer>(0, LOpenAPI.components.schemas['TComponent'].properties.Count);
 
       // the token as TMARSTokenWriterJSON writes it
       Assert.IsTrue(LOpenAPI.components.schemas.ContainsKey('TMARSToken'), 'TMARSToken');
@@ -498,13 +498,13 @@ begin
     var LOpenAPI := TOpenAPI.BuildFrom(LEngine.Engine, LEngine.Engine.ApplicationByName('DefaultApp'));
     try
       // TItemResource declares Consumes(application/json) on the class
-      Assert.AreEqual(0, LOpenAPI.paths['/item/{id}'].get.requestBody.content.Count, 'GET without a body');
-      Assert.AreEqual(0, LOpenAPI.paths['/item'].get.requestBody.content.Count, 'GET without a body');
-      Assert.AreEqual(1, LOpenAPI.paths['/item'].post.requestBody.content.Count, 'a [BodyParam]');
-      Assert.AreEqual(1, LOpenAPI.paths['/item/single'].post.requestBody.content.Count, 'a [BodyParam]');
+      Assert.AreEqual<Integer>(0, LOpenAPI.paths['/item/{id}'].get.requestBody.content.Count, 'GET without a body');
+      Assert.AreEqual<Integer>(0, LOpenAPI.paths['/item'].get.requestBody.content.Count, 'GET without a body');
+      Assert.AreEqual<Integer>(1, LOpenAPI.paths['/item'].post.requestBody.content.Count, 'a [BodyParam]');
+      Assert.AreEqual<Integer>(1, LOpenAPI.paths['/item/single'].post.requestBody.content.Count, 'a [BodyParam]');
       // a Consumes of the method itself (TOpenAPIDataResource.Deltas, with a body parameter too)
-      Assert.AreEqual(1, LOpenAPI.paths['/openapidata/deltas'].post.requestBody.content.Count);
-      Assert.AreEqual(1, LOpenAPI.paths['/openapidata/raw'].post.requestBody.content.Count, 'own Consumes, no parameter');
+      Assert.AreEqual<Integer>(1, LOpenAPI.paths['/openapidata/deltas'].post.requestBody.content.Count);
+      Assert.AreEqual<Integer>(1, LOpenAPI.paths['/openapidata/raw'].post.requestBody.content.Count, 'own Consumes, no parameter');
     finally
       LOpenAPI.Free;
     end;
@@ -690,7 +690,7 @@ begin
   try
     var LFirst := LBody.AddContent(TMediaType.APPLICATION_JSON);
     Assert.AreSame(LFirst, LBody.AddContent(TMediaType.APPLICATION_JSON));
-    Assert.AreEqual(1, LBody.content.Count);
+    Assert.AreEqual<Integer>(1, LBody.content.Count);
   finally
     LBody.Free;
   end;

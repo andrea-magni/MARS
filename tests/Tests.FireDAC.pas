@@ -5,7 +5,7 @@ interface
 uses
   Classes, SysUtils, Rtti, Types
 , DUnitX.TestFramework
-, FireDAC.Stan.Param, FireDAC.Comp.Client, FireDAC.Comp.DataSet, FireDAC.VCLUI.Wait, FireDAC.Phys.SQLite
+, FireDAC.Stan.Param, FireDAC.Comp.Client, FireDAC.Comp.DataSet, FireDAC.ConsoleUI.Wait, FireDAC.Phys.SQLite
 , MARS.Core.MediaType
 , MARS.Core.MessageBodyReader, MARS.Core.MessageBodyWriter
 , MARS.Core.MessageBodyReaders, MARS.Core.MessageBodyWriters
@@ -14,6 +14,10 @@ uses
 , MARS.Data.FireDAC.Utils
 , MARS.Core.JSON
 ;
+
+// the SQLite_Demo connection of RAD Studio, or FDDemo.sdb next to the executable where it is not
+// installed (i.e. on macOS)
+procedure ConnectToSQLiteDemo(const AConnection: TFDConnection);
 
 type
   [TestFixture('MBW_FireDAC')]
@@ -55,6 +59,18 @@ uses
   IOUtils, Data.DB, FireDAC.Stan.Intf, MARS.Core.Exceptions,
   MARS.Core.Activation.Interfaces, MARS.Utils.Parameters, MARS.Utils.Parameters.IniFile
 ;
+
+procedure ConnectToSQLiteDemo(const AConnection: TFDConnection);
+begin
+  if FDManager.IsConnectionDef('SQLite_Demo') then
+    AConnection.ConnectionDefName := 'SQLite_Demo'
+  else
+  begin
+    AConnection.DriverName := 'SQLite';
+    AConnection.Params.Database := TPath.Combine(ExtractFilePath(ParamStr(0)), 'FDDemo.sdb');
+  end;
+  AConnection.Connected := True;
+end;
 
 procedure TMARSFireDACReaderWriterTest.ApplyUpdatesRefusesUnknownColumns;
 var
@@ -182,7 +198,7 @@ begin
     TMARSParametersIniFileReaderWriter.Load(LParameters, LIniFile);
     LDefs := TMARSFireDAC.LoadConnectionDefs(LParameters, 'FireDAC');
     try
-      Assert.AreEqual(1, Length(LDefs));
+      Assert.AreEqual<Integer>(1, Length(LDefs));
       LParams := FDManager.ConnectionDefs.ConnectionDefByName(DEF_NAME).Params;
       Assert.AreEqual('007', LParams.Values['Password']);
       Assert.AreEqual('1e5', LParams.Values['User_Name']);
@@ -210,7 +226,7 @@ begin
   TFDDataSets.ToJSON([FDQuery1, FDQuery2, FDQuery3], FOutputStream);
 
   LDataSets := TFDDataSets.FromJSON(FOutputStream);
-  Assert.AreEqual(3, Length(LDataSets));
+  Assert.AreEqual<Integer>(3, Length(LDataSets));
   try
     for LDataSet in LDataSets do
     begin
@@ -266,7 +282,7 @@ begin
     , FOutputStream);
 
   LDataSets := TFDDataSets.FromJSON(FOutputStream);
-  Assert.AreEqual(3, Length(LDataSets));
+  Assert.AreEqual<Integer>(3, Length(LDataSets));
   try
     for LDataSet in LDataSets do
     begin
@@ -381,8 +397,7 @@ begin
 
   FDConnection := TFDConnection.Create(nil);
   try
-    FDConnection.ConnectionDefName := 'SQLite_Demo';
-    FDConnection.Connected := True;
+    ConnectToSQLiteDemo(FDConnection);
     Assert.IsTrue(FDConnection.Connected);
   except
     FreeAndNil(FDConnection);

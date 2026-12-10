@@ -40,7 +40,7 @@ uses
 , MARS.Core.Activation, MARS.Core.Activation.Interfaces, MARS.Utils.ReqRespLogger.Memory
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry, MARS.Core.URL
 , MARS.Core.RequestAndResponse.Interfaces
-, Net.CrossSslDemoCert
+, Net.CrossSslDemoCert{$IFDEF MACOS}, Net.OpenSSL, IOUtils{$ENDIF}
 , System.Net.HttpClient, System.Net.URLClient
 , Tests.RequestTarget
 ;
@@ -72,6 +72,29 @@ procedure AcceptCertificate(const Sender: TObject; const ARequest: TURLRequest;
 begin
   Accepted := True; // the demo certificate of DCS is self-signed
 end;
+
+// macOS kills a process loading its own libcrypto without a version, as DCS does by default:
+// use an OpenSSL 3 of Homebrew, if any (the other platforms load OpenSSL as they are)
+function OpenSSLAvailable: Boolean;
+{$IFDEF MACOS}
+var
+  LFolder: string;
+begin
+  for LFolder in ['/opt/homebrew/opt/openssl@3/lib', '/usr/local/opt/openssl@3/lib'] do
+    if TFile.Exists(TPath.Combine(LFolder, 'libssl.3.dylib')) then
+    begin
+      TSSLTools.LibPath := LFolder;
+      TSSLTools.LibSSL := 'libssl.3.dylib';
+      TSSLTools.LibCRYPTO := 'libcrypto.3.dylib';
+      Exit(True);
+    end;
+  Result := False;
+end;
+{$ELSE}
+begin
+  Result := True;
+end;
+{$ENDIF}
 
 { TMARSDCSServerTest }
 
@@ -245,6 +268,11 @@ var
   LClient: THTTPClient;
   LBody: string;
 begin
+  if not OpenSSLAvailable then
+  begin
+    Assert.Pass('HTTPS not tested, no OpenSSL 3 of Homebrew (brew install openssl@3)');
+    Exit;
+  end;
   LServer := NewServer;
   try
     LServer.DefaultPort := 0;
@@ -282,6 +310,11 @@ procedure TMARSDCSServerTest.MissingCertificateFailsToStart;
 var
   LServer: TMARShttpServerDCS;
 begin
+  if not OpenSSLAvailable then
+  begin
+    Assert.Pass('HTTPS not tested, no OpenSSL 3 of Homebrew (brew install openssl@3)');
+    Exit;
+  end;
   LServer := NewServer;
   try
     LServer.SSLPort := HTTPS_PORT;

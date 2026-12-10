@@ -476,7 +476,7 @@ begin
   // https too, and another host name
   FEngine.PortSSL := 8443;
   var LLines := MARSStartupURLsAsText(FEngine, 'example.org').Split([sLineBreak]);
-  Assert.AreEqual(10, Length(LLines));
+  Assert.AreEqual<Integer>(10, Length(LLines));
   Assert.AreEqual('- RoutesApp: http://example.org:8080/rest/routes', LLines[0]);
   Assert.AreEqual('- RoutesApp: https://example.org:8443/rest/routes', LLines[5]);
   Assert.AreEqual('  - API docs: https://example.org:8443/rest/routes/docs', LLines[8]);
@@ -789,7 +789,7 @@ begin
     var LOperation := OperationById(LOpenAPI, 'get_people_id');
     Assert.IsNotNull(LOperation, 'get_people_id');
     Assert.AreEqual('people', LOperation.tags[0]);
-    Assert.AreEqual(1, LOperation.parameters.Count);
+    Assert.AreEqual<Integer>(1, LOperation.parameters.Count);
     Assert.AreEqual('id', LOperation.parameters[0].name);
     Assert.AreEqual('path', LOperation.parameters[0].&in);
     Assert.AreEqual('integer', LOperation.parameters[0].schema.&type);
@@ -807,7 +807,7 @@ begin
     LOperation := OperationById(LOpenAPI, 'get_sum');
     Assert.IsNotNull(LOperation, 'get_sum');
     Assert.AreEqual('Adds two numbers', LOperation.summary);
-    Assert.AreEqual(2, LOperation.parameters.Count);
+    Assert.AreEqual<Integer>(2, LOperation.parameters.Count);
     Assert.AreEqual('a', LOperation.parameters[0].name);
     Assert.AreEqual('query', LOperation.parameters[0].&in);
     Assert.IsTrue(LOperation.parameters[0].required);
@@ -817,7 +817,7 @@ begin
     // group parameters, nested group
     LOperation := OperationById(LOpenAPI, 'get_people_personId_orders_orderId');
     Assert.IsNotNull(LOperation, 'nested group');
-    Assert.AreEqual(2, LOperation.parameters.Count);
+    Assert.AreEqual<Integer>(2, LOperation.parameters.Count);
 
     // explicit name, hidden route
     Assert.IsNotNull(OperationById(LOpenAPI, 'WhereAmI'), 'explicit operation id');
@@ -994,7 +994,7 @@ begin
     for var LBase in ['permitallclass', 'permitallgroup'] do
     begin
       var LPrefix := '/' + LBase;
-      Assert.AreEqual(0, LOpenAPI.paths[LPrefix].get.security.Count, LBase);
+      Assert.AreEqual<Integer>(0, LOpenAPI.paths[LPrefix].get.security.Count, LBase);
       var LSecret := LOpenAPI.paths[LPrefix + '/secret'].get;
       Assert.IsTrue(LSecret.security.Count > 0, LBase + '/secret');
       Assert.AreEqual('admin', string.Join(',', LSecret.security[0]['JWT_bearer']), LBase + '/secret');
@@ -1141,7 +1141,7 @@ begin
     Assert.IsNotNull(LOperation, 'post_silent');
     Assert.AreEqual('#/components/schemas/TRoutePerson'
       , LOperation.requestBody.content['application/json'].schema.ref);
-    Assert.AreEqual(0, LOperation.responses['200'].content.Count, 'no content');
+    Assert.AreEqual<Integer>(0, LOperation.responses['200'].content.Count, 'no content');
     Assert.IsTrue(LOperation.requestBody.required, 'required by default');
     LOperation := OperationById(LOpenAPI, 'put_silentthing');
     Assert.IsNotNull(LOperation, 'put_silentthing');
@@ -2175,7 +2175,7 @@ begin
   try
     var LOperation := OperationById(LOpenAPI, 'GetPet');
     Assert.IsNotNull(LOperation, 'GetPet');
-    Assert.AreEqual(2, LOperation.parameters.Count);
+    Assert.AreEqual<Integer>(2, LOperation.parameters.Count);
     Assert.IsNotNull(OperationById(LOpenAPI, 'AddPet'), 'AddPet');
     Assert.IsNotNull(OperationById(LOpenAPI, 'DeletePet'), 'DeletePet');
   finally

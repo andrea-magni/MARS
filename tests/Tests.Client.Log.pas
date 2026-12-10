@@ -153,7 +153,7 @@ var
 begin
   GetText('test/helloworld');
 
-  Assert.AreEqual(1, Length(FEntries), 'one call, one entry');
+  Assert.AreEqual<Integer>(1, Length(FEntries), 'one call, one entry');
   LEntry := LastEntry;
   Assert.AreSame(TObject(Client), LEntry.Client);
   Assert.AreEqual('GET', LEntry.Verb);
@@ -336,7 +336,7 @@ begin
 
   GetText('test/helloworld');
   Assert.AreEqual(2, LCount, 'unregistered');
-  Assert.AreEqual(0, Length(FEntries), 'OnLog unassigned');
+  Assert.AreEqual<Integer>(0, Length(FEntries), 'OnLog unassigned');
 end;
 
 procedure TClientLogTestBase<C>.CloneSetupCopiesLogSettings;
@@ -471,7 +471,7 @@ begin
   FRequest.Active := False;
   FLock.Enter;
   try
-    Assert.AreEqual(LCount, Length(FEntries), 'nothing more logged');
+    Assert.AreEqual<Integer>(LCount, Length(FEntries), 'nothing more logged');
   finally
     FLock.Leave;
   end;

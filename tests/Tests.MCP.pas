@@ -2947,7 +2947,7 @@ begin
     LServer.Run(LInput, LOutput);
     LLines := TEncoding.UTF8.GetString(Copy(LOutput.Bytes, 0, LOutput.Size)).TrimRight([#10]).Split([#10]);
     // no answer to the notification and to the empty line
-    Assert.AreEqual(4, Length(LLines), string.Join(' | ', LLines));
+    Assert.AreEqual<Integer>(4, Length(LLines), string.Join(' | ', LLines));
 
     LAnswer := TJSONValue.ParseJSONValue(LLines[0]) as TJSONObject;
     try

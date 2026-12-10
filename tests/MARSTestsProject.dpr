@@ -65,6 +65,7 @@ begin
   ReportMemoryLeaksOnShutdown := True;
   // string assertions are case sensitive (DUnitX ignores case by default)
   Assert.IgnoreCaseDefault := False;
+  TDUnitX.CheckCommandLine; // i.e. --run:Tests.DCS
   LResults := TDUnitX.CreateRunner([
     TDUnitXConsoleLogger.Create(),
     TDUnitXXMLNUnitFileLogger.Create()

@@ -250,7 +250,7 @@ var
 begin
   // the token of another session, with a claim of its own
   LParameters := TMARSParameters.Create('');
-  LOld := TMARSmORMotJWTToken.Create('', LParameters);
+  LOld := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', LParameters);
   try
     LOld.UserName := 'admin';
     LOld.Claims['tenant'] := 'acme';

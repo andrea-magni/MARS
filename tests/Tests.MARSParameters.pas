@@ -420,7 +420,7 @@ end;
 
 procedure TMARSParametersIniFixture.FileReferences;
 begin
-  TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Project\secrets'));
+  TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Project' + PathDelim + 'secrets'));
   TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Absolute'));
   WriteIni('Project\secrets\jwt_secret', 'file-secret' + sLineBreak); // with a BOM, as echo > file adds a line break
   var LAbsolute := WriteIni('Absolute\db_password', 'db-secret');
@@ -461,7 +461,7 @@ end;
 
 function TMARSParametersIniFixture.WriteIni(const ARelativeFileName, AContent: string): string;
 begin
-  Result := TPath.Combine(FFolder, ARelativeFileName);
+  Result := TPath.Combine(FFolder, ARelativeFileName.Replace('\', PathDelim)); // Windows-style names in the tests
   TFile.WriteAllText(Result, AContent, TEncoding.UTF8);
 end;
 

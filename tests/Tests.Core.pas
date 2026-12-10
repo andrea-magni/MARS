@@ -180,14 +180,14 @@ begin
     'http://localhost:8080/rest/default/myres/{AURLEncodedValue}'
   );
   try
-    Assert.AreEqual(4, Length(LPrototype.PathTokens));
+    Assert.AreEqual<Integer>(4, Length(LPrototype.PathTokens));
     Assert.AreEqual('{AURLEncodedValue}', LPrototype.PathTokens[3]);
 
     LURL := TMARSURL.Create(
       'http://localhost:8080/rest/default/myres/http%3A%2F%2Fwww.google.it%2F%3Fq%3DAndrea%20Magni'
     );
     try
-      Assert.AreEqual(4, Length(LURL.PathTokens));
+      Assert.AreEqual<Integer>(4, Length(LURL.PathTokens));
       Assert.AreEqual('http://www.google.it/?q=Andrea Magni', LURL.PathTokens[3]);
 
     finally
@@ -235,7 +235,7 @@ begin
     'http://localhost:8080/rest/default/helloworld?a=1&a=2&&b=3'
   );
   try
-    Assert.AreEqual(2, LURL.QueryTokens.Count, 'QueryTokens.Count with duplicates');
+    Assert.AreEqual<Integer>(2, LURL.QueryTokens.Count, 'QueryTokens.Count with duplicates');
     Assert.AreEqual('1', LURL.QueryTokenByName('a', False, False), 'first value of a repeated name wins');
     Assert.AreEqual('3', LURL.QueryTokenByName('b', False, False), 'QueryTokenByName b');
   finally
@@ -1273,7 +1273,7 @@ begin
     var LJSON := TJSONArray.ArrayOfObjectToJSON<TPerson>(LArray);
     try
       Assert.IsNotNull(LJSON);
-      Assert.AreEqual(Length(LArray), LJSON.Count);
+      Assert.AreEqual<Integer>(Length(LArray), LJSON.Count);
     finally
       LJSON.Free;
     end;
@@ -1428,7 +1428,7 @@ begin
     try
       Assert.IsNotNull(LTagged.Tags, 'a new list');
       Assert.IsTrue(LTagged.Tags.OwnsObjects, 'owning its objects');
-      Assert.AreEqual(2, LTagged.Tags.Count);
+      Assert.AreEqual<Integer>(2, LTagged.Tags.Count);
       Assert.AreEqual('a', LTagged.Tags[0].Name);
       Assert.AreEqual('b', LTagged.Tags[1].Name);
     finally
@@ -1441,7 +1441,7 @@ begin
     LTagged := TJSONObject.JSONToObject<TTagged>(LJSONObj);
     try
       Assert.IsNotNull(LTagged.Tags);
-      Assert.AreEqual(0, LTagged.Tags.Count);
+      Assert.AreEqual<Integer>(0, LTagged.Tags.Count);
     finally
       LTagged.Free;
     end;
@@ -1466,7 +1466,7 @@ begin
       LJSONObj.ToObject<TTaggedWithList>(LTagged);
 
       Assert.IsTrue(LTagged.Tags = LList, 'the list of the constructor, not a new one');
-      Assert.AreEqual(1, LTagged.Tags.Count, 'emptied, then filled');
+      Assert.AreEqual<Integer>(1, LTagged.Tags.Count, 'emptied, then filled');
       Assert.AreEqual('new', LTagged.Tags[0].Name);
     finally
       LTagged.Free;

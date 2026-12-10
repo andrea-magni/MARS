@@ -235,7 +235,7 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FPersonArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TPersonRecord>>;
 
-  Assert.AreEqual(0, Length(LValue));
+  Assert.AreEqual<Integer>(0, Length(LValue));
 end;
 
 procedure TMARSArrayOfRecordReaderTest.Items;
@@ -248,7 +248,7 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TNamedIntegerRecord>>;
 
-  Assert.AreEqual(3, Length(LValue));
+  Assert.AreEqual<Integer>(3, Length(LValue));
   Assert.AreEqual('One', LValue[0].Name);
   Assert.AreEqual(1, LValue[0].Value);
   Assert.AreEqual('Two', LValue[1].Name);
@@ -270,16 +270,16 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FArrayNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TArrayNamedIntegerRecord>>;
 
-  Assert.AreEqual(2, Length(LValue));
+  Assert.AreEqual<Integer>(2, Length(LValue));
   Assert.AreEqual('Two integers', LValue[0].Name);
-  Assert.AreEqual(2, Length(LValue[0].Data));
+  Assert.AreEqual<Integer>(2, Length(LValue[0].Data));
   Assert.AreEqual('One', LValue[0].Data[0].Name);
   Assert.AreEqual(1,     LValue[0].Data[0].Value);
   Assert.AreEqual('Two', LValue[0].Data[1].Name);
   Assert.AreEqual(2,     LValue[0].Data[1].Value);
 
   Assert.AreEqual('Three integers', LValue[1].Name);
-  Assert.AreEqual(3, Length(LValue[1].Data));
+  Assert.AreEqual<Integer>(3, Length(LValue[1].Data));
   Assert.AreEqual('One',   LValue[1].Data[0].Name);
   Assert.AreEqual(1,       LValue[1].Data[0].Value);
   Assert.AreEqual('Two',   LValue[1].Data[1].Name);
@@ -301,7 +301,7 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FOuterArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TOuterRecord>>;
 
-  Assert.AreEqual(3, Length(LValue));
+  Assert.AreEqual<Integer>(3, Length(LValue));
   Assert.AreEqual('First', LValue[0].Name);
   Assert.AreEqual('One', LValue[0].Inner.Name);
   Assert.AreEqual(1, LValue[0].Inner.Value);
@@ -325,7 +325,7 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FPersonArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TPersonRecord>>;
 
-  Assert.AreEqual(1, Length(LValue));
+  Assert.AreEqual<Integer>(1, Length(LValue));
   Assert.AreEqual('Andrea', LValue[0].Name);
   Assert.AreEqual('Magni', LValue[0].Surname);
   Assert.AreEqual(EncodeDate(1982, 5, 24), DateOf(LValue[0].DateOfBirth));
@@ -373,7 +373,7 @@ begin
   );
   LValue := FMBR.ReadFrom(LData, FNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TNamedIntegerRecord>>;
 
-  Assert.AreEqual(3, Length(LValue));
+  Assert.AreEqual<Integer>(3, Length(LValue));
   Assert.AreEqual('a,b]}{[', LValue[0].Name);
   Assert.AreEqual(1, LValue[0].Value);
   Assert.AreEqual('quote " and backslash \', LValue[1].Name);
@@ -389,7 +389,7 @@ begin
   LValue := FMBR.ReadFrom(TEncoding.UTF8.GetBytes('{"Name": "One", "Value": 1}')
     , FNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TNamedIntegerRecord>>;
 
-  Assert.AreEqual(1, Length(LValue));
+  Assert.AreEqual<Integer>(1, Length(LValue));
   Assert.AreEqual('One', LValue[0].Name);
   Assert.AreEqual(1, LValue[0].Value);
 end;
@@ -413,11 +413,11 @@ begin
   // not parsable: keeps yielding an empty array
   LValue := FMBR.ReadFrom(TEncoding.UTF8.GetBytes('[{"Name": "One", "Value": 1},]')
     , FNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TNamedIntegerRecord>>;
-  Assert.AreEqual(0, Length(LValue));
+  Assert.AreEqual<Integer>(0, Length(LValue));
 
   LValue := FMBR.ReadFrom(TEncoding.UTF8.GetBytes('[{"Name": "One", "Value": }]')
     , FNamedIntegerArrayRttiObject, FJSONMediaType, nil).AsType<TArray<TNamedIntegerRecord>>;
-  Assert.AreEqual(0, Length(LValue));
+  Assert.AreEqual<Integer>(0, Length(LValue));
 end;
 
 { TMARSJSONArrayElementsTest }

@@ -197,7 +197,7 @@ begin
     Assert.AreEqual('MARS', LEntry.ReadStringValue('source'));
     Assert.AreEqual(5, LEntry.ReadIntegerValue('id_utente'));
     Assert.AreEqual('FromData', LEntry.ReadStringValue('engine'), 'data replaces a field with the same name');
-    Assert.AreEqual(1, Length(LEntry.ToJSON.Split(['"engine"'])) - 1, 'engine written once');
+    Assert.AreEqual<Integer>(1, Length(LEntry.ToJSON.Split(['"engine"'])) - 1, 'engine written once');
     Assert.IsNull(LEntry.Values['message'], 'no message given, none written');
   finally
     LEntry.Free;

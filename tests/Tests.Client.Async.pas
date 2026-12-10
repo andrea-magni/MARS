@@ -263,9 +263,11 @@ begin
     LCopySSL.OnVerifyPeer(nil, True, 0, 0);
     Assert.AreEqual(1, FVerifyCalls, 'the same event handler');
 
-    // cloned again: the previous copy replaced
+    // cloned again: the previous copy replaced (and freed: compared as a pointer, AreNotSame would
+    // call Equals on it)
+    var LFirstCopy: Pointer := LCopySSL;
     LCopy.CloneSetup(LSource);
-    Assert.AreNotSame(LCopySSL, LCopy.HttpClient.IOHandler);
+    Assert.IsTrue(LFirstCopy <> Pointer(LCopy.HttpClient.IOHandler), 'a new copy');
   finally
     LCopy.Free;
     LSource.Free;

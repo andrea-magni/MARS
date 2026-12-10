@@ -5,7 +5,7 @@ interface
 uses
   Classes, SysUtils
 , DUnitX.TestFramework
-, FireDAC.Stan.Param, FireDAC.Comp.Client, FireDAC.Comp.DataSet, FireDAC.VCLUI.Wait, FireDAC.Phys.SQLite
+, FireDAC.Stan.Param, FireDAC.Comp.Client, FireDAC.Comp.DataSet, FireDAC.ConsoleUI.Wait, FireDAC.Phys.SQLite
 , MARS.Core.URL, MARS.Core.Utils, MARS.Data.Utils
 ;
 
@@ -33,6 +33,7 @@ implementation
 uses
   IOUtils, Data.DB, System.JSON, Generics.Collections
 , MARS.Core.JSON, MARS.Core.Activation.Interfaces
+, Tests.FireDAC
 ;
 
 { TMARSDataTest }
@@ -177,8 +178,7 @@ procedure TMARSDataTest.Setup;
 begin
   FDConnection := TFDConnection.Create(nil);
   try
-    FDConnection.ConnectionDefName := 'SQLite_Demo';
-    FDConnection.Connected := True;
+    ConnectToSQLiteDemo(FDConnection);
     Assert.IsTrue(FDConnection.Connected);
   except
     FreeAndNil(FDConnection);
