@@ -2281,7 +2281,7 @@ begin
         LDesiredType := LContext.GetType(TypeInfo(Int64))
       else if TryStrToFloat(LStringValue, LValueAsDouble) then
         LDesiredType := LContext.GetType(TypeInfo(Double))
-      else if TryStrToFloat(LStringValue, LValueAsDouble, TFormatSettings.Create('en')) then
+      else if TryStrToFloat(LStringValue, LValueAsDouble, TFormatSettings.Invariant) then
         LDesiredType := LContext.GetType(TypeInfo(Double));
     end
     else if LJSONValue is TJSONBool then

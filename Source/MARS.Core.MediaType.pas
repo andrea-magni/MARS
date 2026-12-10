@@ -204,7 +204,7 @@ var
     LUSFormat: TFormatSettings;
     LIndex, LPosition: Integer;
   begin
-    LUSFormat := TFormatSettings.Create('en');
+    LUSFormat := TFormatSettings.Invariant;
     LUSFormat.DecimalSeparator := '.'; // do not localize
     for LIndex := 1 to High(LSplitted) do
     begin

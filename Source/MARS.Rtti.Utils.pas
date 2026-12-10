@@ -310,7 +310,7 @@ begin
         else
         begin
           Result := StrToFloatDef(AString
-            , StrToFloatDef(AString, 0.0, TFormatSettings.Create('en')) // second chance
+            , StrToFloatDef(AString, 0.0, TFormatSettings.Invariant) // second chance
           );
         end;
       end;

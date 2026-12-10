@@ -354,7 +354,7 @@ begin
       Result := LValueInt64
     else if TryStrToFloat(AString, LValueDouble) then
       Result := LValueDouble
-    else if TryStrToFloat(AString, LValueDouble, TFormatSettings.Create('en')) then
+    else if TryStrToFloat(AString, LValueDouble, TFormatSettings.Invariant) then
       Result := LValueDouble
     else if TryStrToBool(AString, LValueBool) then
       Result := LValueBool
