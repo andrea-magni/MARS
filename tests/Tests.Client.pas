@@ -15,7 +15,7 @@ uses
 
 , Tests.Client.TestServer
 
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http
+, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http, MARS.Client.Utils
 , MARS.Client.Application
 , MARS.Client.CustomResource, MARS.Client.Resource.JSON, MARS.Client.Resource
 , MARS.Core.MediaType
@@ -256,24 +256,40 @@ begin
 end;
 
 procedure TSimpleClientTestBase<C>.TestQuery;
+var
+  LResponse: string;
+  LCall: TProc;
 begin
   FRequest.Resource := 'test/search';
   FRequest.SpecificAccept := TMediaType.TEXT_PLAIN;
   FRequest.SpecificContentType := TMediaType.TEXT_PLAIN;
 
-  var LResponse := '';
-  FRequest.QUERY(
-    procedure (AContent: TMemoryStream)
+  LResponse := '';
+  LCall :=
+    procedure
     begin
-      var LBytes := TEncoding.UTF8.GetBytes('name like ''a%''');
-      AContent.WriteBuffer(LBytes, Length(LBytes));
-    end
-  , procedure (AStream: TStream)
-    begin
-      LResponse := StreamToString(AStream);
-    end
-  );
+      FRequest.QUERY(
+        procedure (AContent: TMemoryStream)
+        begin
+          var LBytes := TEncoding.UTF8.GetBytes('name like ''a%''');
+          AContent.WriteBuffer(LBytes, Length(LBytes));
+        end
+      , procedure (AStream: TStream)
+        begin
+          LResponse := StreamToString(AStream);
+        end
+      );
+    end;
 
+{$IFDEF LINUX}
+  // THTTPClient on Linux would send it without its body: refused (#376)
+  if not (TObject(Client) is TMARSIndyClient) then
+  begin
+    Assert.WillRaiseDescendant(LCall, EMARSClientException);
+    Exit;
+  end;
+{$ENDIF}
+  LCall();
   Assert.AreEqual('found: name like ''a%''', LResponse);
 end;
 

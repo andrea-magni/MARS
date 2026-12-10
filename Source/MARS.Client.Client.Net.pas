@@ -426,6 +426,11 @@ procedure TMARSNetClient.Query(const AURL: string; AContent, AResponse: TStream;
   const AAuthToken, AAccept, AContentType: string);
 begin
   inherited;
+{$IFDEF LINUX}
+  // THTTPClient on Linux (libcurl) sends no body with a method it does not know (#376)
+  if AContent.Size > 0 then
+    raise EMARSClientException.Create('QUERY with a body is not supported by THTTPClient on Linux: use TMARSIndyClient');
+{$ENDIF}
   FHttpClient.Accept := AAccept;
   FHttpClient.ContentType := AContentType;
   AContent.Position := 0;
