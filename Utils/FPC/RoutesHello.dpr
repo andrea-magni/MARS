@@ -2,23 +2,27 @@ program RoutesHello;
 
 // MARS routes on the Indy server without WebBroker: the same source for Delphi and Free Pascal
 // (see README.md). RoutesHello [port] [seconds]: serves until Enter, or for that many seconds (0: until stopped).
-// Try: /rest/default/ping, /rest/default/hello/Ada?tag=x, POST /rest/default/echo {"Name":"Ada"}
+// Try: /rest/default/ping, /rest/default/hello/Ada?tag=x, POST /rest/default/echo {"Name":"Ada"},
+// the resources of Server.Resources.pas (/rest/default/helloworld...), the OpenAPI document (/rest/default/openapi),
+// Swagger UI (/rest/default/www/, from the www folder next to the program) and Stoplight Elements (/rest/default/docs)
 
 {$APPTYPE CONSOLE}
 {$I MARS.inc}
 
 uses
-  {$IFDEF FPC}{$IFDEF UNIX}UnixApi.CThreads, UnixApi.CWString, {$ENDIF}MARS.FPC.Compat, {$ENDIF}
+  {$IFDEF FPC}{$IFDEF UNIX}UnixApi.CThreads, UnixApi.CWString, Api.Ffi.manager, {$ENDIF}MARS.FPC.Compat, {$ENDIF}
   System.SysUtils, System.Classes, System.Rtti
 , MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces
 , MARS.Core.Routes, MARS.Core.MediaType
 , MARS.Core.MessageBodyWriters, MARS.Core.MessageBodyReaders
 , MARS.http.Server.Indy.Native
 , MARS.mORMotJWT.Token
+, Server.Resources
 , IdContext, IdCustomHTTPServer
 ;
 
 {$I MARS.FPC.RTTI.inc}
+// Linux: Api.Ffi.manager makes TRttiMethod.Invoke work (resources), FPC has a native one on Windows only
 
 type
   TGreeting = record
@@ -77,7 +81,10 @@ begin
 
     LEngine := TMARSEngine.Create;
     LEngine.Port := StrToIntDef(ParamStr(1), 8099);
-    LEngine.AddApplication('DefaultApp', '/default', []).AddRoutes('Hello');
+    LEngine.Parameters.Values['OpenAPI.info.title'] := 'MARS-Curiosity on Free Pascal';
+    LEngine.Parameters.Values['OpenAPI.info.description'] :=
+      'A MARS server compiled with Free Pascal (trunk, Unicode RTL): resources and routes, same source as Delphi.';
+    LEngine.AddApplication('DefaultApp', '/default', ['*']).AddRoutes('Hello');
 
     LServer := TMARShttpServerIndyNative.Create(LEngine);
     try

@@ -6,10 +6,13 @@ MARS is a Delphi library. This folder builds it with Free Pascal **next to** Del
 What works today (x86_64, Windows and Linux):
 
 - the routes mode (`MARS.Core.Routes`), with JSON through the usual message body readers and writers;
+- resources (`[Path]`, `[GET]`... on classes), the OpenAPI document, Swagger UI (`TFileSystemResource`) and the
+  documentation page of Stoplight Elements (`TOpenAPIElementsResource`);
 - the HTTP host `MARS.http.Server.Indy.Native`: Indy `TIdHTTPServer`, without WebBroker (no SSL, SSE or multipart yet);
 - JWT through mORMot 2 (`MARS.mORMotJWT.Token`).
 
-`RoutesHello.dpr` is the sample: the same source builds with Delphi and with FPC, and both answer with the same bytes.
+`RoutesHello.dpr` (routes) and `Server.Resources.pas` (resources, OpenAPI, Swagger UI, docs) are the sample: the same
+source builds with Delphi and with FPC.
 
 **The quickest way to see it on Linux** is Docker: `Dockerfile` builds everything from the sources (FPC trunk
 included, so the first build takes a while) and runs the sample. From the root of the repository:
@@ -74,7 +77,10 @@ python build.py --fpc C:\FPC\trunk RoutesHello.dpr
 out\RoutesHello.exe 8080
 ```
 
-Then try `http://localhost:8080/rest/default/ping` and `http://localhost:8080/rest/default/hello/Ada?tag=x`.
+Then try `http://localhost:8080/rest/default/ping`, `http://localhost:8080/rest/default/hello/Ada?tag=x`,
+`http://localhost:8080/rest/default/helloworld` and the documentation, `http://localhost:8080/rest/default/docs`.
+Swagger UI (`/rest/default/www/`) is served from a `www` folder next to the program: copy
+`www\swagger-ui-3.52.5-dist` of MARS there (the Docker image has it).
 
 `prepare.py` copies Indy and mORMot into `lib` and adapts the copies; the originals are not touched. It does two things:
 

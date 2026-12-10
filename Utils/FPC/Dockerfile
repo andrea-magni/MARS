@@ -4,6 +4,8 @@
 #   docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
 #   docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
 #
+# then http://localhost:8080/rest/default/docs (Stoplight Elements), /rest/default/www/ (Swagger UI)
+#
 # The first build takes a while (FPC is compiled twice); the source commits are the ones tested.
 
 FROM ubuntu:24.04 AS build
@@ -33,6 +35,10 @@ RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64) \
      && make -C packages all $U OPT=-dUSEWIDESTRING && make -C packages install $U) > /src/unicodertl-build.log 2>&1 \
     || (tail -50 /src/unicodertl-build.log; exit 1)
 
+# libffi: TRttiMethod.Invoke on Linux (Api.Ffi.manager, the resources); a layer of its own keeps the FPC ones cached
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /mars
 COPY Source Source
 COPY ThirdParty/mORMot2/static ThirdParty/mORMot2/static
@@ -44,6 +50,10 @@ RUN cd Utils/FPC \
  && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
 
 FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /mars/Utils/FPC/out/RoutesHello /app/RoutesHello
+# Swagger UI at /rest/default/www/ (RootFolder {bin}www of Server.Resources.pas)
+COPY www/swagger-ui-3.52.5-dist /app/www
 EXPOSE 8080
 CMD ["/app/RoutesHello", "8080", "0"]
