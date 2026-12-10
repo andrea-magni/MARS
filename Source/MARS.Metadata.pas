@@ -11,6 +11,8 @@ uses
   {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
   TMARSEngineMetadata=class; //fwd
   TMARSApplicationMetadata=class; //fwd

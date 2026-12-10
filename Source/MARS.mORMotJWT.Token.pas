@@ -29,7 +29,7 @@ type
 implementation
 
 uses
-  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding
+  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding{$IFDEF FPC}, System.Variants{$ENDIF}
 , MARS.Core.JSON
 , MARS.Core.Utils, MARS.Utils.JWT, MARS.Core.Exceptions
 , MARS.mORMotJWT.Token.InjectionService
@@ -96,6 +96,25 @@ begin
   end;
 end;
 
+{$IFDEF FPC}
+// TValue.AsVariant of FPC converts only a TValue holding a Variant: the kinds a claim can be, as Delphi does
+function ClaimAsVariant(const AValue: TValue): Variant;
+begin
+  case AValue.Kind of
+    tkVariant: Result := AValue.AsVariant;
+    tkBool: Result := AValue.AsBoolean;
+    tkInteger, tkInt64, tkQWord, tkEnumeration: Result := AValue.AsInt64;
+    tkFloat:
+      if (AValue.TypeInfo = TypeInfo(TDateTime)) or (AValue.TypeInfo = TypeInfo(TDate)) or (AValue.TypeInfo = TypeInfo(TTime)) then
+        Result := VarFromDateTime(AValue.AsExtended)
+      else
+        Result := AValue.AsExtended;
+    else
+      Result := AValue.AsString;
+  end;
+end;
+{$ENDIF}
+
 function TMARSmORMotJWTToken.BuildJWTToken(const ASecret: string;
   const AClaims: TMARSParameters): string;
 var
@@ -120,16 +139,16 @@ begin
 
       LClaimValue := LClaim.Value;
 //      LClaimValueRttiType := LContext.GetType(LClaimValue.TypeInfo);
-      LClaimsValues.AddItem(LClaimValue.AsVariant);
+      LClaimsValues.AddItem({$IFDEF FPC}ClaimAsVariant(LClaimValue){$ELSE}LClaimValue.AsVariant{$ENDIF});
     end;
     LClaimsValues.ToArrayOfConst(LArray);
 
     LToken := LJWT.Compute(
       LArray
-    , StringToUTF8( AClaims.ByName(JWT_ISSUER_CLAIM).AsString )
-    , StringToUTF8( AClaims.ByName(JWT_SUBJECT_CLAIM).AsString )
-    , StringToUTF8( AClaims.ByName(JWT_AUDIENCE_CLAIM).AsString )
-    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, 0).AsType<TDateTime>
+    , StringToUTF8( AClaims.ByName(JWT_ISSUER_CLAIM, '').AsString )
+    , StringToUTF8( AClaims.ByName(JWT_SUBJECT_CLAIM, '').AsString )
+    , StringToUTF8( AClaims.ByName(JWT_AUDIENCE_CLAIM, '').AsString )
+    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, TValue.From<TDateTime>(0)).AsType<TDateTime>
     );
 
     Result := UTF8ToString(LToken);

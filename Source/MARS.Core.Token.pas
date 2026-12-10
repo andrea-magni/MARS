@@ -214,7 +214,7 @@ uses
 
   , System.NetEncoding
 
-  , System.JSON
+  , System.JSON{$IFDEF FPC}, MARS.Core.JSON{$ENDIF} // MARS.Core.JSON: ParseJSONValue of FPC
   , System.IOUtils
   , MARS.Core.Utils, MARS.Utils.Parameters.JSON, MARS.Utils.JWT, MARS.Core.Exceptions
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}

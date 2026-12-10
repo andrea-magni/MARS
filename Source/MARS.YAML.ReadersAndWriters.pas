@@ -897,7 +897,7 @@ begin
     TYAMLValueWriter
     , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
       begin
-        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration, tkFloat,
+        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}, tkFloat,
           tkString, tkSet, tkWChar, tkLString, tkWString,
           tkVariant, tkArray, tkRecord{$ifdef Delphi11Alexandria_UP}, tkMRecord{$endif}, tkInt64, tkDynArray, tkUString])
           // YAML only: without this check the writer took */* requests (no Accept) from the JSON writers

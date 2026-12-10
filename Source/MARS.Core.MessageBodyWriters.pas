@@ -723,7 +723,7 @@ begin
     TPrimitiveTypesWriter
     , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
       begin
-        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration, tkFloat,
+        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}, tkFloat,
           tkString, tkSet, tkWChar, tkLString, tkWString, tkVariant, tkUString])
           // records and arrays as "(Field: value)" / "[a, b]" text: only when text/plain is what
           // the endpoint produces or the client asks for, never under another media type
@@ -735,7 +735,7 @@ begin
         // strings, numbers and the like for a client that accepts anything (no Accept, */*,
         // no [Produces]): as text/plain rather than wrapped by TStandardMethodWriter
         if (AMediaType = TMediaType.WILDCARD)
-          and (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration, tkFloat,
+          and (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}, tkFloat,
             tkString, tkWChar, tkLString, tkWString, tkUString])
         then
           Result := TMARSMessageBodyRegistry.AFFINITY_VERY_LOW

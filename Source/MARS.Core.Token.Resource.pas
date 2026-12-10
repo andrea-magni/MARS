@@ -18,6 +18,8 @@ uses
 , MARS.Core.URL, MARS.Metadata.Attributes
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
   TCredentials = record
     username: string;

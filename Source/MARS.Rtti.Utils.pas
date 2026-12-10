@@ -301,7 +301,7 @@ begin
     case ADesiredType.TypeKind of
       tkInt64: Result := StrToInt64Def(AString, 0);
       tkInteger: Result := StrToIntDef(AString, 0);
-      tkEnumeration: begin
+      tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}: begin
         if SameText(ADesiredType.Name, 'Boolean') then
           Result := StrToBoolDef(AString, False);
       end;
@@ -373,7 +373,7 @@ begin
         Result := LInt64
       else
         Invalid('an integer');
-    tkEnumeration:
+    tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
       if SameText(ADesiredType.Name, 'Boolean') then
       begin
         if TryStrToBool(AString, LBoolean) then

@@ -48,6 +48,12 @@ type
 
   TJSONValueHelper = class helper for TJSONValue
   public
+{$IFDEF FPC}
+    // TJSONParser.Parse of FPC leaves the result unassigned on invalid JSON (exceptions off):
+    // nil there, as Delphi does
+    class function ParseJSONValue(const AData: string): TJSONValue; overload; static;
+    class function ParseJSONValue(const AData: TBytes; const AOffset: Integer): TJSONValue; overload; static;
+{$ENDIF}
   end;
 
   JSONNameAttribute = class(TCustomAttribute)
@@ -386,6 +392,26 @@ uses
 , MARS.Core.Utils, MARS.Rtti.Utils, MARS.Utils.FloatText
 ;
 
+{$IFDEF FPC}
+class function TJSONValueHelper.ParseJSONValue(const AData: string): TJSONValue;
+begin
+  try
+    Result := System.JSON.TJSONValue.ParseJSONValue(AData, False, True);
+  except
+    Result := nil;
+  end;
+end;
+
+class function TJSONValueHelper.ParseJSONValue(const AData: TBytes; const AOffset: Integer): TJSONValue;
+begin
+  try
+    Result := System.JSON.TJSONValue.ParseJSONValue(AData, AOffset, [TJSONParseOption.IsUTF8, TJSONParseOption.RaiseExc]);
+  except
+    Result := nil;
+  end;
+end;
+{$ENDIF}
+
 type
   // AStart (inclusive) and AEnd (exclusive) delimit the element, whitespace trimmed
   TJSONArrayElementBoundsFunc = reference to function (const AStart, AEnd: Integer): Boolean;
@@ -594,6 +620,13 @@ begin
       Result := TJSONString.Create(AValue.AsString);
   end
 
+{$IFDEF FPC}
+  // TValue.AsString of FPC reads the string kinds only
+  else if AValue.Kind = tkChar then
+    Result := TJSONString.Create(string(AValue.AsType<AnsiChar>))
+  else if AValue.Kind in [tkWChar, tkUChar] then
+    Result := TJSONString.Create(string(AValue.AsType<WideChar>))
+{$ENDIF}
   else if (AValue.Kind in [tkString, tkUString, tkChar, tkWideChar, tkLString, tkWString]) then
     Result := TJSONString.Create(AValue.AsString)
 

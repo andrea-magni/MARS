@@ -984,7 +984,7 @@ begin
       tkString, tkLString, tkUString, tkWString, tkChar, tkWChar:
         Result.AddPair('type', 'string');
 
-      tkEnumeration:
+      tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
       begin
         if LTypeInfo = TypeInfo(Boolean) then
           Result.AddPair('type', 'boolean')
@@ -1115,7 +1115,7 @@ begin
     tkString, tkLString, tkUString, tkWString:
       Result := TValue.From<string>(AJSONValue.Value).Cast(LTypeInfo);
 
-    tkEnumeration:
+    tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
     begin
       if LTypeInfo = TypeInfo(Boolean) then
         Result := (AJSONValue is TJSONBool) and TJSONBool(AJSONValue).AsBoolean

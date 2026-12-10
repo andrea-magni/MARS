@@ -119,8 +119,7 @@ A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides 
 `{$I MARS.FPC.RTTI.inc}` after its interface uses clause (without method RTTI the runner finds no tests), and no
 inline variables.
 
-So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters` and `Tests.Routes`, 112 tests, 12 not passing yet
-(see "What is left"). In `Tests.DefaultEngine.Resources` (used by `Tests.Routes`) the FireDAC resources are
+So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters` and `Tests.Routes`, 112 tests, all passing. In `Tests.DefaultEngine.Resources` (used by `Tests.Routes`) the FireDAC resources are
 under `{$IFDEF MARS_FIREDAC}`.
 
 ## Writing code that builds with both
@@ -138,24 +137,25 @@ under `{$IFDEF MARS_FIREDAC}`.
   after `MARS.FPC.Compat`: declare `TProc = MARS.FPC.Compat.TProc` there.
 - A unit with short RTL names may also build and then crash at shutdown: the second copy of `System.Classes`
   finalizes twice.
-- `TValue` differs: `TValue.Empty.AsBoolean` raises instead of returning False, and `IsType<TBaseClass>` is
-  False for descendant classes (test `IsObject and (AsObject is TBaseClass)`).
+- `TValue` differs: `TValue.Empty.AsBoolean` and `TValue.Empty.AsString` raise instead of returning False and
+  `''` (give `ByName` a default); `IsType<TBaseClass>` is False for descendant classes (test
+  `IsObject and (AsObject is TBaseClass)`); `AsString` reads the string kinds only (not `Char`), `AsVariant` only
+  a `TValue` holding a Variant; an Integer does not read back as `TDateTime` (`TValue.From<TDateTime>(0)`).
+- `Boolean` has its own type kind, `tkBool`: next to `tkEnumeration` write `{$IFDEF FPC}, tkBool{$ENDIF}`.
+- `SplitString('')` gives `['']` (Delphi: an empty array).
+- Worked around in MARS, bugs of FPC to report: `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
+  JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
+  `MARS.Core.JSON` replaces it, so a unit calling it uses `MARS.Core.JSON`. `TRttiMethod.Invoke` does not dispatch
+  a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `Dispatched` in
+  `MARS.Core.Activation` picks the override of the class of the instance.
 
 ## What is left
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs three test units (see "Tests"). Next: the other units, which
-   use about 680 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer` (WebBroker host,
-   FireDAC resources). Not passing yet:
-   - a malformed JSON array makes the FPC `ParseJSONValue` raise an access violation (`MBR_Records.Malformed`);
-   - `TValue.AsString` of a `Char` raises `EInvalidCast` in `TValueToJSONValue` (`MBW_Records.PrimitiveTypes`);
-   - `Routes`: `/metadata` not found (`TestMetadata`), a token not verified gives 500 instead of 403
-     (`TestAuthenticated`), `EInvalidCast` (`TestClassPermitAllKeepsMethodRoles`), 406 for results without
-     `[Produces]` (`TestPrimitiveResultsWithoutProduces`, `TestWildcardIsNotTheContentType`), resource paths from a
-     base class (`TestInheritedResourcePath`, `TestOwnResourcePathWins`), a Boolean query parameter passed as a
-     string (`TestTypedParamsValid`, `TestTypedParamsInvalidAre400`), text/plain for records and arrays
-     (`TestRecordsAndArraysAsTextOnlyForTextPlain`);
+1. **Tests under FPC.** `MARSTests.dpr` runs three test units, all passing (see "Tests"). Next: the other
+   units, which use about 650 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer`
+   (WebBroker host, FireDAC resources). To understand:
    - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
      `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,

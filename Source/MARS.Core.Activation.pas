@@ -198,6 +198,27 @@ uses
 , MARS.Core.Injection, MARS.Core.Activation.InjectionService
 ;
 
+{$IFDEF FPC}
+// TRttiMethod.Invoke of FPC does not dispatch a virtual method of an object through its VMT:
+// the code of the declaring class would run. The override of the class of the instance instead
+// (GetMethods lists the methods of a class before those of its ancestors).
+function Dispatched(const AMethod: TRttiMethod; const AInstance: TObject): TRttiMethod;
+var
+  LContext: TRttiContext;
+  LMethod: TRttiMethod;
+begin
+  Result := AMethod;
+  if not Assigned(AInstance) or AMethod.IsStatic or AMethod.IsClassMethod or (AMethod.VirtualIndex < 0)
+    or (AInstance.ClassType = TRttiInstanceType(AMethod.Parent).MetaclassType)
+  then
+    Exit;
+  LContext := TRttiContext.Create;
+  for LMethod in LContext.GetType(AInstance.ClassType).GetMethods do
+    if (LMethod.VirtualIndex = AMethod.VirtualIndex) and SameText(LMethod.Name, AMethod.Name) then
+      Exit(LMethod);
+end;
+{$ENDIF}
+
 { TMARSActivation }
 
 function TMARSActivation.GetMethod: TRttiMethod;
@@ -660,14 +681,14 @@ begin
       TMARSRouteTable(Application.RouteTable).ExecuteResource(Self,
         procedure
         begin
-          FMethodResult := FMethod.Invoke(FResourceInstance, FMethodArguments);
+          FMethodResult := {$IFDEF FPC}Dispatched(FMethod, FResourceInstance){$ELSE}FMethod{$ENDIF}.Invoke(FResourceInstance, FMethodArguments);
           if LHasMethodResult then
             SerializeMethodResult(LContentType);
         end
       )
     else
     begin
-      FMethodResult := FMethod.Invoke(FResourceInstance, FMethodArguments);
+      FMethodResult := {$IFDEF FPC}Dispatched(FMethod, FResourceInstance){$ELSE}FMethod{$ENDIF}.Invoke(FResourceInstance, FMethodArguments);
       if LHasMethodResult then
         SerializeMethodResult(LContentType);
     end;
@@ -895,7 +916,7 @@ begin
       LReturnValue: TValue;
     begin
       Result := True;
-      LReturnValue := AMethod.Invoke(FResourceInstance, []);
+      LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, []);
       if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         Result := LReturnValue.AsBoolean;
     end
@@ -1268,7 +1289,7 @@ begin
         LReturnValue: TValue;
       begin
         Result := True;
-        LReturnValue := AMethod.Invoke(FResourceInstance, []);
+        LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, []);
         if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         begin
           LResult := LReturnValue.AsBoolean;
@@ -1302,7 +1323,7 @@ begin
         Result := True;
         if TRttiHelper.MethodParametersMatch<Exception>(AMethod) then
         begin
-          LReturnValue := AMethod.Invoke(FResourceInstance, [E]);
+          LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, [E]);
           if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
             Result := LReturnValue.AsBoolean;
         end;
