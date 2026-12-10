@@ -310,7 +310,7 @@ begin
     else if AType is TRttiEnumerationType then
     begin
       LSchema.SetType('string');
-      LSchema.description := 'Schema for type ' + AType.QualifiedName;
+      LSchema.description := 'Schema for type ' + AType.QualifiedNameOrName;
       LSchema.enum := TRttiEnumerationType(AType).GetNames;
     end;
 
@@ -321,7 +321,7 @@ class procedure TOpenAPIHelper.FillSchemaForObjectOrRecord(
   const ASchema: TSchema; const AType: TRttiType; const AddTo: TOpenAPI);
 begin
       ASchema.SetType('object');
-      ASchema.description := 'Schema for type ' + AType.QualifiedName;
+      ASchema.description := 'Schema for type ' + AType.QualifiedNameOrName;
 
       var LTypeDescriptionAttr := AType.GetAttribute<OAPIDescriptionAttribute>;
       if Assigned(LTypeDescriptionAttr) then
@@ -472,14 +472,14 @@ begin
 
   Result := AType.Name;
 
-  if IndexStr(AType.QualifiedName, ['System.TDate', 'System.TDateTime', 'System.TTime']) <> -1 then
+  if IndexStr(AType.QualifiedNameOrName, ['System.TDate', 'System.TDateTime', 'System.TTime']) <> -1 then
     Result := 'string';
-  if IndexStr(AType.QualifiedName, [
+  if IndexStr(AType.QualifiedNameOrName, [
       'System.Integer', 'System.Int64', 'System.UInt64', 'System.Int32', 'System.UInt32'
     ,  'System.SmallInt', 'System.LongInt', 'System.Word', 'System.LongWord'
     ]) <> -1 then
     Result := 'integer'; //AM TODO format !
-  if IndexStr(AType.QualifiedName, ['System.Currency', 'System.Single', 'System.Double', 'System.Extended']) <> -1 then
+  if IndexStr(AType.QualifiedNameOrName, ['System.Currency', 'System.Single', 'System.Double', 'System.Extended']) <> -1 then
     Result := 'number'; //AM TODO format
 
   LPrimitiveType := IndexText(Result.ToLower, ['string', 'integer', 'boolean', 'number']) <> -1;
