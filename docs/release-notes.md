@@ -12,6 +12,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- DCS server: with its port in use, `Active := True` succeeded and the server listened on nothing; now it raises `EMARSDCSServerException` ([#372](https://github.com/andrea-magni/MARS/issues/372))
 - Net and Http clients: a custom header with an empty value (`X-Probe=`) was sent empty on macOS instead of removed ([#371](https://github.com/andrea-magni/MARS/issues/371))
 - Configuration: an `[Include]` with a Windows path separator (`Base=..\BaseConfiguration.ini`, as in the docs) failed on Linux and macOS; now `\` is a path separator there too ([#370](https://github.com/andrea-magni/MARS/issues/370))
 - Swagger UI on macOS: the templates served it from `www` next to the executable on Linux only, so on macOS it answered `404`; now on every platform but Windows ([#369](https://github.com/andrea-magni/MARS/issues/369))

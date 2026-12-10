@@ -345,6 +345,22 @@ begin
   FStoppedAt := Now;
 end;
 
+// DCS reports a failed listen (i.e. the port in use) only to the callback of Start (#372)
+procedure StartListening(const AServer: ICrossHttpServer; const APort: Integer);
+var
+  LFailed: Boolean;
+begin
+  LFailed := False;
+  AServer.Start(
+    procedure(const AListen: ICrossListen; const ASuccess: Boolean)
+    begin
+      if not ASuccess then
+        LFailed := True;
+    end);
+  if LFailed then
+    raise EMARSDCSServerException.CreateFmt('DCS server: cannot listen on port %d (in use?)', [APort]);
+end;
+
 procedure TMARShttpServerDCS.Startup;
 begin
   if (DefaultPort <= 0) and (SSLPort <= 0) then
@@ -357,13 +373,13 @@ begin
     if DefaultPort > 0 then
     begin
       FHttpServer := CreateServer(DefaultPort, False);
-      FHttpServer.Start;
+      StartListening(FHttpServer, DefaultPort);
     end;
 
     if SSLPort > 0 then
     begin
       FHttpsServer := CreateServer(SSLPort, True);
-      FHttpsServer.Start;
+      StartListening(FHttpsServer, SSLPort);
     end;
   except
     if Assigned(FHttpServer) then
