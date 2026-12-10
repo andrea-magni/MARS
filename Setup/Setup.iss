@@ -62,7 +62,7 @@
 
 #define LibraryName "MARS Curiosity"
 #define SetupName "MARS_Curiosity"
-#define LibraryVersion "2.1.0"
+#define LibraryVersion "2.2.0"
 #define LibraryPublisher "Andrea Magni"
 #define LibraryCopyright "Copyright (c) Andrea Magni"
 #define LibraryURL "https://github.com/andrea-magni/MARS"

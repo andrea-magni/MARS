@@ -2,7 +2,9 @@
 
 What changed in each MARS-Curiosity release, newest first. Each entry is a one-liner with a link to the documentation, the demo or the issue; the GitHub release has the full notes, upgrade notes included (the next release has them here too).
 
-## Unreleased {#unreleased}
+## 2.2.0 {#v2-2-0}
+
+<Badge type="tip" text="latest" /> **10 December 2026** · [GitHub release](https://github.com/andrea-magni/MARS/releases/tag/v.2.2.0) · [changes since 2.1.0](https://github.com/andrea-magni/MARS/compare/v.2.1.0...v.2.2.0)
 
 **New**
 - Configuration: values in `.ini` files can refer to environment variables, `${NAME}` or `${NAME:-default}` (`DefaultApp.JWT.Secret=${JWT_SECRET}`), read from the process or from a `.env` file next to the ini file: secrets out of the configuration files and out of the images, as in docker-compose. The DockerDemo takes `JWT_SECRET` from the environment. [Parameters ▸ Environment variables and `.env`](/reference/parameters#environment-variables-and-env) ([#324](https://github.com/andrea-magni/MARS/issues/324))
@@ -12,6 +14,8 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- Linux: the native formats of the datasets (FireDAC, UniDAC, MyDAC, IBDAC: an array of datasets, the deltas of `TMARSFDResource`) ended in an access violation, raised by `StreamToBase64` of `MARS.Core.Utils` (the stream overloads of `TNetEncoding.Base64` fail on Linux64). It now goes through bytes, with the same output ([#375](https://github.com/andrea-magni/MARS/issues/375))
+- Net and Http clients on Linux: a `QUERY` request was sent without its body (`THTTPClient` uses libcurl there, which sends no body for a method it does not know). Now it raises `EMARSClientException`; use `TMARSIndyClient` for `QUERY` with a body on Linux ([#376](https://github.com/andrea-magni/MARS/issues/376))
 - DCS on macOS: a server restarted soon on the same port listened on IPv6 only (`127.0.0.1` refused); the listening sockets now set `SO_REUSEADDR` ([#373](https://github.com/andrea-magni/MARS/issues/373))
 - DCS server: with its port in use, `Active := True` succeeded and the server listened on nothing; now it raises `EMARSDCSServerException` ([#372](https://github.com/andrea-magni/MARS/issues/372))
 - Net and Http clients: a custom header with an empty value (`X-Probe=`) was sent empty on macOS instead of removed ([#371](https://github.com/andrea-magni/MARS/issues/371))
@@ -29,7 +33,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 ## 2.1.0 {#v2-1-0}
 
-<Badge type="tip" text="latest" /> **26 November 2026** · [GitHub release](https://github.com/andrea-magni/MARS/releases/tag/v.2.1.0) · [changes since 2.0.3](https://github.com/andrea-magni/MARS/compare/v.2.0.3...v.2.1.0)
+**26 November 2026** · [GitHub release](https://github.com/andrea-magni/MARS/releases/tag/v.2.1.0) · [changes since 2.0.3](https://github.com/andrea-magni/MARS/compare/v.2.0.3...v.2.1.0)
 
 **New**
 - MCP: the 2026-07-28 revision of the protocol, next to the 2025 ones (a "dual-era" server). Clients without the `initialize` handshake are served: `server/discover`, the protocol version read from `params._meta` of each request, `resultType`, `ttlMs`, `cacheScope` and the server identity in the results, the `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers checked against the body, `400` for an unsupported version (`-32022`) or a header mismatch (`-32020`) and `404` for an unknown method. Open WebUI 0.13 and the Python `mcp` SDK 2.x, which refused the results of a MARS server ("Failed to connect to MCP server", `ttlMs` / `resultType` / `cacheScope` "Field required"), connect again; clients using `initialize` see no change. [MCP ▸ Protocol versions](/features/mcp#protocol-versions) ([#326](https://github.com/andrea-magni/MARS/issues/326))
