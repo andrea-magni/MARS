@@ -111,3 +111,23 @@ numbers to stack traces.
 - No inline variables; no generic methods holding anonymous methods (use a method of a generic class).
 - `TValue` differs: `TValue.Empty.AsBoolean` raises instead of returning False, and `IsType<TBaseClass>` is
   False for descendant classes (test `IsObject and (AsObject is TBaseClass)`).
+
+## What is left
+
+Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
+
+1. **Tests under FPC.** The MARS suite uses DUnitX, which does not build with FPC: either a small adapter to
+   fpcunit, or an FPC test program that calls a running server over HTTP. Until then every step is checked by hand.
+2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
+   `[RolesAllowed]` with the mORMot JWT end to end, every kind of injection, the other message body readers and
+   writers.
+3. **The shortcuts in the code** (search for `shortcut:`): types named by string in metadata attributes are not
+   documented (no `TRttiContext.FindType`); among dictionaries only `TObjectDictionary<string, T>` is serialized
+   (the FPC collections have no RTTI for their methods); on Linux, `prepare.py` leaves out the SHA512 and CRC32C
+   static objects of mORMot.
+4. **The host:** a final name for `MARS.http.Server.Indy.Native`, then SSL, SSE and multipart.
+5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP, the client components; data
+   access (no FireDAC or Devart: an SQLdb integration would be new work).
+6. **Platforms:** only x86_64 Windows and Linux so far; macOS and Linux on ARM are untested.
+7. **Delivery:** the Docker build from a clean clone, CI, when `feature/fpc` goes into `develop`, a page in the
+   documentation site, and following FPC trunk until a release ships the Unicode RTL.
