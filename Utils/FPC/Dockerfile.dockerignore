@@ -1,0 +1,7 @@
+# context of Utils/FPC/Dockerfile (the repository root): only what the build needs
+*
+!Source
+!ThirdParty/mORMot2/static
+!Utils/FPC
+Utils/FPC/lib
+Utils/FPC/out

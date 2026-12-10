@@ -3,7 +3,7 @@
 MARS is a Delphi library. This folder builds it with Free Pascal **next to** Delphi, not instead of it
 (tracked in [#379](https://github.com/andrea-magni/MARS/issues/379)).
 
-What works today (Windows, Win64):
+What works today (x86_64, Windows and Linux):
 
 - the routes mode (`MARS.Core.Routes`), with JSON through the usual message body readers and writers;
 - the HTTP host `MARS.http.Server.Indy.Native`: Indy `TIdHTTPServer`, without WebBroker (no SSL, SSE or multipart yet);
@@ -11,12 +11,21 @@ What works today (Windows, Win64):
 
 `RoutesHello.dpr` is the sample: the same source builds with Delphi and with FPC, and both answer with the same bytes.
 
+**The quickest way to see it on Linux** is Docker: `Dockerfile` builds everything from the sources (FPC trunk
+included, so the first build takes a while) and runs the sample. From the root of the repository:
+
+```
+docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
+docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
+```
+
 ## What you need
 
 - **FPC trunk (3.3.1) with the namespaced Unicode RTL**: `string = UnicodeString`, `System.SysUtils`,
   `System.Rtti`, `System.JSON`, as in Delphi. No released FPC has it, so build it from the sources (below).
   Tested with trunk commit aab69ba3.
-- **Indy 10 sources**: the copy shipped with Delphi (`source\Indy10`) is used by default.
+- **Indy 10 sources**, from https://github.com/IndySockets/Indy (tested with commit dc93ccd6). The copy shipped
+  with Delphi (`source\Indy10`, the default of `prepare.py`) works on Windows, but has no `IdStackUnix` for Linux.
 - **mORMot 2 sources, complete**: `ThirdParty\mORMot2` holds only the files Delphi needs. Take the upstream
   commit vendored there, 856cfa42:
 
@@ -28,7 +37,11 @@ What works today (Windows, Win64):
   ```
 - **Python 3**, for the two scripts.
 
+The commits above are the ones `Dockerfile` downloads.
+
 ## Building FPC trunk and the Unicode RTL
+
+On Linux, `Dockerfile` shows the steps (bootstrap: the FPC 3.2.2 of the distribution). On Windows:
 
 With FPC 3.2.2 installed (for example in `C:\FPC\3.2.2`) as the bootstrap compiler, and the trunk sources in
 `C:\src\fpc` (`git clone https://gitlab.com/freepascal.org/fpc/source.git`):
@@ -56,7 +69,7 @@ make -C packages install %ARGS%
 
 ```
 cd Utils\FPC
-python prepare.py --fpc C:\FPC\trunk --mormot C:\src\mORMot2
+python prepare.py --fpc-src C:\src\fpc --mormot C:\src\mORMot2 --indy C:\src\Indy\Lib
 python build.py --fpc C:\FPC\trunk RoutesHello.dpr
 out\RoutesHello.exe 8080
 ```
@@ -65,20 +78,30 @@ Then try `http://localhost:8080/rest/default/ping` and `http://localhost:8080/re
 
 `prepare.py` copies Indy and mORMot into `lib` and adapts the copies; the originals are not touched. It does two things:
 
-- **Full RTL unit names in the uses clauses** (`Classes` becomes `System.Classes`). FPC finds a short name
+- **Full RTL unit names in the uses clauses** (`Classes` becomes `System.Classes`, `BaseUnix` becomes
+  `UnixApi.Base`), from the list of the FPC sources (`utils/dotutils/known.txt`). FPC finds a short name
   through the namespace, but loads it as a second unit, whose types do not match the ones MARS uses.
 - **A few small patches.** The Windows API of the FPC Unicode RTL is the Ansi one, so the code that expects
-  the Delphi Wide API is adjusted.
+  the Delphi Wide API is adjusted; on Linux, the `Linux` unit is `LinuxApi`.
+
+The same copies serve Windows and Linux.
 
 `build.py` always rebuilds into `out` from scratch (FPC trunk may crash recompiling over existing units).
+It builds for the host; on Windows, `--target linux` checks that everything compiles for Linux, without
+producing a program (no Linux assembler and linker there). That check needs the Unicode RTL cross-built for
+Linux, with `-s` and `AS=gecho`, by a compiler built with `OPT=-dFPC_SOFT_FPUX80` and saved as
+`bin\x86_64-win64\ppcx64-x80.exe` (Extended is 80-bit on Linux x86_64).
 Extra options go to the compiler: `-dDEBUG` puts the exception text in the 500 responses, `-g -gl` adds line
 numbers to stack traces.
 
 ## Writing code that builds with both
 
 - Write the RTL unit names in full in the uses clauses (`System.Rtti`, not `Rtti`).
+  On Linux, with the case of the FPC unit files (`Data.Db`, not `Data.DB`).
 - Include `{$I MARS.FPC.RTTI.inc}` after the uses clause of a unit whose private fields are read through RTTI
   (injection), and set `GlobalUsePublishedOnly := False` at startup.
+- On Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString` (threads and string
+  conversions); FPC defines `UNIX`, not `POSIX`.
 - No inline variables; no generic methods holding anonymous methods (use a method of a generic class).
 - `TValue` differs: `TValue.Empty.AsBoolean` raises instead of returning False, and `IsType<TBaseClass>` is
   False for descendant classes (test `IsObject and (AsObject is TBaseClass)`).

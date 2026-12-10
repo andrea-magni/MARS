@@ -1,10 +1,11 @@
 # Prepares Indy and mORMot 2 for the Free Pascal Unicode RTL (experimental MARS FPC build, see README.md).
 #
-#   python prepare.py --fpc C:\FPC\trunk --mormot C:\src\mORMot2 [--indy <Indy10 folder>] [--out <folder>]
+#   python prepare.py --fpc-src C:\src\fpc --mormot C:\src\mORMot2 [--indy <Indy10 folder>] [--out <folder>]
 #
 # Copies the sources into <out>\indy and <out>\mormot (default: the lib folder next to this script), writes the
-# RTL unit names in their uses clauses in full (Classes -> System.Classes: with -FN a short name would load a
-# second copy of the unit, with types incompatible with the ones MARS sees) and applies the patches below.
+# RTL unit names in their uses clauses in full (Classes -> System.Classes, BaseUnix -> UnixApi.Base: with -FN a
+# short name would load a second copy of the unit, with types incompatible with the ones MARS sees) and applies
+# the patches below. The same copies serve Windows and Linux.
 # The originals are not touched. Each patch must match exactly once, or the script stops.
 import argparse, os, re, shutil, stat, sys
 
@@ -39,9 +40,9 @@ MORMOT_PATCHES = [
  ('src/core/mormot.core.os.pas', "    wReserved: Byte;\n  end;\n\n{$endif UNICODE}\n\n{$endif OSWINDOWS}",
   "    wReserved: Byte;\n  end;\n\n{$ifend}\n\n{$endif OSWINDOWS}"),
  ('src/core/mormot.core.os.pas', "  HResInfo := FindResource(Instance, ResourceName, ResType);",
-  "  HResInfo := {$ifdef UNICODERTL}FindResourceW{$else}FindResource{$endif}(Instance, ResourceName, ResType);"),
+  "  HResInfo := {$if defined(UNICODERTL) and defined(OSWINDOWS)}FindResourceW{$else}FindResource{$ifend}(Instance, ResourceName, ResType);"),
  ('src/core/mormot.core.os.pas', "  result := FindResource(Instance, ResourceName, ResType) <> 0;",
-  "  result := {$ifdef UNICODERTL}FindResourceW{$else}FindResource{$endif}(Instance, ResourceName, ResType) <> 0;"),
+  "  result := {$if defined(UNICODERTL) and defined(OSWINDOWS)}FindResourceW{$else}FindResource{$ifend}(Instance, ResourceName, ResType) <> 0;"),
  ('src/core/mormot.core.os.windows.inc', "{$ifndef UNICODE} // 64-bit aware Windows API missing on FPC and oldest Delphi",
   "{$if not defined(UNICODE) or defined(FPC)} // 64-bit aware Windows API missing on FPC and oldest Delphi"),
  ('src/core/mormot.core.os.windows.inc', "  stdcall; external kernel32;\n\n{$endif UNICODE}\n\nfunction CoCreateGuid",
@@ -52,46 +53,76 @@ MORMOT_PATCHES = [
   "  result := {$ifdef UNICODERTL}Windows.GetModuleHandleW{$else}Windows.GetModuleHandle{$endif}(lpModuleName); // call either A or W API"),
  ('src/core/mormot.core.os.windows.inc', "      lib := Windows.LoadLibrary(libname);",
   "      lib := {$ifdef UNICODERTL}Windows.LoadLibraryW{$else}Windows.LoadLibrary{$endif}(libname);"),
+ # PChar is PWideChar here, and the RTL FindResource takes PAnsiChar or AnsiString: the AnsiString overload was
+ # picked and the ordinals of MAKEINTRESOURCE (the version resource) were read as strings, an access violation
+ ('src/core/mormot.core.os.posix.inc',
+  "  if PtrUInt(ResourceName) <= high(word) then\n    exit(system.FindResource(Instance, ResourceName, ResType));\n"
+  "  UnicodeToUtf8(@tmp, SizeOf(tmp), ResourceName, StrLenW(ResourceName));\n  result := system.FindResource(Instance, @tmp, ResType);\n",
+  "  {$ifdef UNICODERTL}\n  if PtrUInt(ResType) > high(word) then\n  begin\n    UnicodeToUtf8(@typ, SizeOf(typ), ResType, StrLenW(ResType));\n"
+  "    ResType := @typ;\n  end;\n  {$endif UNICODERTL}\n  if PtrUInt(ResourceName) <= high(word) then\n"
+  "    exit(system.FindResource(Instance, PAnsiChar(ResourceName), PAnsiChar(ResType)));\n"
+  "  UnicodeToUtf8(@tmp, SizeOf(tmp), ResourceName, StrLenW(ResourceName));\n  result := system.FindResource(Instance, @tmp, PAnsiChar(ResType));\n"),
+ ('src/core/mormot.core.os.posix.inc',
+  "  tmp: TBuffer4K; // use RTL UTF-16 to UTF-8 conversion\nbegin // FPC resourcemanager.FindResourceFunc() expects PAnsiChar parameters\n",
+  "  tmp: TBuffer4K; // use RTL UTF-16 to UTF-8 conversion\n  {$ifdef UNICODERTL}\n  typ: TBuffer4K;\n  {$endif UNICODERTL}\n"
+  "begin // FPC resourcemanager.FindResourceFunc() expects PAnsiChar parameters\n"),
+ # shortcut: the x86_64-linux objects of SHA-512 and CRC32C are not in ThirdParty\mORMot2\static (Delphi
+ # needs none on Linux, its code is PIC): the Pascal code instead. Use mormot2static to get them back
+ ('src/crypt/mormot.crypt.core.pas', "  {$ifdef OSLINUX}\n    {$define CRC32C_X64}     // external crc32_iscsi_01.o for win64/lin64\n"
+    "    {$define SHA512_X64}     // external sha512_sse4.o for win64/lin64\n  {$endif OSLINUX}\n", ""),
+ # the Linux unit of the Unicode RTL is LinuxApi
+ ('src/core/mormot.core.os.posix.inc', "  RedirectCode(@Linux.clock_gettime, @clock_gettime_c);",
+  "  RedirectCode(@{$ifdef UNICODERTL}LinuxApi{$else}Linux{$endif}.clock_gettime, @clock_gettime_c);"),
 ]
 
-def rtl_names(fpc):
-    """short unit name -> namespaced name, from the ppu files of the FPC Unicode RTL"""
-    units = os.path.join(fpc, 'units', 'x86_64-win64-unicodertl')
-    if not os.path.isdir(units):
-        sys.exit('not found: %s (build the Unicode RTL first, see README.md)' % units)
-    pref = ['System', 'WinApi', 'Data', 'Xml', 'Fcl', 'Api']
-    best = {}
-    for d in os.listdir(units):
-        for f in os.listdir(os.path.join(units, d)):
-            name = f[:-4]
-            if f.lower().endswith('.ppu') and '.' in name:
-                ns, short = name.split('.', 1)
-                ns = next((p for p in pref if p.lower() == ns.lower()), None)
-                if ns:  # some ppu names are lower case (system.netencoding): keep the Delphi spelling
-                    full = ns + '.' + short if name[0].islower() else name
-                    if short.lower() not in best or pref.index(ns) < best[short.lower()][0]:
-                        best[short.lower()] = (pref.index(ns), full)
-    return {k: v[1] for k, v in best.items()}
+def rtl_names(fpc_src):
+    """short unit name -> namespaced name, from utils/dotutils/known.txt of the FPC sources:
+    "BaseUnix=*UnixApi.Base" (the full name) or "Classes=System" (the namespace of the short name)"""
+    known = os.path.join(fpc_src, 'utils', 'dotutils', 'known.txt')
+    if not os.path.isfile(known):
+        sys.exit('not found: %s (the FPC trunk sources, see README.md)' % known)
+    names = {}
+    for line in open(known, encoding='latin-1'):
+        short, _, full = line.strip().partition('=')
+        if short and full:
+            names[short.lower()] = full[1:] if full.startswith('*') else full + '.' + short
+    return names
 
 TOKEN = re.compile(r"\{[^}]*\}|\(\*.*?\*\)|//[^\n]*|'[^']*'|[A-Za-z_][\w.]*|;|.", re.S)
 
 def full_uses(text, names):
-    """the unit names in the uses clauses written in full; comments, directives and strings skipped"""
-    out, in_uses = [], False
+    """the unit names in the uses clauses written in full; comments, directives and strings skipped.
+    A uses clause may have conditional branches, each ending with ";" (Indy: {$IFDEF KYLIXCOMPAT}libc;{$ENDIF}
+    {$IFDEF USE_BASEUNIX}Sockets, BaseUnix;{$ENDIF}): such a ";" ends the clause after the last branch"""
+    out, in_uses, depth, base, ended = [], False, 0, 0, False
     for m in TOKEN.finditer(text):
         s = m.group(0)
+        if s.startswith('{$'):
+            d = s[2:].split(None, 1)[0].rstrip('}').upper() if len(s) > 3 else ''
+            if d in ('IF', 'IFDEF', 'IFNDEF', 'IFOPT'):
+                depth += 1
+            elif d in ('ENDIF', 'IFEND'):
+                depth -= 1
         if len(s) > 1 and (s[0] in "{/'" or s.startswith('(*')):
             out.append(s)
             continue
+        if in_uses and ended and depth <= base and not s.isspace():
+            in_uses = False  # the first token after the conditional branches
         if in_uses:
             if s == ';':
-                in_uses = False
+                if depth <= base:
+                    in_uses = False
+                else:
+                    ended = True
             elif re.match(r'[A-Za-z_]', s) and s.lower() != 'in':
                 s = names.get(s.lower(), s)
         elif s.lower() == 'uses':
-            in_uses = True
+            in_uses, base, ended = True, depth, False
         out.append(s)
     return ''.join(out)
+
+assert full_uses("uses a, {$IFDEF X}b;{$ENDIF}{$IFDEF Y}c, d;{$ENDIF} var e: a;", {'a': 'N.a', 'c': 'N.c', 'e': 'N.e'}) \
+    == "uses N.a, {$IFDEF X}b;{$ENDIF}{$IFDEF Y}N.c, d;{$ENDIF} var e: a;"
 
 def read(p):
     return open(p, 'rb').read().decode('latin-1')
@@ -133,13 +164,13 @@ def convert_all(root, names):
 
 def main():
     a = argparse.ArgumentParser(description='Prepares Indy and mORMot 2 for the FPC Unicode RTL')
-    a.add_argument('--fpc', required=True, help='FPC trunk install folder (with units\\x86_64-win64-unicodertl)')
+    a.add_argument('--fpc-src', required=True, help='FPC trunk sources (for utils\\dotutils\\known.txt)')
     a.add_argument('--mormot', required=True, help='upstream mORMot 2 checkout (the commit vendored in ThirdParty\\mORMot2)')
     a.add_argument('--indy', default=r'C:\Program Files (x86)\Embarcadero\Studio\37.0\source\Indy10',
                    help='Indy10 sources (default: the copy shipped with Delphi 13)')
     a.add_argument('--out', default=os.path.join(HERE, 'lib'))
     o = a.parse_args()
-    names = rtl_names(o.fpc)
+    names = rtl_names(o.fpc_src)
 
     indy = os.path.join(o.out, 'indy')
     copy_sources({os.path.join(o.indy, s): indy for s in ('System', 'Core', 'Protocols')}, indy)

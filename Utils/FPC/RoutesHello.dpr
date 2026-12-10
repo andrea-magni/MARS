@@ -1,14 +1,14 @@
 program RoutesHello;
 
 // MARS routes on the Indy server without WebBroker: the same source for Delphi and Free Pascal
-// (see README.md). RoutesHello [port] [seconds]: serves until Enter, or for that many seconds.
+// (see README.md). RoutesHello [port] [seconds]: serves until Enter, or for that many seconds (0: until stopped).
 // Try: /rest/default/ping, /rest/default/hello/Ada?tag=x, POST /rest/default/echo {"Name":"Ada"}
 
 {$APPTYPE CONSOLE}
 {$I MARS.inc}
 
 uses
-  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  {$IFDEF FPC}{$IFDEF UNIX}UnixApi.CThreads, UnixApi.CWString, {$ENDIF}MARS.FPC.Compat, {$ENDIF}
   System.SysUtils, System.Classes, System.Rtti
 , MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces
 , MARS.Core.Routes, MARS.Core.MediaType
@@ -86,6 +86,9 @@ begin
       Writeln('listening on ', LEngine.Port);
       if ParamStr(2) = '' then
         Readln
+      else if ParamStr(2) = '0' then
+        while True do
+          Sleep(1000)
       else
         Sleep(StrToInt(ParamStr(2)) * 1000);
       LServer.Active := False;

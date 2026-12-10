@@ -1,0 +1,49 @@
+# MARS with Free Pascal on Linux (experimental, see README.md): builds FPC trunk and its Unicode RTL, prepares
+# Indy and mORMot 2, builds RoutesHello and keeps it alone in a small image. From the root of the repository:
+#
+#   docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
+#   docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
+#
+# The first build takes a while (FPC is compiled twice); the source commits are the ones tested.
+
+FROM ubuntu:24.04 AS build
+ARG FPC_COMMIT=aab69ba36123c86fc65cd05c726733fb042f48c7
+ARG INDY_COMMIT=dc93ccd6a5ebf70966650a1d1c36fb092e3f6a4b
+ARG MORMOT_COMMIT=856cfa42952707fc9ddf8ffc72c7b863608eedee
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fp-compiler fp-units-rtl libc6-dev gcc make binutils python3 curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN mkdir fpc Indy mORMot2 \
+ && curl -fsSL https://gitlab.com/freepascal.org/fpc/source/-/archive/$FPC_COMMIT/source-$FPC_COMMIT.tar.gz | tar xz --strip-components=1 -C fpc \
+ && curl -fsSL https://github.com/IndySockets/Indy/archive/$INDY_COMMIT.tar.gz | tar xz --strip-components=1 -C Indy \
+ && curl -fsSL https://github.com/synopse/mORMot2/archive/$MORMOT_COMMIT.tar.gz | tar xz --strip-components=1 -C mORMot2
+
+# FPC trunk with the 3.2.2 of Ubuntu, then its namespaced Unicode RTL and packages
+RUN cd fpc && make all > /src/fpc-build.log 2>&1 && make install INSTALL_PREFIX=/opt/fpc >> /src/fpc-build.log 2>&1 \
+    || (tail -50 /src/fpc-build.log; exit 1)
+# fpcmake (used by make install) and the trunk tools
+ENV PATH=/opt/fpc/bin:$PATH
+# -tunicodertl needs fpc-unicodertl.cfg, looked for in ../etc next to the compiler (make install does not write it)
+RUN mkdir -p /opt/fpc/lib/fpc/etc && printf -- '-dUNICODERTL\n-Municodestrings\n' > /opt/fpc/lib/fpc/etc/fpc-unicodertl.cfg
+RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64) \
+ && U="SUB_TARGET=unicodertl FPC_DOTTEDUNITS=1 PP=$PP INSTALL_PREFIX=/opt/fpc" \
+ && (make -C rtl clean all $U && make -C rtl install $U \
+     && make -C packages all $U OPT=-dUSEWIDESTRING && make -C packages install $U) > /src/unicodertl-build.log 2>&1 \
+    || (tail -50 /src/unicodertl-build.log; exit 1)
+
+WORKDIR /mars
+COPY Source Source
+COPY ThirdParty/mORMot2/static ThirdParty/mORMot2/static
+COPY Utils/FPC Utils/FPC
+# more compiler options, e.g. --build-arg FPC_OPTS="-g -gl -dDEBUG" for line numbers and exception texts
+ARG FPC_OPTS=
+RUN cd Utils/FPC \
+ && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib \
+ && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
+
+FROM ubuntu:24.04
+COPY --from=build /mars/Utils/FPC/out/RoutesHello /app/RoutesHello
+EXPOSE 8080
+CMD ["/app/RoutesHello", "8080", "0"]
