@@ -1018,7 +1018,7 @@ begin
     begin
       LFound := True;
       if not Application.Resources.TryGetValue(LAppResourceKey, FConstructorInfo) then
-        raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [LAppResourceKey, LURLRelativePath]);
+        raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [LAppResourceKey, string.Join(TMARSURL.URL_PATH_SEPARATOR, LURLRelativePath)]);
       Break;
     end
     else if LAppResourcePath.Contains(TMARSURL.PATH_PARAM_WILDCARD) then
@@ -1029,7 +1029,7 @@ begin
       begin
         LFound := True;
         if not Application.Resources.TryGetValue(LAppResourceKey, FConstructorInfo) then
-          raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [LAppResourcePath, LURLRelativePath]);
+          raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [string.Join(TMARSURL.URL_PATH_SEPARATOR, LAppResourcePath), string.Join(TMARSURL.URL_PATH_SEPARATOR, LURLRelativePath)]);
         Break;
       end;
 
@@ -1039,7 +1039,7 @@ begin
       then begin
         LFound := True;
         if not Application.Resources.TryGetValue(LAppResourceKey, FConstructorInfo) then
-          raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [LAppResourcePath, LURLRelativePath]);
+          raise Exception.CreateFmt('Resource matching error: %s, relative path: %s', [string.Join(TMARSURL.URL_PATH_SEPARATOR, LAppResourcePath), string.Join(TMARSURL.URL_PATH_SEPARATOR, LURLRelativePath)]);
         Break;
       end;
 
