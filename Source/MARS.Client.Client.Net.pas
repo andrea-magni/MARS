@@ -103,7 +103,10 @@ var
 begin
   inherited;
   for LIndex := 0 to AHeaders.Count-1 do
-    HttpClient.CustomHeaders[AHeaders.Names[LIndex]] := AHeaders.ValueFromIndex[LIndex];
+    if AHeaders.ValueFromIndex[LIndex] = '' then
+      HttpClient.CustHeaders.Delete(AHeaders.Names[LIndex]) // not sent (macOS would send it empty) (#371)
+    else
+      HttpClient.CustomHeaders[AHeaders.Names[LIndex]] := AHeaders.ValueFromIndex[LIndex];
 end;
 
 procedure TMARSNetClient.ApplyProxyConfig;
