@@ -905,7 +905,7 @@ procedure TMARSRoutesFixture.TestAuthenticated;
     LHeader: TMARSHeader;
   begin
     // the token class of the platform (TMARSToken itself does not sign)
-    var LToken: TMARSToken := {$IFDEF MSWINDOWS}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$ENDIF}.Create('', FApplication.Parameters);
+    var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;
@@ -956,7 +956,7 @@ procedure TMARSRoutesFixture.TestClassPermitAllKeepsMethodRoles;
   var
     LHeader: TMARSHeader;
   begin
-    var LToken: TMARSToken := {$IFDEF MSWINDOWS}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$ENDIF}.Create('', FApplication.Parameters);
+    var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;

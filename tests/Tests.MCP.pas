@@ -1641,7 +1641,7 @@ begin
   // engine has no ini: sign with the secret the app actually verifies with (no JWT.Secret
   // configured means the per-process random secret of the Generate policy)
   LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  LToken := {$IFDEF MSWINDOWS}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$ENDIF}.Create(
+  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles(AUserName, ARoles);
@@ -2242,7 +2242,7 @@ procedure TMCPOAuthFixture.StaticJWT_StillWorks;
 begin
   // dual mode: a statically issued MARS JWT passes the OAuth-protected endpoint
   var LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  var LToken: TMARSToken := {$IFDEF MSWINDOWS}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$ENDIF}.Create(
+  var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles('static-user', ['standard']);
