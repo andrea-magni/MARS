@@ -315,36 +315,21 @@ begin
 end;
 
 
+// through bytes: the stream overloads of TNetEncoding.Base64 raise an access violation on Linux64 (#375)
 function StreamToBase64(const AStream: TStream): string;
-var
-  LBase64Stream: TStringStream;
 begin
   Assert(Assigned(AStream));
-
-  LBase64Stream := TStringStream.Create;
-  try
-    AStream.Position := 0;
-    TNetEncoding.Base64.Encode(AStream, LBase64Stream);
-    Result := LBase64Stream.DataString;
-  finally
-    LBase64Stream.Free;
-  end;
+  Result := TNetEncoding.Base64.EncodeBytesToString(StreamToBytes(AStream));
 end;
 
 procedure Base64ToStream(const ABase64: string; const ADestStream: TStream);
 var
-  LBase64Stream: TStringStream;
+  LBytes: TBytes;
 begin
   Assert(Assigned(ADestStream));
-
-  LBase64Stream := TStringStream.Create(ABase64);
-  try
-    LBase64Stream.Position := 0;
-    ADestStream.Size := 0;
-    TNetEncoding.Base64.Decode(LBase64Stream, ADestStream);
-  finally
-    LBase64Stream.Free;
-  end;
+  LBytes := TNetEncoding.Base64.DecodeStringToBytes(ABase64);
+  ADestStream.Size := 0;
+  ADestStream.WriteBuffer(LBytes, Length(LBytes));
 end;
 
 function GuessTValueFromString(const AString: string): TValue;
