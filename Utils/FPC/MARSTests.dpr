@@ -14,6 +14,13 @@ uses
 , Tests.MessageBodyReaders
 , Tests.MessageBodyWriters
 , Tests.Routes
+, Tests.DefaultEngine.Definition
+, Tests.ReqRespLogger.JSON
+, Tests.JSONDateOnly
+, Tests.OpenAPI3
+, Tests.Core
+, Tests.JWT
+, Tests.JSONFloat
 ;
 
 begin

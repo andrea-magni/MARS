@@ -79,6 +79,8 @@ type
     class procedure AreEqual(const AExpected, AActual: Double; const AMessage: string = ''); overload; static;
     class procedure AreEqual(const AExpected, AActual: Integer; const AMessage: string = ''); overload; static;
     class procedure AreEqual(const AExpected, AActual: Int64; const AMessage: string = ''); overload; static;
+    class procedure AreEqual(const AExpected, AActual: Cardinal; const AMessage: string = ''); overload; static;
+    class procedure AreEqual(const AExpected, AActual: UInt64; const AMessage: string = ''); overload; static;
     class procedure AreEqual(const AExpected, AActual: Boolean; const AMessage: string = ''); overload; static;
     class procedure AreEqual(const AExpected, AActual: TClass; const AMessage: string = ''); overload; static;
     class procedure AreEqual(const AExpected, AActual: TGUID; const AMessage: string = ''); overload; static;
@@ -130,6 +132,13 @@ type
       const ARegex: string = ''; const AMessage: string = ''); static;
 
     class property IgnoreCaseDefault: Boolean read FIgnoreCaseDefault write FIgnoreCaseDefault;
+  end;
+
+  // the Log of a fixture, as DUnitX gives every object (its output is not written here)
+  TTestFixtureHelper = class helper for TObject
+  public
+    procedure Log(const AMessage: string);
+    procedure Status(const AMessage: string);
   end;
 
   TDUnitX = class
@@ -239,6 +248,28 @@ class procedure Assert.AreEqual(const AExpected, AActual: Int64; const AMessage:
 begin
   if AExpected <> AActual then
     Fail(Fmt(IntToStr(AExpected), IntToStr(AActual), AMessage));
+end;
+
+class procedure Assert.AreEqual(const AExpected, AActual: Cardinal; const AMessage: string);
+begin
+  if AExpected <> AActual then
+    Fail(Fmt(UIntToStr(AExpected), UIntToStr(AActual), AMessage));
+end;
+
+class procedure Assert.AreEqual(const AExpected, AActual: UInt64; const AMessage: string);
+begin
+  if AExpected <> AActual then
+    Fail(Fmt(UIntToStr(AExpected), UIntToStr(AActual), AMessage));
+end;
+
+{ TTestFixtureHelper }
+
+procedure TTestFixtureHelper.Log(const AMessage: string);
+begin
+end;
+
+procedure TTestFixtureHelper.Status(const AMessage: string);
+begin
 end;
 
 class procedure Assert.AreEqual(const AExpected, AActual: Boolean; const AMessage: string);

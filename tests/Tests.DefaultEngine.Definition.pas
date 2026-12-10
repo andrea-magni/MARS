@@ -5,10 +5,12 @@ unit Tests.DefaultEngine.Definition;
 interface
 
 uses
-  System.Classes, System.SysUtils, System.RTTI, System.StrUtils
+  System.Classes, System.SysUtils, System.Rtti, System.StrUtils
 {$IFDEF MARS_ZLIB}, System.ZLib {$ENDIF}
 , MARS.Core.Engine.Interfaces
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TDefaultEngine=class
@@ -34,7 +36,9 @@ uses
 , MARS.Core.URL, MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.MessageBodyWriter
 , MARS.Core.MessageBodyWriters
+{$IFNDEF MARS_FPC} // FPC: no dataset writers yet
 , MARS.Data.MessageBodyWriters
+{$ENDIF}
 , MARS.Core.MessageBodyReaders
 {$IFDEF MARS_FIREDAC}
 , MARS.Data.FireDAC, FireDAC.Comp.Client, FireDAC.Stan.Option
@@ -107,7 +111,7 @@ begin
 {$ENDREGION}
 {$REGION 'Global AfterInvoke handler example'}
   // Compression
-  if FEngine.Parameters.ByName('Compression.Enabled').AsBoolean then
+  if FEngine.Parameters.ByName('Compression.Enabled', False).AsBoolean then
     TMARSActivation.RegisterAfterInvoke(
       procedure (const AActivation: IMARSActivation)
       var

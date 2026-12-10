@@ -1089,7 +1089,7 @@ begin
   case AType.TypeKind of
     tkInteger, tkInt64:
       if AJSONValue is TJSONNumber then
-        Result := TValue.FromOrdinal(LTypeInfo, TJSONNumber(AJSONValue).AsInt64)
+        Result := TValue.FromOrdinal(LTypeInfo, JSONNumberAsInt64(TJSONNumber(AJSONValue)))
       else
         Result := TValue.FromOrdinal(LTypeInfo, StrToInt64(AJSONValue.Value));
 

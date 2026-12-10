@@ -29,8 +29,8 @@ type
 implementation
 
 uses
-  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding{$IFDEF FPC}, System.Variants{$ENDIF}
-, MARS.Core.JSON
+  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding
+, MARS.Core.JSON, MARS.Rtti.Utils
 , MARS.Core.Utils, MARS.Utils.JWT, MARS.Core.Exceptions
 , MARS.mORMotJWT.Token.InjectionService
 ;
@@ -96,25 +96,6 @@ begin
   end;
 end;
 
-{$IFDEF FPC}
-// TValue.AsVariant of FPC converts only a TValue holding a Variant: the kinds a claim can be, as Delphi does
-function ClaimAsVariant(const AValue: TValue): Variant;
-begin
-  case AValue.Kind of
-    tkVariant: Result := AValue.AsVariant;
-    tkBool: Result := AValue.AsBoolean;
-    tkInteger, tkInt64, tkQWord, tkEnumeration: Result := AValue.AsInt64;
-    tkFloat:
-      if (AValue.TypeInfo = TypeInfo(TDateTime)) or (AValue.TypeInfo = TypeInfo(TDate)) or (AValue.TypeInfo = TypeInfo(TTime)) then
-        Result := VarFromDateTime(AValue.AsExtended)
-      else
-        Result := AValue.AsExtended;
-    else
-      Result := AValue.AsString;
-  end;
-end;
-{$ENDIF}
-
 function TMARSmORMotJWTToken.BuildJWTToken(const ASecret: string;
   const AClaims: TMARSParameters): string;
 var
@@ -139,7 +120,7 @@ begin
 
       LClaimValue := LClaim.Value;
 //      LClaimValueRttiType := LContext.GetType(LClaimValue.TypeInfo);
-      LClaimsValues.AddItem({$IFDEF FPC}ClaimAsVariant(LClaimValue){$ELSE}LClaimValue.AsVariant{$ENDIF});
+      LClaimsValues.AddItem(TValueAsVariant(LClaimValue));
     end;
     LClaimsValues.ToArrayOfConst(LArray);
 

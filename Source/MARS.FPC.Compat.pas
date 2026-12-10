@@ -25,4 +25,8 @@ type
 
 implementation
 
+uses
+  // TMonitor of FPC needs an implementation installed: without it TMonitor.Enter calls nil
+  System.MonitorSupport;
+
 end.

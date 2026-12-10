@@ -1,5 +1,7 @@
 unit Tests.JSONFloat;
 
+{$I MARS.inc}
+
 // #278: floating point values written as JSON read back to the same value (the shortest text
 // that does, not the 15 significant digits of TJSONNumber.Create), and JSON numbers read as the
 // nearest Double: MARS.Utils.FloatText, records, values, variants, helpers and datasets.
@@ -7,10 +9,12 @@ unit Tests.JSONFloat;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 , MARS.Core.JSON
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TFloatRecord = record
@@ -26,14 +30,17 @@ type
     [Test] procedure NearestValue;
     [Test] procedure RecordRoundTrip;
     [Test] procedure VariantsAndHelpers;
+{$IFDEF MARS_FIREDAC}
     [Test] procedure DataSetFields;
+{$ENDIF}
   end;
 
 implementation
 
 uses
-  System.JSON, System.Rtti, System.Math, Variants, Data.DB, FireDAC.Comp.Client, FireDAC.Stan.Intf
-, MARS.Data.Utils, MARS.Utils.FloatText;
+  System.JSON, System.Rtti, System.Math, System.Variants
+{$IFDEF MARS_FIREDAC}, Data.DB, FireDAC.Comp.Client, FireDAC.Stan.Intf, MARS.Data.Utils{$ENDIF}
+, MARS.Utils.FloatText;
 
 function FromBits(const ABits: UInt64): Double;
 begin
@@ -50,9 +57,12 @@ begin
   Assert.IsTrue(TryJSONTextToFloat(AText, Result), AText);
 end;
 
+type
+  TFloatCase = record Bits: UInt64; Text: string; end;
+
 const
   // the Double and its shortest text
-  CASES: array[0..17] of record Bits: UInt64; Text: string; end = (
+  CASES: array[0..17] of TFloatCase = (
     (Bits: $3FF3C0CA428C59FB; Text: '1.2345678901234567'),
     (Bits: $3FB999999999999A; Text: '0.1'),
     (Bits: $3FD3333333333334; Text: '0.30000000000000004'), // 0.1 + 0.2
@@ -76,13 +86,17 @@ const
 { TMARSJSONFloatTest }
 
 procedure TMARSJSONFloatTest.ShortestText;
+var
+  LCase: TFloatCase;
+  LNumber: TJSONNumber;
+  LSmallest: Cardinal;
 begin
-  for var LCase in CASES do
+  for LCase in CASES do
   begin
     Assert.AreEqual(LCase.Text, FloatToJSONText(FromBits(LCase.Bits)));
     Assert.AreEqual(LCase.Bits, Bits(ReadBack(LCase.Text)), LCase.Text);
 
-    var LNumber := DoubleToJSONNumber(FromBits(LCase.Bits));
+    LNumber := DoubleToJSONNumber(FromBits(LCase.Bits));
     try
       Assert.AreEqual(LCase.Text, LNumber.Value);
       Assert.AreEqual(LCase.Bits, Bits(JSONNumberToFloat(LNumber)), LCase.Text);
@@ -95,9 +109,9 @@ begin
   Assert.AreEqual('0.1', SingleToJSONText(0.1));
   Assert.AreEqual('16777216.0', SingleToJSONText(16777217)); // 2^24 + 1 is 2^24 as a Single
   Assert.AreEqual('3.4028235E38', SingleToJSONText(MaxSingle));
-  var LSmallest: Cardinal := 1;
+  LSmallest := 1;
   Assert.AreEqual('1E-45', SingleToJSONText(PSingle(@LSmallest)^)); // the smallest Single
-  var LNumber := SingleToJSONNumber(0.1);
+  LNumber := SingleToJSONNumber(0.1);
   try
     Assert.AreEqual('0.1', LNumber.Value);
   finally
@@ -135,13 +149,17 @@ end;
 procedure TMARSJSONFloatTest.RecordRoundTrip;
 var
   LRecord, LBack: TFloatRecord;
+var
+  LCase: TFloatCase;
+  LJSON: TJSONObject;
+  LArray: TJSONValue;
 begin
-  for var LCase in CASES do
+  for LCase in CASES do
   begin
     LRecord.D := FromBits(LCase.Bits);
     LRecord.S := 0.1;
     LRecord.C := 123456789012345.6789; // 19 digits: not through a Double
-    var LJSON := TJSONObject.RecordToJSON<TFloatRecord>(LRecord);
+    LJSON := TJSONObject.RecordToJSON<TFloatRecord>(LRecord);
     try
       Assert.AreEqual(LCase.Text, LJSON.GetValue('D').Value);
       Assert.AreEqual('0.1', LJSON.GetValue('S').Value);
@@ -155,7 +173,7 @@ begin
   end;
 
   // an array of Double, as TValue
-  var LArray := TJSONObject.TValueToJSONValue(TValue.From<TArray<Double>>(
+  LArray := TJSONObject.TValueToJSONValue(TValue.From<TArray<Double>>(
     TArray<Double>.Create(FromBits($3FF3C0CA428C59FB), 0.1)));
   try
     Assert.AreEqual('[1.2345678901234567,0.1]', LArray.ToJSON);
@@ -167,9 +185,12 @@ end;
 procedure TMARSJSONFloatTest.VariantsAndHelpers;
 var
   LVariant: Variant;
+var
+  LValue: TJSONValue;
+  LObject: TJSONObject;
 begin
   LVariant := FromBits($3FF3C0CA428C59FB);
-  var LValue := TJSONObject.TValueToJSONValue(TValue.From<Variant>(LVariant));
+  LValue := TJSONObject.TValueToJSONValue(TValue.From<Variant>(LVariant));
   try
     Assert.AreEqual('1.2345678901234567', LValue.Value);
   finally
@@ -184,7 +205,7 @@ begin
     LValue.Free;
   end;
 
-  var LObject := TJSONObject.Create;
+  LObject := TJSONObject.Create;
   try
     LObject.WriteDoubleValue('d', FromBits($3FD3333333333334));
     Assert.AreEqual('{"d":0.30000000000000004}', LObject.ToJSON);
@@ -194,34 +215,42 @@ begin
   end;
 end;
 
+{$IFDEF MARS_FIREDAC}
 procedure TMARSJSONFloatTest.DataSetFields;
+var
+  LCase: TFloatCase;
+  LIndex: Integer;
+  LTable: TFDMemTable;
+  LArray: TJSONArray;
+  LRow: TJSONObject;
+  LCopy: TFDMemTable;
 begin
-  var LTable := TFDMemTable.Create(nil);
+  LTable := TFDMemTable.Create(nil);
   try
     LTable.FieldDefs.Add('d', ftFloat);
     LTable.FieldDefs.Add('s', ftSingle);
     LTable.CreateDataSet;
-    for var LCase in CASES do
+    for LCase in CASES do
       LTable.AppendRecord([FromBits(LCase.Bits), Single(0.1)]);
 
-    var LArray := DataSetToJSONArray(LTable);
+    LArray := DataSetToJSONArray(LTable);
     try
-      for var LIndex := 0 to High(CASES) do
+      for LIndex := 0 to High(CASES) do
       begin
-        var LRow := LArray.Items[LIndex] as TJSONObject;
+        LRow := LArray.Items[LIndex] as TJSONObject;
         Assert.AreEqual(CASES[LIndex].Text, LRow.GetValue('d').Value, LRow.ToJSON);
         Assert.AreEqual('0.1', LRow.GetValue('s').Value, LRow.ToJSON);
       end;
 
       // and back, into another dataset
-      var LCopy := TFDMemTable.Create(nil);
+      LCopy := TFDMemTable.Create(nil);
       try
         LCopy.FieldDefs.Add('d', ftFloat);
         LCopy.FieldDefs.Add('s', ftSingle);
         LCopy.CreateDataSet;
         JSONArrayToDataSet(LArray, LCopy);
         LCopy.First;
-        for var LCase in CASES do
+        for LCase in CASES do
         begin
           Assert.AreEqual(LCase.Bits, Bits(LCopy.FieldByName('d').AsFloat), LCase.Text);
           LCopy.Next;
@@ -236,6 +265,7 @@ begin
     LTable.Free;
   end;
 end;
+{$ENDIF}
 
 initialization
   TDUnitX.RegisterTestFixture(TMARSJSONFloatTest);

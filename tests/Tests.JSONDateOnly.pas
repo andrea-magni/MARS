@@ -7,9 +7,11 @@ unit Tests.JSONDateOnly;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TDatesRecord = record
@@ -272,12 +274,20 @@ procedure TMARSJSONDateOnlyTest.OpenAPIFormatOfTheApplication;
 var
   LOpenAPI: TOpenAPI;
   LSchema: TSchema;
+var
+  LTDateAsDate: Boolean;
+  LEngine: TDefaultEngine;
+  LApplication: IMARSApplication;
+{$IFDEF MARS_YAML}
+  LYAML: string;
+  LDay: TYamlNode;
+{$ENDIF}
 begin
-  for var LTDateAsDate in [True, False] do
+  for LTDateAsDate in [True, False] do
   begin
-    var LEngine := TDefaultEngine.Create;
+    LEngine := TDefaultEngine.Create;
     try
-      var LApplication := LEngine.Engine.ApplicationByName('DefaultApp');
+      LApplication := LEngine.Engine.ApplicationByName('DefaultApp');
       LApplication.Parameters.Values[JSON_TDATEASDATE_PARAM] := LTDateAsDate;
       LOpenAPI := TOpenAPI.BuildFrom(LEngine.Engine, LApplication);
       try
@@ -292,8 +302,8 @@ begin
         Assert.AreEqual('date-time', PropertyOf(LSchema, 'At').format);
 {$IFDEF MARS_YAML}
         // the document in YAML says the same (#304)
-        var LYAML := TMARSYAML.ObjectToYAML(LOpenAPI).ToYaml;
-        var LDay := TYamlDocument.Parse(LYAML).Root.Values['components'].Values['schemas']
+        LYAML := TMARSYAML.ObjectToYAML(LOpenAPI).ToYaml;
+        LDay := TYamlDocument.Parse(LYAML).Root.Values['components'].Values['schemas']
           .Values['TOpenAPIDates'].Values['properties'].Values['Day'];
         Assert.AreEqual(PropertyOf(LSchema, 'Day').format, LDay.Values['format'].ToString);
 {$ENDIF}

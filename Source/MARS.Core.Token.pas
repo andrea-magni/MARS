@@ -454,7 +454,7 @@ begin
     if LHeader is TJSONObject then
     begin
       LKeyId := TJSONObject(LHeader).GetValue(AName);
-      if LKeyId is TJSONString then
+      if (LKeyId is TJSONString) and not (LKeyId is TJSONNumber) then // a number is a TJSONString on FPC
         Result := TJSONString(LKeyId).Value;
     end;
   finally
@@ -690,7 +690,7 @@ function TMARSToken.GetRoles: TArray<string>;
 var
   LIdx: Integer;
 begin
-  Result := FClaims[JWT_ROLES].AsString.Split([','], TStringSplitOptions.ExcludeEmpty); // do not localize
+  Result := FClaims.ByName(JWT_ROLES, '').AsString.Split([','], TStringSplitOptions.ExcludeEmpty); // do not localize
   for LIdx := Low(Result) to High(Result) do
     Result[LIdx] := Result[LIdx].Trim;
 
@@ -733,7 +733,7 @@ end;
 
 function TMARSToken.GetUserName: string;
 begin
-  Result := FClaims[JWT_USERNAME].AsString;
+  Result := FClaims.ByName(JWT_USERNAME, '').AsString; // a default: AsString of an empty TValue raises on FPC
 end;
 
 function TMARSToken.HasRole(const ARoles: TStrings): Boolean;

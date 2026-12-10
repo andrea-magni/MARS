@@ -1,12 +1,16 @@
 unit Tests.Core;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections
+  System.Classes, System.SysUtils, System.Generics.Collections
 , DUnitX.TestFramework
 , MARS.Core.URL, MARS.Core.Utils
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('URL')]
@@ -55,7 +59,7 @@ type
     // #161: a zero date as "" (no date) or, with ZeroDateAsEmpty False, as a date
     [Test] procedure ZeroDate;
     // #149: an empty key of a dictionary is a pair named ""
-    [Test] procedure EmptyDictionaryKey;
+    [Test{$IFDEF FPC}, Ignore('FPC: only TObjectDictionary<string, T> is serialized (see the shortcuts)'){$ENDIF}] procedure EmptyDictionaryKey;
     // #127: booleans read by their value, whatever the class of the TJSONBool
     [Test] procedure ReadBooleans;
   end;
@@ -86,12 +90,14 @@ type
     [Test] procedure JSONValueFieldOfTheWrongKindRaises;
   end;
 
+{$IFDEF MARS_FIREDAC}
   [TestFixture('RecordFromDataSet')]
   TMARSRecordFromDataSetTest = class(TObject)
   private
   public
     [Test] procedure Basic;
   end;
+{$ENDIF}
 
   [TestFixture('ObjectToJSON')]
   TMARSObjectToJSONTest = class(TObject)
@@ -136,9 +142,9 @@ implementation
 { TMARSCoreTest }
 
 uses
-  Rtti, Variants, Math, DateUtils, TimeSpan, System.JSON
-, FireDAC.Comp.Client, Data.DB
-, MARS.Core.JSON, MARS.Rtti.Utils, MARS.Utils.Parameters, MARS.Data.Utils
+  System.Rtti, System.Variants, System.Math, System.DateUtils, System.TimeSpan, System.JSON
+{$IFDEF MARS_FIREDAC}, FireDAC.Comp.Client, Data.DB, MARS.Data.Utils{$ENDIF}
+, MARS.Core.JSON, MARS.Rtti.Utils, MARS.Utils.Parameters
 , Tests.Records.Types, Tests.Objects.Types
 ;
 
@@ -347,9 +353,11 @@ procedure TMARSRawJSONTest.RawStringRoundTrip;
 var
   LIn, LOut: TJSONObject;
   LRecord: TRawJSONRecord;
+var
+  LRaw: string;
 begin
   // every kind of JSON value: read as its JSON text, written back as JSON (not as a string)
-  for var LRaw in ['{"x":[1,2]}', '[1,"two",null]', '"text"', '42', '1.5', 'true'] do
+  for LRaw in ['{"x":[1,2]}', '[1,"two",null]', '"text"', '42', '1.5', 'true'] do
   begin
     LIn := TJSONObject.ParseJSONValue('{"Name":"n","Raw":' + LRaw + '}') as TJSONObject;
     try
@@ -558,10 +566,12 @@ procedure TMARSRecordToJSONTest.OrderOfMembers;
 var
   LJSONObj: TJSONObject;
   LRecord: TRecordMemberOrders;
+var
+  LSerializationOptions: TMARSJSONSerializationOptions;
 begin
   LRecord := Default(TRecordMemberOrders);
 
-  var LSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LSerializationOptions := DefaultMARSJSONSerializationOptions;
   LSerializationOptions.IncludeEmptyOrNullValues;
 
   LJSONObj := TJSONObject.RecordToJSON<TRecordMemberOrders>(LRecord, LSerializationOptions);
@@ -622,11 +632,16 @@ const
 var
   LOptions: TMARSJSONSerializationOptions;
   LJSONObj: TJSONObject;
+{$IFDEF MARS_FIREDAC}
   LArray: TJSONArray;
   LTable: TFDMemTable;
+{$ENDIF}
   LParameters: TMARSParameters;
+var
+  LRecord: TPersonRecord;
+  LRead: TPersonRecord;
 begin
-  var LRecord := TPersonRecord.Create('John', 'Doe', 0);
+  LRecord := TPersonRecord.Create('John', 'Doe', 0);
   LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.DateIsUTC := True;
   Assert.IsTrue(LOptions.ZeroDateAsEmpty, 'the default: no date');
@@ -654,13 +669,14 @@ begin
   try
     Assert.AreEqual(ZERO_DAY, LJSONObj.GetValue<string>('DateOfBirth'));
     // and read back as zero
-    var LRead := LJSONObj.ToRecord<TPersonRecord>(LOptions);
+    LRead := LJSONObj.ToRecord<TPersonRecord>(LOptions);
     Assert.IsTrue(LRead.DateOfBirth = 0, DateToStr(LRead.DateOfBirth));
   finally
     LJSONObj.Free;
   end;
   Assert.AreEqual(ZERO_DATE, DateToJSON(0, LOptions));
 
+{$IFDEF MARS_FIREDAC}
   // a dataset field
   LTable := TFDMemTable.Create(nil);
   try
@@ -676,6 +692,7 @@ begin
   finally
     LTable.Free;
   end;
+{$ENDIF}
 
   // the parameter of the application
   LParameters := TMARSParameters.Create('');
@@ -688,16 +705,20 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipEmptyArrays;
+var
+  LRecord: TArrayNamedIntegerRecord;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LRecord: TArrayNamedIntegerRecord := Default(TArrayNamedIntegerRecord);
+  LRecord := Default(TArrayNamedIntegerRecord);
   LRecord.Name := 'Test';
   LRecord.Data := [];
 
-  var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.IncludeEmptyOrNullValues;
   LOptions.SkipEmptyArrays := True;
 
-  var LJSONObj := TJSONObject.RecordToJSON<TArrayNamedIntegerRecord>(LRecord, LOptions);
+  LJSONObj := TJSONObject.RecordToJSON<TArrayNamedIntegerRecord>(LRecord, LOptions);
   try
     Assert.IsNotNull(LJSONObj);
 
@@ -708,15 +729,19 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipEmptyBooleans;
+var
+  LRecord: TPrimitiveTypesRecord;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LRecord : TPrimitiveTypesRecord := Default(TPrimitiveTypesRecord);
+  LRecord := Default(TPrimitiveTypesRecord);
   LRecord.ABoolean := False;
 
-  var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.IncludeEmptyOrNullValues;
   LOptions.SkipEmptyBooleans := True;
 
-  var LJSONObj := TJSONObject.RecordToJSON<TPrimitiveTypesRecord>(LRecord, LOptions);
+  LJSONObj := TJSONObject.RecordToJSON<TPrimitiveTypesRecord>(LRecord, LOptions);
   try
     Assert.IsNotNull(LJSONObj);
 
@@ -728,14 +753,18 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipEmptyNumbers;
+var
+  LRecord: TNamedIntegerRecord;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LRecord := TNamedIntegerRecord.Create('The answer', 0);
+  LRecord := TNamedIntegerRecord.Create('The answer', 0);
 
-  var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.IncludeEmptyOrNullValues;
   LOptions.SkipEmptyNumbers := True;
 
-  var LJSONObj := TJSONObject.RecordToJSON<TNamedIntegerRecord>(LRecord, LOptions);
+  LJSONObj := TJSONObject.RecordToJSON<TNamedIntegerRecord>(LRecord, LOptions);
   try
     Assert.IsNotNull(LJSONObj);
 
@@ -747,16 +776,21 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipEmptyObjects;
+var
+  LObj: TObject;
+  LRecord: TRecordWithObject;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LObj: TObject := TObject.Create;
+  LObj := TObject.Create;
   try
-    var LRecord := TRecordWithObject.Create('test1', LObj);
+    LRecord := TRecordWithObject.Create('test1', LObj);
 
-    var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+    LOptions := DefaultMARSJSONSerializationOptions;
     LOptions.IncludeEmptyOrNullValues;
     LOptions.SkipEmptyObjects := True;
 
-    var LJSONObj := TJSONObject.RecordToJSON<TRecordWithObject>(LRecord, LOptions);
+    LJSONObj := TJSONObject.RecordToJSON<TRecordWithObject>(LRecord, LOptions);
     try
       Assert.IsNotNull(LJSONObj);
 
@@ -771,14 +805,18 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipEmptyStrings;
+var
+  LRecord: TNamedIntegerRecord;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LRecord := TNamedIntegerRecord.Create('', 42);
+  LRecord := TNamedIntegerRecord.Create('', 42);
 
-  var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.IncludeEmptyOrNullValues;
   LOptions.SkipEmptyStrings := True;
 
-  var LJSONObj := TJSONObject.RecordToJSON<TNamedIntegerRecord>(LRecord, LOptions);
+  LJSONObj := TJSONObject.RecordToJSON<TNamedIntegerRecord>(LRecord, LOptions);
   try
     Assert.IsNotNull(LJSONObj);
 
@@ -790,15 +828,20 @@ begin
 end;
 
 procedure TMARSRecordToJSONTest.SkipNullValues;
+var
+  LObj: TObject;
+  LRecord: TRecordWithObject;
+  LOptions: TMARSJSONSerializationOptions;
+  LJSONObj: TJSONObject;
 begin
-  var LObj: TObject := nil;
-  var LRecord := TRecordWithObject.Create('test1', LObj);
+  LObj := nil;
+  LRecord := TRecordWithObject.Create('test1', LObj);
 
-  var LOptions: TMARSJSONSerializationOptions := DefaultMARSJSONSerializationOptions;
+  LOptions := DefaultMARSJSONSerializationOptions;
   LOptions.IncludeEmptyOrNullValues;
   LOptions.SkipNullValues := True;
 
-  var LJSONObj := TJSONObject.RecordToJSON<TRecordWithObject>(LRecord, LOptions);
+  LJSONObj := TJSONObject.RecordToJSON<TRecordWithObject>(LRecord, LOptions);
   try
     Assert.IsNotNull(LJSONObj);
 
@@ -872,6 +915,8 @@ end;
 procedure TMARSCoreUtilsTest.DateInDaylightSavingGap;
 var
   LZone: TTimeZone;
+var
+  LDate: TDateTime;
 begin
   LZone := TGapTimeZone.Create;
   try
@@ -892,7 +937,7 @@ begin
   end;
 
   // the local time zone: as the RTL
-  for var LDate in [EncodeDate(2026, 1, 15), EncodeDateTime(2026, 7, 15, 13, 45, 10, 500)] do
+  for LDate in [EncodeDate(2026, 1, 15), EncodeDateTime(2026, 7, 15, 13, 45, 10, 500)] do
     Assert.AreEqual(DateToISO8601(LDate, False), MARSDateToISO8601(LDate, False));
 end;
 
@@ -901,7 +946,7 @@ var
   LValue: TValue;
 begin
   LValue := GuessTValueFromString('');
-  Assert.AreEqual('', LValue.AsString, 'Empty string = Empty string');
+  Assert.IsTrue(LValue.IsEmpty, 'Empty string = Empty value');
   Assert.IsTrue(LValue.Kind = tkUnknown, 'Kind = tkUnknown');
 
   LValue := GuessTValueFromString('Andrea');
@@ -922,11 +967,11 @@ begin
 
   LValue := GuessTValueFromString('true');
   Assert.AreEqual(true, LValue.AsBoolean, 'Boolean true value');
-  Assert.IsTrue(LValue.Kind = tkEnumeration, 'Kind = tkEnumeration');
+  Assert.IsTrue(LValue.Kind in [tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}], 'Kind = tkEnumeration');
 
   LValue := GuessTValueFromString('false');
   Assert.AreEqual(false, LValue.AsBoolean, 'Boolean false value');
-  Assert.IsTrue(LValue.Kind = tkEnumeration, 'Kind = tkEnumeration');
+  Assert.IsTrue(LValue.Kind in [tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}], 'Kind = tkEnumeration');
 
   LValue := GuessTValueFromString(DateToJSON(EncodeDate(1982, 5, 24)));
   Assert.AreEqual(EncodeDate(1982, 5, 24), TDateTime(LValue.AsExtended), 'Date value');
@@ -941,6 +986,7 @@ begin
   Assert.IsTrue(LValue.Kind = tkUString, 'Kind = tkUString');
 end;
 
+{$IFDEF MARS_FIREDAC}
 { TMARSRecordFromDataSetTest }
 
 procedure TMARSRecordFromDataSetTest.Basic;
@@ -1005,6 +1051,7 @@ begin
     LDataSet.Free;
   end;
 end;
+{$ENDIF}
 
 { TMARSJSONToRecordTest }
 
@@ -1016,8 +1063,10 @@ type
   end;
 
 function ReadEnumRecord(const AJSON: string): TEnumRecord;
+var
+  LJSON: TJSONObject;
 begin
-  var LJSON := TJSONObject.ParseJSONValue(AJSON) as TJSONObject;
+  LJSON := TJSONObject.ParseJSONValue(AJSON) as TJSONObject;
   try
     Result := LJSON.ToRecord<TEnumRecord>;
   finally
@@ -1134,11 +1183,16 @@ end;
 procedure TMARSJSONToRecordTest.ClassMembersGetDistinctInstances;
 var
   LJSONObj: TJSONObject;
+var
+  LTwo: TRecordWithTwoObjects;
+  LMixed: TRecordWithMixedObjects;
+  LMixedKinds: TRecordWithPrimitiveThenObject;
+  LThree: TRecordWithThreeObjects;
 begin
   // two members of the same class: used to share one instance (the second's data, double free)
   LJSONObj := TJSONObject.ParseJSONValue('{"A":{"Name":"first"},"B":{"Name":"second"}}') as TJSONObject;
   try
-    var LTwo := LJSONObj.ToRecord<TRecordWithTwoObjects>();
+    LTwo := LJSONObj.ToRecord<TRecordWithTwoObjects>();
     try
       Assert.IsNotNull(LTwo.A, 'A');
       Assert.IsNotNull(LTwo.B, 'B');
@@ -1157,7 +1211,7 @@ begin
   // members of different classes: used to raise EInvalidCast
   LJSONObj := TJSONObject.ParseJSONValue('{"A":{"Name":"first"},"B":{"Code":7,"Tag":"t"}}') as TJSONObject;
   try
-    var LMixed := LJSONObj.ToRecord<TRecordWithMixedObjects>();
+    LMixed := LJSONObj.ToRecord<TRecordWithMixedObjects>();
     try
       Assert.IsNotNull(LMixed.A, 'A');
       Assert.IsNotNull(LMixed.B, 'B');
@@ -1175,7 +1229,7 @@ begin
   // a primitive member before a class member: used to raise EInvalidCast
   LJSONObj := TJSONObject.ParseJSONValue('{"Id":5,"Item":{"Name":"x"}}') as TJSONObject;
   try
-    var LMixedKinds := LJSONObj.ToRecord<TRecordWithPrimitiveThenObject>();
+    LMixedKinds := LJSONObj.ToRecord<TRecordWithPrimitiveThenObject>();
     try
       Assert.AreEqual(5, LMixedKinds.Id);
       Assert.IsNotNull(LMixedKinds.Item, 'Item');
@@ -1190,7 +1244,7 @@ begin
   // a member missing from the JSON stays nil and must not leak the previous instance into the next
   LJSONObj := TJSONObject.ParseJSONValue('{"A":{"Name":"first"},"C":{"Name":"third"}}') as TJSONObject;
   try
-    var LThree := LJSONObj.ToRecord<TRecordWithThreeObjects>();
+    LThree := LJSONObj.ToRecord<TRecordWithThreeObjects>();
     try
       Assert.IsNotNull(LThree.A, 'A');
       Assert.IsNull(LThree.B, 'B is not in the JSON');
@@ -1260,8 +1314,12 @@ end;
 { TMARSObjectToJSONTest }
 
 procedure TMARSObjectToJSONTest.ArrayOfObjectToJSON;
+var
+  LPerson: TPerson;
+  LArray: TArray<TPerson>;
+  LJSON: TJSONArray;
 begin
-  var LArray: TArray<TPerson> := [
+  LArray := [
     TPerson.Create('Andrea', 'Magni')
   , TPerson.Create('Marco', 'Cantù')
   , TPerson.Create('Bob', 'Swart')
@@ -1270,7 +1328,7 @@ begin
   , TPerson.Create('Bruno', 'Fierens')
   ];
   try
-    var LJSON := TJSONArray.ArrayOfObjectToJSON<TPerson>(LArray);
+    LJSON := TJSONArray.ArrayOfObjectToJSON<TPerson>(LArray);
     try
       Assert.IsNotNull(LJSON);
       Assert.AreEqual<Integer>(Length(LArray), LJSON.Count);
@@ -1278,24 +1336,28 @@ begin
       LJSON.Free;
     end;
   finally
-    for var LPerson in LArray do
+    for LPerson in LArray do
       LPerson.Free;
     LArray := [];
   end;
 end;
 
 procedure TMARSObjectToJSONTest.OrderOfProperties;
+var
+  LObj: TObjectWithProperties;
+  LSerializationOptions: TMARSJSONSerializationOptions;
+  LJSON: TJSONObject;
 begin
-  var LObj := TObjectWithProperties.Create;
+  LObj := TObjectWithProperties.Create;
   try
     LObj.Prop1 := 'value 1';
     LObj.Prop2 := 'value 2';
     LObj.Prop3 := 'value 3';
 
-    var LSerializationOptions := DefaultMARSJSONSerializationOptions;
+    LSerializationOptions := DefaultMARSJSONSerializationOptions;
     LSerializationOptions.IncludeEmptyOrNullValues;
 
-    var LJSON := TJSONObject.ObjectToJSON(LObj, LSerializationOptions);
+    LJSON := TJSONObject.ObjectToJSON(LObj, LSerializationOptions);
     try
       Log(LJSON.ToJSON);
       Assert.IsTrue(LJSON.Pairs[0].JsonString.Value = 'Prop1');
@@ -1310,13 +1372,21 @@ begin
 end;
 
 procedure TMARSObjectToJSONTest.TList_string_Obj;
+var
+  LAndrea: TPerson;
+  LMarco: TPerson;
+  LBob: TPerson;
+  LRay: TPerson;
+  LList: TList<TPair<string,TObject>>;
+  LSerializationOptions: TMARSJSONSerializationOptions;
+  LJSON: TJSONObject;
 begin
-  var LAndrea := TPerson.Create('Andrea', 'Magni');
-  var LMarco := TPerson.Create('Marco', 'Cantù');
-  var LBob := TPerson.Create('Bob', 'Swart');
-  var LRay := TPerson.Create('Ray', 'Konopka');
+  LAndrea := TPerson.Create('Andrea', 'Magni');
+  LMarco := TPerson.Create('Marco', 'Cantù');
+  LBob := TPerson.Create('Bob', 'Swart');
+  LRay := TPerson.Create('Ray', 'Konopka');
 
-  var LList := TList<TPair<string,TObject>>.Create;
+  LList := TList<TPair<string,TObject>>.Create;
   try
 
     LList.Add(TPair<string,TObject>.Create('Andrea', LAndrea));
@@ -1324,11 +1394,11 @@ begin
     LList.Add(TPair<string,TObject>.Create('Bob', LBob));
     LList.Add(TPair<string,TObject>.Create('Ray', LRay));
 
-    var LSerializationOptions := DefaultMARSJSONSerializationOptions;
+    LSerializationOptions := DefaultMARSJSONSerializationOptions;
     LSerializationOptions.IncludeEmptyOrNullValues;
 
-    var LJSON := TJSONObject.ObjectToJSON(LList, LSerializationOptions);
-//    var LJSON := TJSONObject.ListOfPairOfStringAndTToJSON(LList, LSerializationOptions);
+    LJSON := TJSONObject.ObjectToJSON(LList, LSerializationOptions);
+//    LJSON := TJSONObject.ListOfPairOfStringAndTToJSON(LList, LSerializationOptions);
     try
 
       Assert.AreEqual('Andrea', LJSON.Pairs[0].JsonString.Value);
@@ -1351,11 +1421,13 @@ end;
 procedure TMARSJSONToObjectTest.MissingKeysKeepCurrentValues;
 var
   LJSONObj: TJSONObject;
+var
+  LOwner: TOwnerWithDefaults;
 begin
   // used to: Detail nil-ed without Free (leak), Enabled False, Retries 0
   LJSONObj := TJSONObject.ParseJSONValue('{"Name":"x"}') as TJSONObject;
   try
-    var LOwner := TJSONObject.JSONToObject<TOwnerWithDefaults>(LJSONObj);
+    LOwner := TJSONObject.JSONToObject<TOwnerWithDefaults>(LJSONObj);
     try
       Assert.AreEqual('x', LOwner.Name);
       Assert.IsNotNull(LOwner.Detail, 'sub-object created by the constructor must survive');
@@ -1373,14 +1445,17 @@ end;
 procedure TMARSJSONToObjectTest.MissingKeysKeepValuesOnExistingInstance;
 var
   LJSONObj: TJSONObject;
+var
+  LOwner: TOwnerWithDefaults;
+  LDetail: TTag;
 begin
   // filling an existing instance is a merge: only the keys present are applied
   LJSONObj := TJSONObject.ParseJSONValue('{"Retries":9}') as TJSONObject;
   try
-    var LOwner := TOwnerWithDefaults.Create;
+    LOwner := TOwnerWithDefaults.Create;
     try
       LOwner.Name := 'before';
-      var LDetail := LOwner.Detail;
+      LDetail := LOwner.Detail;
 
       LJSONObj.ToObject<TOwnerWithDefaults>(LOwner);
 
@@ -1399,12 +1474,15 @@ end;
 procedure TMARSJSONToObjectTest.PresentNestedObjectIsFilledInPlace;
 var
   LJSONObj: TJSONObject;
+var
+  LOwner: TOwnerWithDefaults;
+  LDetail: TTag;
 begin
   LJSONObj := TJSONObject.ParseJSONValue('{"Detail":{"Name":"sent"}}') as TJSONObject;
   try
-    var LOwner := TOwnerWithDefaults.Create;
+    LOwner := TOwnerWithDefaults.Create;
     try
-      var LDetail := LOwner.Detail;
+      LDetail := LOwner.Detail;
 
       LJSONObj.ToObject<TOwnerWithDefaults>(LOwner);
 
@@ -1421,10 +1499,12 @@ end;
 procedure TMARSJSONToObjectTest.ObjectListIsCreated;
 var
   LJSONObj: TJSONObject;
+var
+  LTagged: TTagged;
 begin
   LJSONObj := TJSONObject.ParseJSONValue('{"Name":"x","Tags":[{"Name":"a"},{"Name":"b"}]}') as TJSONObject;
   try
-    var LTagged := TJSONObject.JSONToObject<TTagged>(LJSONObj);
+    LTagged := TJSONObject.JSONToObject<TTagged>(LJSONObj);
     try
       Assert.IsNotNull(LTagged.Tags, 'a new list');
       Assert.IsTrue(LTagged.Tags.OwnsObjects, 'owning its objects');
@@ -1453,13 +1533,17 @@ end;
 procedure TMARSJSONToObjectTest.ObjectListIsFilledInPlace;
 var
   LJSONObj: TJSONObject;
+var
+  LTagged: TTaggedWithList;
+  LList: TObjectList<TTag>;
+  LOld: TTag;
 begin
   LJSONObj := TJSONObject.ParseJSONValue('{"Tags":[{"Name":"new"}]}') as TJSONObject;
   try
-    var LTagged := TTaggedWithList.Create;
+    LTagged := TTaggedWithList.Create;
     try
-      var LList := LTagged.Tags;
-      var LOld := TTag.Create;
+      LList := LTagged.Tags;
+      LOld := TTag.Create;
       LOld.Name := 'old';
       LTagged.Tags.Add(LOld);
 
@@ -1479,10 +1563,12 @@ end;
 procedure TMARSJSONToObjectTest.ObjectListRoundTrip;
 var
   LJSONObj, LWritten: TJSONObject;
+var
+  LTagged: TTaggedWithList;
 begin
   LJSONObj := TJSONObject.ParseJSONValue('{"Name":"x","Tags":[{"Name":"a"},{"Name":"b"}]}') as TJSONObject;
   try
-    var LTagged := TJSONObject.JSONToObject<TTaggedWithList>(LJSONObj);
+    LTagged := TJSONObject.JSONToObject<TTaggedWithList>(LJSONObj);
     try
       LWritten := TJSONObject.ObjectToJSON(LTagged);
       try
@@ -1505,7 +1591,7 @@ initialization
   TDUnitX.RegisterTestFixture(TMARSRecordToJSONTest);
   TDUnitX.RegisterTestFixture(TMARSRawJSONTest);
   TDUnitX.RegisterTestFixture(TMARSJSONToRecordTest);
-  TDUnitX.RegisterTestFixture(TMARSRecordFromDataSetTest);
+  {$IFDEF MARS_FIREDAC}TDUnitX.RegisterTestFixture(TMARSRecordFromDataSetTest);{$ENDIF}
   TDUnitX.RegisterTestFixture(TMARSObjectToJSONTest);
   TDUnitX.RegisterTestFixture(TMARSJSONToObjectTest);
 

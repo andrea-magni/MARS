@@ -52,6 +52,7 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.SyncObjs, System.Rtti, System.JSON,
+  {$IFDEF FPC}Fcl.Streams.Extra, {$ENDIF}// FPC: TStreamWriter
   MARS.Core.Classes, MARS.Core.MediaType, MARS.Core.JSON,
   MARS.Core.Application, MARS.Core.Activation, MARS.Core.Activation.Interfaces,
   MARS.Utils.Parameters,
@@ -204,10 +205,13 @@ end;
 // Copies the pairs of ASource into ADest, replacing the ones with the same name.
 // The timestamp belongs to the logger, a "ts" pair of ASource is skipped.
 procedure MergeFields(const ADest, ASource: TJSONObject);
+var
+  LPair: TJSONPair;
+  LName: string;
 begin
-  for var LPair in ASource do
+  for LPair in ASource do
   begin
-    const LName = LPair.JsonString.Value;
+    LName := LPair.JsonString.Value;
     if SameText(LName, TS_FIELD) then
       Continue;
 
@@ -274,14 +278,16 @@ begin
 
   TMARSActivation.RegisterInvokeError(
     procedure (const AActivation: IMARSActivation; const AException: Exception; var AHandled: Boolean)
+    var
+      LResourceName, LMethodName: string;
     begin
       if not BuiltInEntryRequired(AActivation) then
         Exit;
 
-      var LResourceName := '';
+      LResourceName := '';
       if Assigned(AActivation.Resource) then
         LResourceName := AActivation.Resource.Name;
-      var LMethodName := '';
+      LMethodName := '';
       if Assigned(AActivation.Method) then
         LMethodName := AActivation.Method.Name
       else if not Assigned(AActivation.Resource) then
@@ -368,36 +374,40 @@ begin
 end;
 
 function TMARSReqRespLoggerJSON.CurrentFileName: string;
+var
+  LName, LExt, LBase: string;
 begin
-  var LName := FFileName;
+  LName := FFileName;
   if FDailyRotation then
   begin
-    const LExt = ExtractFileExt(LName);
-    const LBase = ChangeFileExt(LName, '');
+    LExt := ExtractFileExt(LName);
+    LBase := ChangeFileExt(LName, '');
     LName := LBase + '-' + FormatDateTime('yyyymmdd', Now) + LExt;
   end;
   Result := TPath.Combine(FFolder, LName);
 end;
 
 procedure TMARSReqRespLoggerJSON.DeleteExpiredFiles;
+var
+  LExt, LPrefix, LFile, LName, LDay: string;
+  LOldest, LDate: TDateTime;
 begin
   if (FRetentionDays <= 0) or not FDailyRotation then
     Exit;
 
-  const LExt = ExtractFileExt(FFileName);
-  const LPrefix = ChangeFileExt(FFileName, '') + '-';
-  const LOldest = IncDay(Date, -FRetentionDays);
+  LExt := ExtractFileExt(FFileName);
+  LPrefix := ChangeFileExt(FFileName, '') + '-';
+  LOldest := IncDay(Date, -FRetentionDays);
   try
-    for var LFile in TDirectory.GetFiles(FFolder) do
+    for LFile in TDirectory.GetFiles(FFolder) do
     begin
       // only <name>-yyyymmdd<ext>: other files of the folder are not ours
-      const LName = TPath.GetFileName(LFile);
+      LName := TPath.GetFileName(LFile);
       if (Length(LName) <> Length(LPrefix) + 8 + Length(LExt))
         or not StartsText(LPrefix, LName) or not EndsText(LExt, LName) then
         Continue;
 
-      const LDay = Copy(LName, Length(LPrefix) + 1, 8);
-      var LDate: TDateTime;
+      LDay := Copy(LName, Length(LPrefix) + 1, 8);
       if not TryEncodeDate(StrToIntDef(Copy(LDay, 1, 4), 0), StrToIntDef(Copy(LDay, 5, 2), 0),
         StrToIntDef(Copy(LDay, 7, 2), 0), LDate) then
         Continue;
@@ -415,8 +425,11 @@ begin
 end;
 
 procedure TMARSReqRespLoggerJSON.EnsureWriter;
+var
+  LFile: string;
+  LStream: TFileStream;
 begin
-  const LFile = CurrentFileName;
+  LFile := CurrentFileName;
   if Assigned(FWriter) and SameText(LFile, FCurrentFile) then
     Exit;
 
@@ -429,7 +442,6 @@ begin
   // Open with a share mode that allows OTHER processes (Grafana Alloy/Promtail,
   // editors, "type"/Get-Content) to READ the file while we keep writing to it.
   // fmShareDenyWrite => readers allowed, other writers denied.
-  var LStream: TFileStream;
   if TFile.Exists(LFile) then
   begin
     LStream := TFileStream.Create(LFile, fmOpenReadWrite or fmShareDenyWrite);
@@ -496,21 +508,25 @@ end;
 
 procedure TMARSReqRespLoggerJSON.LogValue(const AFields: TArray<TLogField>;
   const AData: TValue; const AMessage: string);
+var
+  LTimeStamp: string;
+  LEntry: TJSONObject;
+  LField: TLogField;
+  LData: TJSONValue;
 begin
   // RFC3339 / ISO8601 UTC timestamp with milliseconds (Grafana-friendly)
-  const LTimeStamp = FormatDateTime('yyyy-mm-dd"T"hh:nn:ss.zzz"Z"', TTimeZone.Local.ToUniversalTime(Now));
+  LTimeStamp := FormatDateTime('yyyy-mm-dd"T"hh:nn:ss.zzz"Z"', TTimeZone.Local.ToUniversalTime(Now));
 
-  var LEntry := TJSONObject.Create;
+  LEntry := TJSONObject.Create;
   try
     LEntry.AddPair(TS_FIELD, LTimeStamp);
 
-    for var LField in AFields do
+    for LField in AFields do
       if not SameText(LField.Name, TS_FIELD) then
         LEntry.WriteStringValue(LField.Name, LField.Value);
 
     if not AData.IsEmpty then
     begin
-      var LData: TJSONValue;
       if AData.IsObject and (AData.AsObject is TJSONValue) then
         LData := TJSONValue(AData.AsObject).Clone as TJSONValue
       else
@@ -539,8 +555,10 @@ begin
 end;
 
 procedure TMARSReqRespLoggerJSON.WriteLine(const AEntry: TJSONObject);
+var
+  LLine: string;
 begin
-  const LLine = AEntry.ToJSON;
+  LLine := AEntry.ToJSON;
 
   FLock.Enter;
   try
@@ -566,11 +584,14 @@ begin
 end;
 
 class operator TLogField.Implicit(const ANameValueString: string): TLogField;
+var
+  LNameValue: string;
+  LIndex: Integer;
 begin
   Result := Default(TLogField);
 
-  var LNameValue := ANameValueString.Trim;
-  var LIndex := LNameValue.IndexOf(NAME_VALUE_DELIMITER);
+  LNameValue := ANameValueString.Trim;
+  LIndex := LNameValue.IndexOf(NAME_VALUE_DELIMITER);
   if LIndex = -1 then
     Exit;
   Result.Name := LNameValue.Substring(0, LIndex);

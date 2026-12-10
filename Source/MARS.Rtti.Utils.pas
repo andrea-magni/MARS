@@ -159,6 +159,8 @@ type
   procedure SetArrayLength(var AArray: TValue; const AArrayType: TRttiType; const ANewSize: PNativeInt);
 
   function StringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
+  // AValue.AsVariant: FPC converts only a TValue holding a Variant, this one the other kinds too
+  function TValueAsVariant(const AValue: TValue): Variant;
   // as StringToTValue, but a value that is not of the type raises EConvertError (i.e. 'abc' for an
   // integer, 'maybe' for a Boolean) instead of becoming its default; enumerations by name
   function StrictStringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
@@ -171,9 +173,31 @@ type
 implementation
 
 uses
-    System.StrUtils, System.DateUtils, System.Generics.Collections
+    System.StrUtils, System.DateUtils, System.Generics.Collections, System.Variants
   , MARS.Core.Utils
 ;
+
+function TValueAsVariant(const AValue: TValue): Variant;
+begin
+{$IFDEF FPC}
+  case AValue.Kind of
+    tkVariant: Result := AValue.AsVariant;
+    tkBool: Result := AValue.AsBoolean;
+    tkInteger, tkInt64, tkEnumeration: Result := AValue.AsInt64;
+    tkQWord: Result := AValue.AsUInt64;
+    tkFloat:
+      if (AValue.TypeInfo = TypeInfo(TDateTime)) or (AValue.TypeInfo = TypeInfo(TDate)) or (AValue.TypeInfo = TypeInfo(TTime)) then
+        Result := VarFromDateTime(AValue.AsExtended)
+      else
+        Result := AValue.AsExtended;
+    tkUnknown: Result := Unassigned;
+  else
+    Result := AValue.AsString;
+  end;
+{$ELSE}
+  Result := AValue.AsVariant;
+{$ENDIF}
+end;
 
 function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
 begin
@@ -229,6 +253,7 @@ var
   LAccept: Boolean;
   LJSONName: string;
   LAssignedValuesField: TRttiField;
+  LAssignedValuesValue: TValue;
   LAssignedValues: TArray<string>;
   LValue: TValue;
 
@@ -289,7 +314,11 @@ begin
     end;
   end;
   if Assigned(LAssignedValuesField) then
-    LAssignedValuesField.SetValue(LRecordInstance, TValue.From<TArray<string>>(LAssignedValues));
+  begin
+    // the type of the field: FPC specializes TArray<string> once per unit, From<> would not match
+    TValue.Make(@LAssignedValues, LAssignedValuesField.FieldType.Handle, LAssignedValuesValue);
+    LAssignedValuesField.SetValue(LRecordInstance, LAssignedValuesValue);
+  end;
 end;
 
 function StringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
@@ -300,6 +329,9 @@ begin
   begin
     case ADesiredType.TypeKind of
       tkInt64: Result := StrToInt64Def(AString, 0);
+{$IFDEF FPC}
+      tkQWord: Result := TValue.From<UInt64>(StrToQWordDef(AString, 0)); // FPC: UInt64
+{$ENDIF}
       tkInteger: Result := StrToIntDef(AString, 0);
       tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}: begin
         if SameText(ADesiredType.Name, 'Boolean') then
@@ -344,6 +376,9 @@ function StrictStringToTValue(const AString: string; const ADesiredType: TRttiTy
 var
   LInteger: Integer;
   LInt64: Int64;
+{$IFDEF FPC}
+  LQWord: QWord;
+{$ENDIF}
   LFloat: Double;
   LBoolean: Boolean;
   LDate: TDateTime;
@@ -373,6 +408,13 @@ begin
         Result := LInt64
       else
         Invalid('an integer');
+{$IFDEF FPC}
+    tkQWord: // FPC: UInt64
+      if TryStrToQWord(AString, LQWord) then
+        Result := TValue.From<UInt64>(LQWord)
+      else
+        Invalid('an integer');
+{$ENDIF}
     tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
       if SameText(ADesiredType.Name, 'Boolean') then
       begin

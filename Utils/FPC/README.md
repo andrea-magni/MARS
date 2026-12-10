@@ -119,8 +119,12 @@ A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides 
 `{$I MARS.FPC.RTTI.inc}` after its interface uses clause (without method RTTI the runner finds no tests), and no
 inline variables.
 
-So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters` and `Tests.Routes`, 112 tests, all passing. In `Tests.DefaultEngine.Resources` (used by `Tests.Routes`) the FireDAC resources are
-under `{$IFDEF MARS_FIREDAC}`.
+So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, `Tests.DefaultEngine.Definition`,
+`Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT` and `Tests.JSONFloat`:
+236 tests, 234 passing, 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
+no JOSE). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
+`{$IFNDEF FPC}`. `Tests.MARSParameters` waits: its INI texts are Delphi multiline strings (`'''`), which FPC
+does not have.
 
 ## Writing code that builds with both
 
@@ -143,19 +147,33 @@ under `{$IFDEF MARS_FIREDAC}`.
   a `TValue` holding a Variant; an Integer does not read back as `TDateTime` (`TValue.From<TDateTime>(0)`).
 - `Boolean` has its own type kind, `tkBool`: next to `tkEnumeration` write `{$IFDEF FPC}, tkBool{$ENDIF}`.
 - `SplitString('')` gives `['']` (Delphi: an empty array).
+- `UInt64` has its own type kind, `tkQWord`. `TArray<string>` is a different type in each unit that specializes it:
+  `TValue.Make` with the `PTypeInfo` of the field, not `TValue.From<TArray<string>>`.
+- `TObject.Create` has no RTTI: a class without a constructor of its own is created with `AClass.Create`.
+- `TJSONNumber` descends from `TJSONString` (`is TJSONString` is True for a number) and has no
+  `Create(Currency)` (the `Int64` overload rounds it). `TryGetValue<TJSONBool>` may accept a string: `FindValue`
+  and `is`.
+- `TMonitor` needs an implementation installed (`System.MonitorSupport`, used by `MARS.FPC.Compat`), or `Enter`
+  calls nil.
+- `#$xx` literals above `#$7F` in a `RawByteString` go through a code page conversion: build bytes from hex.
+- The names of the types: `UnicodeString` and `LongInt`, not `string` and `Integer`.
+- No multiline strings (`'''`); `TStreamWriter` is in `Fcl.Streams.Extra`; a generic in the interface cannot call
+  a routine declared in the implementation only.
 - Worked around in MARS, bugs of FPC to report: `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
   JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
   `MARS.Core.JSON` replaces it, so a unit calling it uses `MARS.Core.JSON`. `TRttiMethod.Invoke` does not dispatch
   a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `Dispatched` in
-  `MARS.Core.Activation` picks the override of the class of the instance.
+  `MARS.Core.Activation` picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
+  with the 32-bit `StrToInt` (a `{$IF SIZEOF(Char)=2}` that is never true): `JSONNumberAsInt64` of
+  `MARS.Core.JSON`.
 
 ## What is left
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs three test units, all passing (see "Tests"). Next: the other
-   units, which use about 650 inline variables (FPC has none) and, most of them, `Tests.Client.TestServer`
-   (WebBroker host, FireDAC resources). To understand:
+1. **Tests under FPC.** `MARSTests.dpr` runs ten test units (see "Tests"). Next: `Tests.MARSParameters` (its
+   multiline strings), `Tests.DefaultEngine` and `Tests.Activation` (Indy, WebBroker, Delphi.Mocks), then the units
+   using `Tests.Client.TestServer` (WebBroker host, FireDAC resources). To understand:
    - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
      `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
