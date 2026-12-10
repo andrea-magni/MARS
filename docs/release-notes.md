@@ -12,6 +12,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Fixed**
 
+- DCS on macOS: a server restarted soon on the same port listened on IPv6 only (`127.0.0.1` refused); the listening sockets now set `SO_REUSEADDR` ([#373](https://github.com/andrea-magni/MARS/issues/373))
 - DCS server: with its port in use, `Active := True` succeeded and the server listened on nothing; now it raises `EMARSDCSServerException` ([#372](https://github.com/andrea-magni/MARS/issues/372))
 - Net and Http clients: a custom header with an empty value (`X-Probe=`) was sent empty on macOS instead of removed ([#371](https://github.com/andrea-magni/MARS/issues/371))
 - Configuration: an `[Include]` with a Windows path separator (`Base=..\BaseConfiguration.ini`, as in the docs) failed on Linux and macOS; now `\` is a path separator there too ([#370](https://github.com/andrea-magni/MARS/issues/370))

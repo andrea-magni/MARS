@@ -961,6 +961,9 @@ begin
 
       TSocketAPI.SetNonBlock(LListenSocket, True);
       TSocketAPI.SetReUsePort(LListenSocket, True);
+      // MARS: SetReUsePort does nothing on macOS; without SO_REUSEADDR a restarted server cannot
+      // bind its port while the connections of the previous one are in TIME_WAIT (#373)
+      TSocketAPI.SetReUseAddr(LListenSocket, True);
 
       if (LAddrInfo.ai_family = AF_INET6) then
         TSocketAPI.SetSockOpt<Integer>(LListenSocket, IPPROTO_IPV6, IPV6_V6ONLY, 1);
