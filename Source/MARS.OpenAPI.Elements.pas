@@ -26,6 +26,8 @@ uses
 , MARS.Core.Application.Interfaces
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 const
   OPENAPI_ELEMENTS_VERSION = '9.0.28';
   OPENAPI_ELEMENTS_SCRIPT = 'https://unpkg.com/@stoplight/elements@' + OPENAPI_ELEMENTS_VERSION + '/web-components.min.js';

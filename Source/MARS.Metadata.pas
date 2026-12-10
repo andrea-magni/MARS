@@ -8,7 +8,7 @@ unit MARS.Metadata;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections, System.Rtti
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti
 ;
 
 type
@@ -420,16 +420,20 @@ end;
 { TMARSPathItemMetadata }
 
 function TMARSPathItemMetadata.GetFullAuthorization: string;
+var
+  LParent: string;
+  LItems: TArray<string>;
+  LItem: string;
 begin
   Result := Authorization;
   if Assigned(Parent) and (Parent is TMARSPathItemMetadata) then
   begin
-    var LParent := TMARSPathItemMetadata(Parent).FullAuthorization;
+    LParent := TMARSPathItemMetadata(Parent).FullAuthorization;
     // as TMARSActivation: a [PermitAll] above does not waive what this item declares (#307)
     if Authorization <> '' then
     begin
-      var LItems: TArray<string> := [];
-      for var LItem in LParent.Split([','], TStringSplitOptions.ExcludeEmpty) do
+      LItems := [];
+      for LItem in LParent.Split([','], TStringSplitOptions.ExcludeEmpty) do
         if not SameText(LItem.Trim, 'PermitAll') then
           LItems := LItems + [LItem];
       LParent := SmartConcat(LItems);

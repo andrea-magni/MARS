@@ -72,11 +72,19 @@ class function TMARSConstructorInfo.DefaultConstructorFunc(const AResource: TCla
 begin
   Result :=
     function(const AContext: TValue): TObject
+    var
+      LConstructor: TRttiMethod;
     begin
       if AResource.InheritsFrom(TDataModule) then
         Result := TDataModuleClass(AResource).Create(nil)
       else
-        Result := TRttiHelper.FindParameterLessConstructor(AResource).Invoke(AResource, []).AsObject;
+      begin
+        LConstructor := TRttiHelper.FindParameterLessConstructor(AResource);
+        if Assigned(LConstructor) then
+          Result := LConstructor.Invoke(AResource, []).AsObject
+        else // FPC: TObject.Create has no RTTI, a class without a constructor of its own
+          Result := AResource.Create;
+      end;
     end;
 end;
 

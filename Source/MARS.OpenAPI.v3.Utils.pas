@@ -5,7 +5,7 @@ interface
 {$I MARS.inc}
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo, MARS.Rtti.Utils
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo, MARS.Rtti.Utils
 , MARS.OpenAPI.v3
 , MARS.Core.Engine.Interfaces
 , MARS.Core.Application.Interfaces
@@ -57,7 +57,7 @@ type
 implementation
 
 uses
-  StrUtils, System.JSON
+  System.StrUtils, System.JSON
 , MARS.Core.Registry.Utils, MARS.Core.URL, MARS.Utils.JWT, MARS.Core.Utils
 , MARS.Metadata.Reader, MARS.Metadata.Attributes
 , MARS.Core.MediaType, MARS.Core.JSON
@@ -169,8 +169,10 @@ end;
 procedure FillTokenSchema(const ASchema: TSchema);
 
   procedure Add(const AName, AType, ADescription: string; const AFormat: string = '');
+  var
+    LProperty: TSchema;
   begin
-    var LProperty := ASchema.GetProperty(AName);
+    LProperty := ASchema.GetProperty(AName);
     LProperty.SetType(AType);
     LProperty.description := ADescription;
     LProperty.format := AFormat;
@@ -239,12 +241,14 @@ end;
 
 function TOpenAPIHelper.ApplyMetaResult(const AMethodMetadata: TMARSMethodMetadata;
   const ASchema: TSchema; const AMediaType: string): Boolean;
+var
+  LType: TRttiType;
 begin
   Result := False;
   // not set, or a name that cannot be found: the declared type (never a broken document)
   if not Assigned(AMethodMetadata.ResultType) or not IsJSONMediaType(AMediaType) then
     Exit;
-  var LType := AMethodMetadata.ResultType;
+  LType := AMethodMetadata.ResultType;
 
   if AMethodMetadata.ResultIsArray then
   begin
@@ -319,39 +323,43 @@ end;
 
 class procedure TOpenAPIHelper.FillSchemaForObjectOrRecord(
   const ASchema: TSchema; const AType: TRttiType; const AddTo: TOpenAPI);
+var
+  LTypeDescriptionAttr, LDescriptionAttr: OAPIDescriptionAttribute;
+  LMember: TRttiMember;
+  LMemberType: TRttiType;
+  LJSONName: string;
+  LJSONNameAttr: JSONNameAttribute;
+  LProperty: TSchema;
 begin
       ASchema.SetType('object');
       ASchema.description := 'Schema for type ' + AType.QualifiedName;
 
-      var LTypeDescriptionAttr := AType.GetAttribute<OAPIDescriptionAttribute>;
+      LTypeDescriptionAttr := AType.GetAttribute<OAPIDescriptionAttribute>;
       if Assigned(LTypeDescriptionAttr) then
         ASchema.description := LTypeDescriptionAttr.Value;
 
-      for var LMember in AType.GetPropertiesAndFields do
+      for LMember in AType.GetPropertiesAndFields do
       begin
         if (LMember.Visibility < TMemberVisibility.mvPublic) or (not LMember.IsReadable) then
           Continue;
         // not data (events, interfaces, pointers, class references): never on the wire (#276)
-        var LMemberType := LMember.GetRttiType;
+        LMemberType := LMember.GetRttiType;
         if not Assigned(LMemberType)
           or (LMemberType.TypeKind in [tkMethod, tkInterface, tkPointer, tkClassRef, tkProcedure]) then
           Continue;
 
         // the schema describes the JSON: a member left out of it (JSONName('')) is not a property,
         // whatever its YAML name (a property named "" leaked its schema, #149)
-        var LJSONName := LMember.Name;
-        LMember.HasAttribute<JSONNameAttribute>(
-          procedure (AAttr: JSONNameAttribute)
-          begin
-            LJSONName := AAttr.Name;
-          end
-        );
+        LJSONName := LMember.Name;
+        LJSONNameAttr := LMember.GetAttribute<JSONNameAttribute>;
+        if Assigned(LJSONNameAttr) then
+          LJSONName := LJSONNameAttr.Name;
         if LJSONName = '' then
           Continue;
 
         if Assigned(AddTo) then
         begin
-          var LProperty := ASchema.GetProperty(LJSONName);
+          LProperty := ASchema.GetProperty(LJSONName);
           // a dataset member: its rows, inline (no schema named after its class, #276)
           if IsDataSetType(LMember.GetRttiType) then
           begin
@@ -362,7 +370,7 @@ begin
           else
             LProperty.SetType(LMember.GetRttiType, AddTo);
 
-          var LDescriptionAttr := LMember.GetAttribute<OAPIDescriptionAttribute>;
+          LDescriptionAttr := LMember.GetAttribute<OAPIDescriptionAttribute>;
           if Assigned(LDescriptionAttr) then
             LProperty.description := LDescriptionAttr.Value;
 
@@ -437,7 +445,7 @@ var
   LType: TRttiType;
 begin
   LType := AType;
-  if LType.IsObjectOfType<TStream> or LType.IsDynamicArrayOf<Byte> then
+  if (LType.IsObjectOfType<TStream>) or LType.IsDynamicArrayOf<Byte> then
     Result := TMediaType.APPLICATION_OCTET_STREAM
   else if (LType.Handle = TypeInfo(TFormParam)) or LType.IsDynamicArrayOf<TFormParam>(False) then
     Result := TMediaType.MULTIPART_FORM_DATA
@@ -452,6 +460,7 @@ function TOpenAPIHelper.MARSDataTypeToOpenAPIType(
 var
   LPrimitiveType: Boolean;
   LElementType: TRttiType;
+  LQualifiedName: string;
 begin
 
 {
@@ -471,15 +480,21 @@ begin
 }
 
   Result := AType.Name;
+  LQualifiedName := AType.QualifiedName;
+  {$IFDEF FPC}
+  if not LQualifiedName.Contains('.') then // FPC: the types of System have no unit name
+    LQualifiedName := 'System.' + LQualifiedName;
+  {$ENDIF}
 
-  if IndexStr(AType.QualifiedName, ['System.TDate', 'System.TDateTime', 'System.TTime']) <> -1 then
+  // Free Pascal names string UnicodeString
+  if IndexStr(LQualifiedName, ['System.TDate', 'System.TDateTime', 'System.TTime', 'System.UnicodeString']) <> -1 then
     Result := 'string';
-  if IndexStr(AType.QualifiedName, [
+  if IndexStr(LQualifiedName, [
       'System.Integer', 'System.Int64', 'System.UInt64', 'System.Int32', 'System.UInt32'
     ,  'System.SmallInt', 'System.LongInt', 'System.Word', 'System.LongWord'
     ]) <> -1 then
     Result := 'integer'; //AM TODO format !
-  if IndexStr(AType.QualifiedName, ['System.Currency', 'System.Single', 'System.Double', 'System.Extended']) <> -1 then
+  if IndexStr(LQualifiedName, ['System.Currency', 'System.Single', 'System.Double', 'System.Extended']) <> -1 then
     Result := 'number'; //AM TODO format
 
   LPrimitiveType := IndexText(Result.ToLower, ['string', 'integer', 'boolean', 'number']) <> -1;
@@ -509,28 +524,35 @@ procedure TOpenAPIHelper.ReadApplication(const AApplicationMetadata: TMARSApplic
 begin
   AApplicationMetadata.ForEachResource(
     procedure (AResourceMetadata: TMARSResourceMetadata)
+    var
+      LResourceDescription, LResourceSummary: string;
+      LResourceType: TRttiType;
+      LDescriptionAttr: OAPIDescriptionAttribute;
+      LSummaryAttr: OAPISummaryAttribute;
+      LTagExists: Boolean;
+      LTag: TTag;
     begin
       if not AResourceMetadata.Visible then
         Exit;
 
       // routes (MARS.Core.Routes) have no RTTI type: Summary and Description only
-      var LResourceDescription := AResourceMetadata.Description;
-      var LResourceSummary := AResourceMetadata.Summary;
-      const LResourceType = AResourceMetadata.RttiType;
+      LResourceDescription := AResourceMetadata.Description;
+      LResourceSummary := AResourceMetadata.Summary;
+      LResourceType := AResourceMetadata.RttiType;
       if Assigned(LResourceType) then
       begin
-        const LDescriptionAttr = LResourceType.GetAttribute<OAPIDescriptionAttribute>;
+        LDescriptionAttr := LResourceType.GetAttribute<OAPIDescriptionAttribute>;
         if Assigned(LDescriptionAttr) then
           LResourceDescription := LDescriptionAttr.Value;
 
-        const LSummaryAttr = LResourceType.GetAttribute<OAPISummaryAttribute>;
+        LSummaryAttr := LResourceType.GetAttribute<OAPISummaryAttribute>;
         if Assigned(LSummaryAttr) then
           LResourceSummary := LSummaryAttr.Value;
       end;
 
       // one tag for each name (a resource and a group of routes may share a path)
-      var LTagExists := False;
-      for var LTag in tags do
+      LTagExists := False;
+      for LTag in tags do
         if SameText(LTag.name, TagOf(AResourceMetadata)) then
           LTagExists := True;
       if not LTagExists then
@@ -539,6 +561,7 @@ begin
       AResourceMetadata.ForEachMethod(
         procedure (AMethodMetadata: TMARSMethodMetadata)
         var
+          LMethod: TRttiMethod;
           LPath: TPathItem;
           LOperation: TOperation;
         begin
@@ -549,7 +572,7 @@ begin
           if SameText(AMethodMetadata.HttpMethodLowerCase, 'query') and not SupportsQueryOperation then
             Exit;
 
-          const LMethod = AMethodMetadata.RttiMethod;
+          LMethod := AMethodMetadata.RttiMethod;
 
           LPath := GetPath(TMARSURL.CombinePath([AResourceMetadata.Path, AMethodMetadata.Path], True, False));
 
@@ -557,11 +580,11 @@ begin
           LPath.summary := AResourceMetadata.Name + ' resource';
           if Assigned(LMethod) then
           begin
-            const LDescriptionAttr = LMethod.GetAttribute<OAPIDescriptionAttribute>;
+            LDescriptionAttr := LMethod.GetAttribute<OAPIDescriptionAttribute>;
             if Assigned(LDescriptionAttr) then
               LPath.description := LDescriptionAttr.Value;
 
-            const LSummaryAttr = LMethod.GetAttribute<OAPISummaryAttribute>;
+            LSummaryAttr := LMethod.GetAttribute<OAPISummaryAttribute>;
             if Assigned(LSummaryAttr) then
               LPath.summary := LSummaryAttr.Value;
           end
@@ -652,23 +675,39 @@ end;
 procedure TOpenAPIHelper.ReadOperation(const AOperation: TOperation;
   const AResourceMetadata: TMARSResourceMetadata;
   const AMethodMetadata: TMARSMethodMetadata);
+var
+  LDescriptionAttr: OAPIDescriptionAttribute;
+  LMethodSummary: string;
+  LMethod: TRttiMethod;
+  LSummaryAttr: OAPISummaryAttribute;
+  LConsumes: string;
+  LRequestBody: TRequestBody;
+  LMediaType: string;
+  LContent: TMediaTypeObj;
+  LHasFormParams: Boolean;
+  LParamMD: TMARSRequestParamMetadata;
+  LProperty: TSchema;
+  LResponse: TResponse;
+  LSchema: TSchema;
+  LDenyAll, LPermitAll, LAuthenticated, LNeedsToken: Boolean;
+  LRoles, LScopes: TArray<string>;
+  LItem: string;
 begin
-  var LMethodSummary := StringFallback([AMethodMetadata.Summary, AMethodMetadata.Description, AMethodMetadata.Name]);
+  LMethodSummary := StringFallback([AMethodMetadata.Summary, AMethodMetadata.Description, AMethodMetadata.Name]);
 
   AOperation.operationId := AMethodMetadata.Name;
   AOperation.summary := LMethodSummary;
   AOperation.description := AMethodMetadata.Description;
   AOperation.tags := [TagOf(AResourceMetadata)];
 
-  var LDescriptionAttr: OAPIDescriptionAttribute;
-  const LMethod = AMethodMetadata.RttiMethod;
+  LMethod := AMethodMetadata.RttiMethod;
   if Assigned(LMethod) then // routes (MARS.Core.Routes) have no RTTI method
   begin
     LDescriptionAttr := LMethod.GetAttribute<OAPIDescriptionAttribute>;
     if Assigned(LDescriptionAttr) then
       AOperation.description := LDescriptionAttr.Value;
 
-    var LSummaryAttr := LMethod.GetAttribute<OAPISummaryAttribute>;
+    LSummaryAttr := LMethod.GetAttribute<OAPISummaryAttribute>;
     if Assigned(LSummaryAttr) then
       AOperation.summary := LSummaryAttr.Value;
   end;
@@ -676,22 +715,24 @@ begin
   AMethodMetadata.ForEachParameter(
     procedure (AParam: TMARSRequestParamMetadata)
     var
+      LParam: TParameter;
+      LParameter: TRttiObject;
       LIn: string;
     begin
       LIn := MARSKindToOpenAPIKind(AParam.Kind);
       if IndexText(LIn, ['query', 'header', 'path', 'cookie']) <> -1 then
       begin
-        var LParam := AOperation.AddParameter(AParam.Name, LIn);
+        LParam := AOperation.AddParameter(AParam.Name, LIn);
         LParam.description := AParam.Description;
         LParam.schema.SetType(AParam.DataTypeRttiType, Self);
         LParam.required := AParam.Required;
 
         // path params coming from the resource's [Path] (e.g. '{id}', '{*}') have no method
         // parameter; the ones of fields and properties of the resource have their member
-        const LParameter = AParam.RttiObject;
+        LParameter := AParam.RttiObject;
         if Assigned(LParameter) then
         begin
-          var LDescriptionAttr := LParameter.GetAttribute<OAPIDescriptionAttribute>;
+          LDescriptionAttr := LParameter.GetAttribute<OAPIDescriptionAttribute>;
           if Assigned(LDescriptionAttr) then
             LParam.description := LDescriptionAttr.Value;
 
@@ -707,7 +748,7 @@ begin
     end);
 
   // REQUEST BODY
-  var LConsumes := AMethodMetadata.Consumes;
+  LConsumes := AMethodMetadata.Consumes;
   if LConsumes = '' then
     LConsumes := DefaultRequestMediaType(AMethodMetadata)
   // a Consumes inherited from the resource alone is not a body: a body parameter, form
@@ -719,20 +760,20 @@ begin
     LConsumes := '';
   if LConsumes <> '' then
   begin
-    var LRequestBody := AOperation.requestBody;
+    LRequestBody := AOperation.requestBody;
     LRequestBody.description := 'Request body';
-    for var LMediaType in LConsumes.Split([',']) do
+    for LMediaType in LConsumes.Split([',']) do
     begin
-      var LContent := LRequestBody.AddContent(LMediaType);
+      LContent := LRequestBody.AddContent(LMediaType);
 
       // x-www-form-urlencoded
       if LMediaType = TMediaType.APPLICATION_FORM_URLENCODED_TYPE then
       begin
         LContent.schema.SetType('object');
-        var LHasFormParams := False;
-        for var LParamMD in AMethodMetadata.ParametersByKind('FormParam') do
+        LHasFormParams := False;
+        for LParamMD in AMethodMetadata.ParametersByKind('FormParam') do
         begin
-          var LProperty := LContent.schema.GetProperty(LParamMD.Name);
+          LProperty := LContent.schema.GetProperty(LParamMD.Name);
           LProperty.description := LParamMD.Description;
           LProperty.SetType(LParamMD.DataTypeRttiType, Self);
 
@@ -750,7 +791,7 @@ begin
         if not LHasFormParams and (Length(AMethodMetadata.ParametersByKind('BodyParam')) = 0) then
           ApplyMetaRequestBody(AMethodMetadata, LRequestBody, LContent);
         if not LHasFormParams then
-          for var LParamMD in AMethodMetadata.ParametersByKind('BodyParam') do
+          for LParamMD in AMethodMetadata.ParametersByKind('BodyParam') do
           begin
 //            if LParamMD.DataTypeRttiType.Name = 'TArray<MARS.Core.Utils.TFormParam>' then
 //            begin
@@ -773,7 +814,7 @@ begin
       end
       else // all other request body types
       begin
-        var LParamMD := AMethodMetadata.ParameterByKind('BodyParam');
+        LParamMD := AMethodMetadata.ParameterByKind('BodyParam');
         if Assigned(LParamMD) then
         begin
           SetContentSchema(LContent.schema, LMediaType, LParamMD.DataTypeRttiType);
@@ -797,27 +838,27 @@ begin
 
   // a [Required] body parameter
   if LConsumes <> '' then
-    for var LParamMD in AMethodMetadata.ParametersByKind('BodyParam') do
+    for LParamMD in AMethodMetadata.ParametersByKind('BodyParam') do
       if LParamMD.Required then
         AOperation.requestBody.required := True;
 
   // responses
-  var LResponse := AOperation.AddResponse('200');
+  LResponse := AOperation.AddResponse('200');
   LResponse.description := 'Successful response';
   // a procedure has no content
   if Assigned(AMethodMetadata.DataTypeRttiType) then
   begin
     // the declared type, or the shape the developer chose with [MetaResult] (#276)
-    for var LMediaType in AMethodMetadata.Produces.Split([',']) do
+    for LMediaType in AMethodMetadata.Produces.Split([',']) do
     begin
-      var LSchema := LResponse.AddContent(LMediaType).schema;
+      LSchema := LResponse.AddContent(LMediaType).schema;
       if not ApplyMetaResult(AMethodMetadata, LSchema, LMediaType) then
         SetContentSchema(LSchema, LMediaType, AMethodMetadata.DataTypeRttiType);
     end;
 
     if LResponse.content.Count = 0 then
     begin
-      var LSchema := LResponse.AddContent('*/*').schema;
+      LSchema := LResponse.AddContent('*/*').schema;
       if not ApplyMetaResult(AMethodMetadata, LSchema, '*/*') then
         SetContentSchema(LSchema, '*/*', AMethodMetadata.DataTypeRttiType);
     end;
@@ -828,11 +869,11 @@ begin
   // authorization
   // as TMARSActivation: a token is needed with roles or [Authenticated]; [PermitAll] then skips
   // the roles (any token: a requirement without scopes), alone it is public; DenyAll wins
-  var LDenyAll := False;
-  var LPermitAll := False;
-  var LAuthenticated := False;
-  var LRoles: TArray<string> := [];
-  for var LItem in AMethodMetadata.FullAuthorization.Split([','], TStringSplitOptions.ExcludeEmpty) do
+  LDenyAll := False;
+  LPermitAll := False;
+  LAuthenticated := False;
+  LRoles := [];
+  for LItem in AMethodMetadata.FullAuthorization.Split([','], TStringSplitOptions.ExcludeEmpty) do
     if SameText(LItem.Trim, 'DenyAll') then
       LDenyAll := True
     else if SameText(LItem.Trim, 'PermitAll') then
@@ -841,8 +882,8 @@ begin
       LAuthenticated := True
     else
       LRoles := LRoles + [LItem.Trim];
-  var LNeedsToken := LDenyAll or (Length(LRoles) > 0) or LAuthenticated;
-  var LScopes := LRoles;
+  LNeedsToken := LDenyAll or (Length(LRoles) > 0) or LAuthenticated;
+  LScopes := LRoles;
   if LDenyAll then
     LScopes := ['DenyAll']
   else if LPermitAll then

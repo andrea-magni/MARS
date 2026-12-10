@@ -30,7 +30,7 @@ type
 implementation
 
 uses
-    System.TypInfo, Generics.Collections, System.JSON
+    System.TypInfo, System.Generics.Collections, System.JSON
   , MARS.Rtti.Utils
 ;
 

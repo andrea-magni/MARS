@@ -176,14 +176,17 @@ uses
 function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
-  Result := ATypeName.StartsWith('TList<System.Generics.Collections.TPair<System.string,');
+  Result := ATypeName.StartsWith('TList<System.Generics.Collections.TPair<System.string,')
+    {$IFDEF FPC}or (ATypeName.StartsWith('TList<') and ATypeName.Contains('.TPair<System.UnicodeString,')){$ENDIF};
 end;
 
 function IsDictionaryOfStringAndT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
   Result := ATypeName.StartsWith('TDictionary<System.string,')
-         or ATypeName.StartsWith('TObjectDictionary<System.string,');
+         or ATypeName.StartsWith('TObjectDictionary<System.string,')
+         {$IFDEF FPC}or ATypeName.StartsWith('TDictionary<System.UnicodeString,')
+         or ATypeName.StartsWith('TObjectDictionary<System.UnicodeString,'){$ENDIF};
 end;
 
 function IsObjectListOfT(const ATypeName: string): Boolean;
@@ -983,7 +986,18 @@ var
   LEnumeratorValue, LEnumeratorCurrentValue, LCurrentValue, LKeyValue, LValueValue: TValue;
   LEnumeratorObj: TObject;
   LPair: Pointer;
+  {$IFDEF FPC}
+  LObjectPair: TPair<string, TObject>;
+  {$ENDIF}
 begin
+  {$IFDEF FPC}
+  // the FPC collections have no RTTI for their methods: a typecast, valid for objects keyed by strings only
+  if not ADictionary.ClassName.StartsWith('TObjectDictionary<System.UnicodeString,') then
+    raise ENotSupportedException.Create('Free Pascal: only TObjectDictionary<string, T> can be enumerated, not ' + ADictionary.ClassName);
+  for LObjectPair in TDictionary<string, TObject>(ADictionary) do
+    ADoSomething(LObjectPair.Key, LObjectPair.Value);
+  Exit;
+  {$ENDIF}
   // highly inspired by https://en.delphipraxis.net/topic/2546-how-to-iterate-a-tdictionary-using-rtti-and-tvalue/
   // Thanks to Remy Lebeau
   if not Assigned(ADictionary) then
@@ -1068,12 +1082,21 @@ var
   LEnumeratorCurrentProperty: TRttiProperty;
   LEnumeratorValue, LEnumeratorCurrentValue, LCurrentValue: TValue;
   LEnumeratorObj: TObject;
+  {$IFDEF FPC}
+  LItem: TObject;
+  {$ENDIF}
 begin
   if not Assigned(AObjectList) then
     Exit;
   if not Assigned(ADoSomething) then
     Exit;
 
+  {$IFDEF FPC}
+  // the FPC collections have no RTTI for their methods: any TObjectList<T> is a TList<TObject> in memory
+  for LItem in TList<TObject>(AObjectList) do
+    ADoSomething(LItem);
+  Exit;
+  {$ENDIF}
   LObjectListType := TRttiContext.Create.GetType(AObjectList.ClassType);
   LGetEnumeratorMethod := LObjectListType.GetMethod('GetEnumerator');
   LEnumeratorValue := LGetEnumeratorMethod.Invoke(AObjectList, []);

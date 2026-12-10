@@ -8,7 +8,7 @@ unit MARS.Metadata.Attributes;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 , MARS.Core.Attributes
 ;
 
@@ -168,7 +168,8 @@ begin
   if LName <> '' then
   begin
     LContext := TRttiContext.Create;
-    Result := LContext.FindType(LName);
+    // shortcut: FPC has no TRttiContext.FindType, so types named by string in metadata attributes are not documented there
+    Result := {$IFDEF FPC}nil{$ELSE}LContext.FindType(LName){$ENDIF};
   end;
 end;
 
@@ -189,7 +190,7 @@ var
   LContext: TRttiContext;
 begin
   LContext := TRttiContext.Create;
-  Result := LContext.FindType(FTypeName);
+  Result := {$IFDEF FPC}nil{$ELSE}LContext.FindType(FTypeName){$ENDIF}; // FPC: no FindType, see above
 end;
 
 constructor MetadataBooleanAttribute.Create(AValue: Boolean);

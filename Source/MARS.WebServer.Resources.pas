@@ -8,11 +8,13 @@ unit MARS.WebServer.Resources;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections
+  System.SysUtils, System.Classes, System.Generics.Collections
 
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL, MARS.Core.Response
 , MARS.Core.Activation.Interfaces
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TFileSystemResource = class; // FWD
@@ -154,7 +156,7 @@ function AtLeastOneMatch(const ASample: string; const AValues: TStringList): Boo
 implementation
 
 uses
-  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}System.Types, IOUtils, Masks, StrUtils, NetEncoding
+  {$IFDEF MSWINDOWS}Winapi.Windows, {$ENDIF}System.Types, System.IOUtils, {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}, System.StrUtils, System.NetEncoding
 , MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 ;
 
@@ -169,11 +171,11 @@ begin
   Result := APath;
 {$IFDEF MSWINDOWS}
   // first call: required size, terminator included (0 = not found)
-  LLength := GetLongPathName(PChar(APath), nil, 0);
+  LLength := GetLongPathNameW(PChar(APath), nil, 0); // W: the FPC Windows API is the ANSI one
   if LLength = 0 then
     Exit;
   SetLength(LBuffer, LLength);
-  LLength := GetLongPathName(PChar(APath), PChar(LBuffer), LLength);
+  LLength := GetLongPathNameW(PChar(APath), PChar(LBuffer), LLength);
   if (LLength > 0) and (LLength < DWORD(Length(LBuffer))) then
     Result := Copy(LBuffer, 1, LLength);
 {$ENDIF}

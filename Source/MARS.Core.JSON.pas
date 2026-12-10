@@ -1189,7 +1189,18 @@ end;
 class procedure TJSONObjectHelper.ListOfPairOfStringAndTToJSON(
   const AJSON: TJSONObject; const AList: TObject;
   const AOptions: TMARSJSONSerializationOptions);
+{$IFDEF FPC}
+var
+  LPair: TPair<string, TObject>;
+{$ENDIF}
 begin
+  {$IFDEF FPC}
+  // shortcut: the FPC collections have no RTTI for their methods, a typecast valid for object values only
+  // (as TSchema.properties); a list of pairs with other values needs RTTI-free code of its own
+  for LPair in TList<TPair<string, TObject>>(AList) do
+    AJSON.AddPair(TJSONPair.Create(LPair.Key, TValueToJSONValue(LPair.Value, AOptions)));
+  Exit;
+  {$ENDIF}
   TRttiHelper.EnumerateListOfPairOf(AList,
     procedure (APair: TValue)
     var
