@@ -152,7 +152,7 @@ type
 implementation
 
 uses
-  System.StrUtils, System.Math, System.RegularExpressions;
+  System.StrUtils, System.Math, System.URegexpr; // TRegExpr: no PCRE library to load
 
 type
   TFixtureEntry = record
@@ -508,7 +508,7 @@ begin
       // as DUnitX: WillRaise wants that very class, WillRaiseDescendant accepts its descendants
       if Assigned(AClass) and ((AExact and (E.ClassType <> AClass)) or not (E is AClass)) then
         Fail(Format('Expected %s but %s was raised (%s) %s', [AClass.ClassName, E.ClassName, E.Message, AMessage]));
-      if (ARegex <> '') and not TRegEx.IsMatch(E.Message, ARegex) then
+      if (ARegex <> '') and not ExecRegExpr(ARegex, E.Message) then
         Fail(Format('Message [%s] does not match [%s] %s', [E.Message, ARegex, AMessage]));
       Exit;
     end;

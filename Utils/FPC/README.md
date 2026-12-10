@@ -120,11 +120,11 @@ A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides 
 inline variables.
 
 So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, `Tests.DefaultEngine.Definition`,
-`Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT` and `Tests.JSONFloat`:
-236 tests, 234 passing, 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
+`Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat` and
+`Tests.MARSParameters`: 263 tests, 261 passing, 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
 no JOSE). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
-`{$IFNDEF FPC}`. `Tests.MARSParameters` waits: its INI texts are Delphi multiline strings (`'''`), which FPC
-does not have.
+`{$IFNDEF FPC}`. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
+uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 
 ## Writing code that builds with both
 
@@ -157,7 +157,8 @@ does not have.
   calls nil.
 - `#$xx` literals above `#$7F` in a `RawByteString` go through a code page conversion: build bytes from hex.
 - The names of the types: `UnicodeString` and `LongInt`, not `string` and `Integer`.
-- No multiline strings (`'''`); `TStreamWriter` is in `Fcl.Streams.Extra`; a generic in the interface cannot call
+- A string literal assigned to a `TValue` is a `ShortString` (`TMARSParameters` stores it as `string`).
+- No multiline strings (`'''`: write lines joined with `sLineBreak`); `TStreamWriter` is in `Fcl.Streams.Extra`; a generic in the interface cannot call
   a routine declared in the implementation only.
 - Worked around in MARS, bugs of FPC to report: `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
   JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
@@ -171,8 +172,7 @@ does not have.
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs ten test units (see "Tests"). Next: `Tests.MARSParameters` (its
-   multiline strings), `Tests.DefaultEngine` and `Tests.Activation` (Indy, WebBroker, Delphi.Mocks), then the units
+1. **Tests under FPC.** `MARSTests.dpr` runs eleven test units (see "Tests"). Next: `Tests.DefaultEngine` and `Tests.Activation` (Indy, WebBroker, Delphi.Mocks), then the units
    using `Tests.Client.TestServer` (WebBroker host, FireDAC resources). To understand:
    - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
      `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).

@@ -111,6 +111,7 @@
         <DCCReference Include="Tests.Records.Types.pas"/>
         <DCCReference Include="Tests.FireDAC.pas"/>
         <DCCReference Include="Tests.JWT.pas"/>
+        <DCCReference Include="Tests.Utils.pas"/>
         <DCCReference Include="Tests.Data.pas"/>
         <DCCReference Include="Tests.Data.JSONArray.pas"/>
         <DCCReference Include="Tests.Client.pas"/>

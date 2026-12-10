@@ -462,6 +462,12 @@ var
   LKey: string;
 begin
   FindKey(AName, LKey); // an existing case-insensitive parameter keeps its spelling
+{$IFDEF FPC}
+  // FPC: a string literal assigned to a TValue is a ShortString
+  if Value.Kind in [tkSString, tkAString] then
+    FItems.AddOrSetValue(LKey, TValue.From<string>(Value.AsString))
+  else
+{$ENDIF}
   FItems.AddOrSetValue(LKey, Value);
   FTexts.Remove(LKey); // no longer the value read from text
 end;

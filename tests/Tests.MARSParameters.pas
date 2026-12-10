@@ -3,12 +3,14 @@ unit Tests.MARSParameters;
 interface
 
 uses
-  Classes, SysUtils, Rtti, Types, TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.Types, System.TypInfo
 , DUnitX.TestFramework
 , MARS.Utils.Parameters
 , MARS.Utils.Parameters.IniFile
 , MARS.Utils.Parameters.JSON
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('MARSParameters')]
@@ -19,28 +21,22 @@ type
     [ Test
 
     , TestCase('String'
-      , '''
-        {
-          "Value": "string"
-        }
-        |Value|string
-        ''', '|')
+      , '{' + sLineBreak +
+          '  "Value": "string"' + sLineBreak +
+          '}' + sLineBreak +
+          '|Value|string', '|')
 
     , TestCase('StringNumeric'
-      , '''
-        {
-          "Value": "123"
-        }
-        |Value|string
-        ''', '|')
+      , '{' + sLineBreak +
+          '  "Value": "123"' + sLineBreak +
+          '}' + sLineBreak +
+          '|Value|string', '|')
 
     , TestCase('Integer'
-      , '''
-        {
-          "Value": 123
-        }
-        |Value|Integer
-        ''', '|')
+      , '{' + sLineBreak +
+          '  "Value": 123' + sLineBreak +
+          '}' + sLineBreak +
+          '|Value|Integer', '|')
 
 //    , TestCase('Int64'
 //      , '''
@@ -51,45 +47,35 @@ type
 //        ''', '|')
 
     , TestCase('Double'
-      , '''
-        {
-          "Value": 123.45
-        }
-        |Value|Double
-        ''', '|')
+      , '{' + sLineBreak +
+          '  "Value": 123.45' + sLineBreak +
+          '}' + sLineBreak +
+          '|Value|Double', '|')
 
     , TestCase('Boolean'
-      , '''
-        {
-          "Value": true
-        }
-        |Value|Boolean
-        ''', '|')
+      , '{' + sLineBreak +
+          '  "Value": true' + sLineBreak +
+          '}' + sLineBreak +
+          '|Value|Boolean', '|')
     ]
     procedure LoadFromJSON(AJSONString: string; AMemberName: string; AMemberType: string);
 
     [ Test
 
     , TestCase('String'
-      , '''
-        [General]
-        Value=string
-        |General.Value|string
-        ''', '|')
+      , '[General]' + sLineBreak +
+          'Value=string' + sLineBreak +
+          '|General.Value|string', '|')
 
     , TestCase('StringNumeric'
-      , '''
-        [General]
-        Value="123"
-        |General.Value|string
-        ''', '|')
+      , '[General]' + sLineBreak +
+          'Value="123"' + sLineBreak +
+          '|General.Value|string', '|')
 
     , TestCase('Integer'
-      , '''
-        [General]
-        Value=123
-        |General.Value|Integer
-        ''', '|')
+      , '[General]' + sLineBreak +
+          'Value=123' + sLineBreak +
+          '|General.Value|Integer', '|')
 
 //    , TestCase('Int64'
 //      , '''
@@ -99,18 +85,14 @@ type
 //        ''', '|')
 
     , TestCase('Double'
-      , '''
-        [General]
-        Value=123.45
-        |General.Value|Double
-        ''', '|')
+      , '[General]' + sLineBreak +
+          'Value=123.45' + sLineBreak +
+          '|General.Value|Double', '|')
 
     , TestCase('Boolean'
-      , '''
-        [General]
-        Value=true
-        |General.Value|Boolean
-        ''', '|')
+      , '[General]' + sLineBreak +
+          'Value=true' + sLineBreak +
+          '|General.Value|Boolean', '|')
 
     ]
     procedure LoadFromINIFile(AIniFileContent: string; AMemberName: string; AMemberType: string);
@@ -154,50 +136,56 @@ implementation
 
 
 uses
-  IniFiles, IOUtils, StrUtils
+  System.IniFiles, System.IOUtils, System.StrUtils, System.Generics.Collections
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
-, MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.OpenAPI.v3, MARS.OpenAPI.v3.Utils
+, MARS.Core.Engine, MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces, MARS.OpenAPI.v3, MARS.OpenAPI.v3.Utils
 , MARS.Core.Utils
-, System.JSON, MARS.Core.JSON
+, System.JSON, MARS.Core.JSON, Tests.Utils
 ;
 
 { TMARSParametersFixture }
 
 procedure TMARSParametersFixture.CustomLoadFromJSON;
+var
+  JSONString: string;
+  LParameters: TMARSParameters;
+  LInteger1, LInteger2: Integer;
 begin
- const JSONString =
- '''
-   {
-        "CO_dataInizio": "20240101",
-        "iss": "Abracadabra",
-        "CO_dataFine": "22001231",
-        "idAzienda": "142",
-        "BackOffice": "false",
-        "CO_tipoSoggetto": "operatore",
-        "duration": 10.0,
-        "RE_dataFine": "22001231",
-        "idCliente": "232",
-        "RE_tipoSoggetto": "operatore",
-        "RE_idServizio": 117,
-        "exp": 1782056814,
-        "iat": 1781192814,
-        "Roles": "user",
-        "CO_idServizio": 391,
-        "RE_dataInizio": "20240101",
-        "idUtente": 142,
-        "UserName": "aaaaaaaaaa72410BBD7EAE05C72F4bbbbbbbbbb"
-    }
- ''';
+ JSONString :=
+ '  {' + sLineBreak +
+ '       "CO_dataInizio": "20240101",' + sLineBreak +
+ '       "iss": "Abracadabra",' + sLineBreak +
+ '       "CO_dataFine": "22001231",' + sLineBreak +
+ '       "idAzienda": "142",' + sLineBreak +
+ '       "BackOffice": "false",' + sLineBreak +
+ '       "CO_tipoSoggetto": "operatore",' + sLineBreak +
+ '       "duration": 10.0,' + sLineBreak +
+ '       "RE_dataFine": "22001231",' + sLineBreak +
+ '       "idCliente": "232",' + sLineBreak +
+ '       "RE_tipoSoggetto": "operatore",' + sLineBreak +
+ '       "RE_idServizio": 117,' + sLineBreak +
+ '       "exp": 1782056814,' + sLineBreak +
+ '       "iat": 1781192814,' + sLineBreak +
+ '       "Roles": "user",' + sLineBreak +
+ '       "CO_idServizio": 391,' + sLineBreak +
+ '       "RE_dataInizio": "20240101",' + sLineBreak +
+ '       "idUtente": 142,' + sLineBreak +
+ '       "UserName": "aaaaaaaaaa72410BBD7EAE05C72F4bbbbbbbbbb"' + sLineBreak +
+ '   }';
 
  TMARSParametersJSONReaderWriter.CustomLoadFunc :=
    function (const AParameters: TMARSParameters; const ASource: TJSONObject; const ASliceName: string): Boolean
+   var
+     LPair: TJSONPair;
+     LName: string;
+     LValue: TValue;
    begin
      Result := True; // inhibits default behavior
 
-     for var LPair in ASource do
+     for LPair in ASource do
      begin
-        var LName := AParameters.CombineSliceAndParamName(ASliceName, LPair.JsonString.Value);
-        var LValue: TValue := TValue.Empty;
+        LName := AParameters.CombineSliceAndParamName(ASliceName, LPair.JsonString.Value);
+        LValue := TValue.Empty;
 
         if LName.StartsWith('id') then
           LValue := StrToIntDef(ASource.ReadStringValue(LName, '0'), 0)
@@ -208,12 +196,12 @@ begin
    end;
   try
 
-    var LParameters := TMARSParameters.Create('Test');
+    LParameters := TMARSParameters.Create('Test');
     try
       LParameters.LoadFromJSON(JSONString);
 
-      var LInteger1 := LParameters.Values[ 'idCliente' ].AsInteger;
-      var LInteger2 := LParameters.Values[ 'idAzienda' ].AsInteger;
+      LInteger1 := LParameters.Values[ 'idCliente' ].AsInteger;
+      LInteger2 := LParameters.Values[ 'idAzienda' ].AsInteger;
 
       Assert.AreEqual(232, LInteger1, 'idCliente differs');
       Assert.AreEqual(142, LInteger2, 'idAzienda differs');
@@ -226,15 +214,21 @@ begin
 end;
 
 procedure TMARSParametersFixture.CustomSaveToJSON;
+var
+  LParameters: TMARSParameters;
+  LJSON: TJSONObject;
 begin
   TMARSParametersJSONReaderWriter.CustomSaveFunc :=
     function (const AParameters: TMARSParameters; const ADestination: TJSONObject): Boolean
+    var
+      LPair: TPair<string, TValue>;
+      LValue: TValue;
     begin
       Result := True; // inhibits default behavior
 
-      for var LPair in AParameters do
+      for LPair in AParameters do
       begin
-        var LValue := LPair.Value;
+        LValue := LPair.Value;
         if LValue.IsType<string> then
           LValue := LValue.AsString.ToUpper;
 
@@ -243,13 +237,13 @@ begin
     end;
   try
 
-    var LParameters := TMARSParameters.Create('Test');
+    LParameters := TMARSParameters.Create('Test');
     try
      LParameters.Values[ 'idCliente' ] := 232;
      LParameters.Values[ 'idAzienda' ] := 142;
      LParameters.Values[ 'myString' ] := 'Andrea';
 
-      var LJSON := LParameters.SaveToJSON;
+      LJSON := LParameters.SaveToJSON;
       try
         Assert.AreEqual(232, LJSON.ReadIntegerValue('idCliente'), 'idCliente differs');
         Assert.AreEqual(142, LJSON.ReadIntegerValue('idAzienda'), 'idAzienda differs');
@@ -268,22 +262,29 @@ end;
 
 procedure TMARSParametersFixture.LoadFromINIFile(AIniFileContent, AMemberName,
   AMemberType: string);
+var
+  LTempIniFileName: string;
+  LParameters: TMARSParameters;
+  LParameterValue: TValue;
+  LContext: TRttiContext;
+  LRttiType: TRttiType;
+  LRttiTypeName: string;
 begin
-  const LTempIniFileName = TPath.GetTempFileName;
+  LTempIniFileName := TPath.GetTempFileName;
 
   TFile.WriteAllText(LTempIniFileName, AIniFileContent, TEncoding.UTF8);
   try
-    var LParameters := TMARSParameters.Create('Test');
+    LParameters := TMARSParameters.Create('Test');
     try
 //      TMARSParametersIniFileReaderWriter.Load(LParameters, LTempIniFileName);
       TMARSParametersIniFileReaderWriter.Load(LParameters, LTempIniFileName);
 
-      var LParameterValue := LParameters.ByName(AMemberName);
+      LParameterValue := LParameters.ByName(AMemberName);
       Assert.IsFalse(LParameterValue.IsEmpty, 'Parameter value is empty');
 
-      var LContext := TRttiContext.Create;
-      var LRttiType := LContext.GetType(LParameterValue.TypeInfo);
-      var LRttiTypeName := LRttiType.Name;
+      LContext := TRttiContext.Create;
+      LRttiType := LContext.GetType(LParameterValue.TypeInfo);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
 
       Assert.AreEqual(AMemberType, LRttiTypeName, 'Type differs ' + AMemberName + ' ' + AMemberType);
 
@@ -296,20 +297,27 @@ begin
 end;
 
 procedure TMARSParametersFixture.LoadFromJSON(AJSONString: string; AMemberName: string; AMemberType: string);
+var
+  LJSONObject: TJSONObject;
+  LParameters: TMARSParameters;
+  LParameterValue: TValue;
+  LContext: TRttiContext;
+  LRttiType: TRttiType;
+  LRttiTypeName: string;
 begin
-  var LJSONObject := TJSONObject.ParseJSONValue(AJSONString) as TJSONObject;
+  LJSONObject := TJSONObject.ParseJSONValue(AJSONString) as TJSONObject;
   try
-    var LParameters := TMARSParameters.Create('Test');
+    LParameters := TMARSParameters.Create('Test');
     try
 //      LParameters.LoadFromJSON(LJSONObject);
       TMARSParametersJSONReaderWriter.Load(LParameters, LJSONObject);
 
-      var LParameterValue := LParameters.ByName(AMemberName);
+      LParameterValue := LParameters.ByName(AMemberName);
       Assert.IsFalse(LParameterValue.IsEmpty, 'Parameter value is empty');
 
-      var LContext := TRttiContext.Create;
-      var LRttiType := LContext.GetType(LParameterValue.TypeInfo);
-      var LRttiTypeName := LRttiType.Name;
+      LContext := TRttiContext.Create;
+      LRttiType := LContext.GetType(LParameterValue.TypeInfo);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
 
       Assert.AreEqual(AMemberType, LRttiTypeName, 'Type differs');
 
@@ -322,34 +330,40 @@ begin
 end;
 
 procedure TMARSParametersFixture.TestTypes;
+var
+  LContext: TRttiContext;
+  LParameters: TMARSParameters;
+  LValue: TValue;
+  LRttiType: TRttiType;
+  LRttiTypeName: string;
 begin
-  var LContext := TRttiContext.Create;
+  LContext := TRttiContext.Create;
 
-  var LParameters := TMARSParameters.Create('Test');
+  LParameters := TMARSParameters.Create('Test');
   try
 
     LParameters.Values['AString'] := 'theString';
-    var LValue := LParameters['AString'];
-    var LRttiType := LContext.GetType(LValue.TypeInfo);
-    var LRttiTypeName := LRttiType.Name;
+    LValue := LParameters['AString'];
+    LRttiType := LContext.GetType(LValue.TypeInfo);
+    LRttiTypeName := DelphiTypeName(LRttiType.Name);
     Assert.AreEqual('string', LRttiTypeName, 'Type differs');
 
     LParameters.Values['AInteger'] := Integer(123);
     LValue := LParameters['AInteger'];
     LRttiType := LContext.GetType(LValue.TypeInfo);
-    LRttiTypeName := LRttiType.Name;
+    LRttiTypeName := DelphiTypeName(LRttiType.Name);
     Assert.AreEqual('Integer', LRttiTypeName, 'Type differs');
 
     LParameters.Values['ADouble'] := Double(123.45);
     LValue := LParameters['ADouble'];
     LRttiType := LContext.GetType(LValue.TypeInfo);
-    LRttiTypeName := LRttiType.Name;
+    LRttiTypeName := DelphiTypeName(LRttiType.Name);
     Assert.AreEqual('Double', LRttiTypeName, 'Type differs');
 
     LParameters.Values['ABoolean'] := True;
     LValue := LParameters['ABoolean'];
     LRttiType := LContext.GetType(LValue.TypeInfo);
-    LRttiTypeName := LRttiType.Name;
+    LRttiTypeName := DelphiTypeName(LRttiType.Name);
     Assert.AreEqual('Boolean', LRttiTypeName, 'Type differs');
 
 
@@ -361,6 +375,9 @@ end;
 { TMARSParametersIniFixture }
 
 procedure TMARSParametersIniFixture.EnvironmentReferences;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
   {$IFDEF MSWINDOWS}
   SetEnvironmentVariable('MARS_TEST_324_SECRET', 'process-secret');
@@ -368,30 +385,26 @@ begin
   {$ENDIF}
   try
     // the first line holds a variable: WriteIni writes a BOM
-    WriteIni('Project\.env', '''
-      MARS_TEST_324_DOTENV="from dotenv"
-      # a comment
-      export MARS_TEST_324_BOTH=dotenv-loses # after the value
-      MARS_TEST_324_SINGLE='single quoted'
-      ''');
-    var LProjectIni := WriteIni('Project\Project.ini', '''
-      [Include]
-      Base=${MARS_TEST_324_UNSET}
-      [DefaultEngine]
-      Port=${MARS_TEST_324_UNSET:-8081}
-      DefaultApp.JWT.Secret=${MARS_TEST_324_SECRET}
-      Unset=${MARS_TEST_324_UNSET}
-      Literal=a$${b}
-      Mixed=pre-${MARS_TEST_324_SECRET}-post
-      FromDotEnv=${MARS_TEST_324_DOTENV}
-      Both=${MARS_TEST_324_BOTH}
-      Single=${MARS_TEST_324_SINGLE}
-      NotClosed=${MARS_TEST_324_SECRET
-      [DefaultApp]
-      JWT.Issuer=${MARS_TEST_324_UNSET:-issuer}
-      ''');
+    WriteIni('Project\.env', 'MARS_TEST_324_DOTENV="from dotenv"' + sLineBreak +
+        '# a comment' + sLineBreak +
+        'export MARS_TEST_324_BOTH=dotenv-loses # after the value' + sLineBreak +
+        'MARS_TEST_324_SINGLE=''single quoted''');
+    LProjectIni := WriteIni('Project\Project.ini', '[Include]' + sLineBreak +
+        'Base=${MARS_TEST_324_UNSET}' + sLineBreak +
+        '[DefaultEngine]' + sLineBreak +
+        'Port=${MARS_TEST_324_UNSET:-8081}' + sLineBreak +
+        'DefaultApp.JWT.Secret=${MARS_TEST_324_SECRET}' + sLineBreak +
+        'Unset=${MARS_TEST_324_UNSET}' + sLineBreak +
+        'Literal=a$${b}' + sLineBreak +
+        'Mixed=pre-${MARS_TEST_324_SECRET}-post' + sLineBreak +
+        'FromDotEnv=${MARS_TEST_324_DOTENV}' + sLineBreak +
+        'Both=${MARS_TEST_324_BOTH}' + sLineBreak +
+        'Single=${MARS_TEST_324_SINGLE}' + sLineBreak +
+        'NotClosed=${MARS_TEST_324_SECRET' + sLineBreak +
+        '[DefaultApp]' + sLineBreak +
+        'JWT.Issuer=${MARS_TEST_324_UNSET:-issuer}');
 
-    var LParameters := TMARSParameters.Create('DefaultEngine');
+    LParameters := TMARSParameters.Create('DefaultEngine');
     try
       TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
 
@@ -419,21 +432,23 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.FileReferences;
+var
+  LAbsolute: string;
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
   TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Project' + PathDelim + 'secrets'));
   TDirectory.CreateDirectory(TPath.Combine(FFolder, 'Absolute'));
   WriteIni('Project\secrets\jwt_secret', 'file-secret' + sLineBreak); // with a BOM, as echo > file adds a line break
-  var LAbsolute := WriteIni('Absolute\db_password', 'db-secret');
-  var LProjectIni := WriteIni('Project\Project.ini', Format('''
-    [DefaultEngine]
-    DefaultApp.JWT.Secret=${file:secrets/jwt_secret}
-    Password=${file:%s}
-    Mixed=user:${file:secrets/jwt_secret}@host
-    Missing=${file:secrets/missing}
-    MissingDefault=${file:secrets/missing:-fallback}
-    ''', [LAbsolute]));
+  LAbsolute := WriteIni('Absolute\db_password', 'db-secret');
+  LProjectIni := WriteIni('Project\Project.ini', Format( '[DefaultEngine]' + sLineBreak +
+      'DefaultApp.JWT.Secret=${file:secrets/jwt_secret}' + sLineBreak +
+      'Password=${file:%s}' + sLineBreak +
+      'Mixed=user:${file:secrets/jwt_secret}@host' + sLineBreak +
+      'Missing=${file:secrets/missing}' + sLineBreak +
+      'MissingDefault=${file:secrets/missing:-fallback}', [LAbsolute]));
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
     TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
 
@@ -466,24 +481,23 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.IncludedFileIsOverridden;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
-  WriteIni('BaseConfiguration.ini', '''
-    [DefaultEngine]
-    Port=8080
-    ThreadPoolSize=50
-    DefaultApp.JWT.Duration=1
-    [DefaultApp]
-    JWT.Secret=base-secret
-    ''');
-  var LProjectIni := WriteIni('Project\Project.ini', '''
-    [Include]
-    Base=..\BaseConfiguration.ini
-    [DefaultEngine]
-    Port=9090
-    DefaultApp.JWT.Secret=project-secret
-    ''');
+  WriteIni('BaseConfiguration.ini', '[DefaultEngine]' + sLineBreak +
+      'Port=8080' + sLineBreak +
+      'ThreadPoolSize=50' + sLineBreak +
+      'DefaultApp.JWT.Duration=1' + sLineBreak +
+      '[DefaultApp]' + sLineBreak +
+      'JWT.Secret=base-secret');
+  LProjectIni := WriteIni('Project\Project.ini', '[Include]' + sLineBreak +
+      'Base=..\BaseConfiguration.ini' + sLineBreak +
+      '[DefaultEngine]' + sLineBreak +
+      'Port=9090' + sLineBreak +
+      'DefaultApp.JWT.Secret=project-secret');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
     TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
 
@@ -499,28 +513,25 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.NestedIncludes;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
-  WriteIni('Company.ini', '''
-    [DefaultEngine]
-    A=company
-    B=company
-    C=company
-    ''');
-  WriteIni('BaseConfiguration.ini', '''
-    [Include]
-    Company=Company.ini
-    [DefaultEngine]
-    B=base
-    C=base
-    ''');
-  var LProjectIni := WriteIni('Project\Project.ini', '''
-    [Include]
-    Base=..\BaseConfiguration.ini
-    [DefaultEngine]
-    C=project
-    ''');
+  WriteIni('Company.ini', '[DefaultEngine]' + sLineBreak +
+      'A=company' + sLineBreak +
+      'B=company' + sLineBreak +
+      'C=company');
+  WriteIni('BaseConfiguration.ini', '[Include]' + sLineBreak +
+      'Company=Company.ini' + sLineBreak +
+      '[DefaultEngine]' + sLineBreak +
+      'B=base' + sLineBreak +
+      'C=base');
+  LProjectIni := WriteIni('Project\Project.ini', '[Include]' + sLineBreak +
+      'Base=..\BaseConfiguration.ini' + sLineBreak +
+      '[DefaultEngine]' + sLineBreak +
+      'C=project');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
     TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
     Assert.AreEqual('company', LParameters.ByName('A').AsString);
@@ -532,23 +543,20 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.SeveralIncludesInOrder;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
-  WriteIni('First.ini', '''
-    [DefaultEngine]
-    A=first
-    B=first
-    ''');
-  WriteIni('Second.ini', '''
-    [DefaultEngine]
-    B=second
-    ''');
-  var LProjectIni := WriteIni('Project.ini', '''
-    [Include]
-    One=First.ini
-    Two=Second.ini
-    ''');
+  WriteIni('First.ini', '[DefaultEngine]' + sLineBreak +
+      'A=first' + sLineBreak +
+      'B=first');
+  WriteIni('Second.ini', '[DefaultEngine]' + sLineBreak +
+      'B=second');
+  LProjectIni := WriteIni('Project.ini', '[Include]' + sLineBreak +
+      'One=First.ini' + sLineBreak +
+      'Two=Second.ini');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
     TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
     Assert.AreEqual('first', LParameters.ByName('A').AsString);
@@ -559,19 +567,18 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.CircularIncludeRaises;
+var
+  LParameters: TMARSParameters;
+  LCall: TTestLocalMethod;
 begin
-  WriteIni('A.ini', '''
-    [Include]
-    B=B.ini
-    ''');
-  WriteIni('B.ini', '''
-    [Include]
-    A=A.ini
-    ''');
+  WriteIni('A.ini', '[Include]' + sLineBreak +
+      'B=B.ini');
+  WriteIni('B.ini', '[Include]' + sLineBreak +
+      'A=A.ini');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
-    var LCall: TTestLocalMethod :=
+    LCall :=
       procedure
       begin
         TMARSParametersIniFileReaderWriter.Load(LParameters, TPath.Combine(FFolder, 'A.ini'));
@@ -583,15 +590,17 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.MissingIncludeRaises;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
+  LCall: TTestLocalMethod;
 begin
-  var LProjectIni := WriteIni('Project.ini', '''
-    [Include]
-    Base=NotThere.ini
-    ''');
+  LProjectIni := WriteIni('Project.ini', '[Include]' + sLineBreak +
+      'Base=NotThere.ini');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
-    var LCall: TTestLocalMethod :=
+    LCall :=
       procedure
       begin
         TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
@@ -603,23 +612,22 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.IniIsCaseInsensitive;
+var
+  LProjectIni: string;
+  LParameters: TMARSParameters;
 begin
-  WriteIni('BaseConfiguration.ini', '''
-    [DefaultEngine]
-    Feature.X=base
-    [DefaultApp]
-    JWT.Secret=base-secret
-    ''');
-  var LProjectIni := WriteIni('Project.ini', '''
-    [include]
-    base=BaseConfiguration.ini
-    [defaultengine]
-    feature.x=project
-    [defaultapp]
-    jwt.secret=project-secret
-    ''');
+  WriteIni('BaseConfiguration.ini', '[DefaultEngine]' + sLineBreak +
+      'Feature.X=base' + sLineBreak +
+      '[DefaultApp]' + sLineBreak +
+      'JWT.Secret=base-secret');
+  LProjectIni := WriteIni('Project.ini', '[include]' + sLineBreak +
+      'base=BaseConfiguration.ini' + sLineBreak +
+      '[defaultengine]' + sLineBreak +
+      'feature.x=project' + sLineBreak +
+      '[defaultapp]' + sLineBreak +
+      'jwt.secret=project-secret');
 
-  var LParameters := TMARSParameters.Create('DefaultEngine');
+  LParameters := TMARSParameters.Create('DefaultEngine');
   try
     TMARSParametersIniFileReaderWriter.Load(LParameters, LProjectIni);
 
@@ -640,9 +648,11 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.JSONArraysAndObjectsAsText;
+var
+  LParameters: TMARSParameters;
 begin
   // the claims of a token of another issuer: arrays and objects are kept as their JSON text
-  var LParameters := TMARSParameters.Create('');
+  LParameters := TMARSParameters.Create('');
   try
     LParameters.LoadFromJSON('{"sub": "ann", "exp": 1790000000, "aud": ["a", "b"], "realm": {"roles": ["x"]}, "none": null}');
 
@@ -657,8 +667,10 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.JSONStaysCaseSensitive;
+var
+  LParameters: TMARSParameters;
 begin
-  var LParameters := TMARSParameters.Create('');
+  LParameters := TMARSParameters.Create('');
   try
     LParameters.LoadFromJSON('{"Value": "upper", "value": "lower"}');
 
@@ -672,14 +684,16 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.ApplicationCopyKeepsCaseInsensitivity;
+var
+  LIni: string;
+  LEngine: TMARSParameters;
+  LApp: TMARSParameters;
 begin
-  var LIni := WriteIni('Project.ini', '''
-    [DefaultApp]
-    jwt.secret=s3cr3t
-    ''');
+  LIni := WriteIni('Project.ini', '[DefaultApp]' + sLineBreak +
+      'jwt.secret=s3cr3t');
 
-  var LEngine := TMARSParameters.Create('DefaultEngine');
-  var LApp := TMARSParameters.Create('DefaultApp');
+  LEngine := TMARSParameters.Create('DefaultEngine');
+  LApp := TMARSParameters.Create('DefaultApp');
   try
     TMARSParametersIniFileReaderWriter.Load(LEngine, LIni);
     LApp.CopyFrom(LEngine, 'DefaultApp'); // what AddApplication does
@@ -692,19 +706,21 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.IniValuesKeepTheirText;
+var
+  LIni: string;
+  LEngine: TMARSParameters;
+  LApp: TMARSParameters;
 begin
-  var LIni := WriteIni('Project.ini', '''
-    [DefaultEngine]
-    Port=8080
-    Version=1.10
-    Flag=true
-    Name=Mars
-    [DefaultApp]
-    Ratio=2.50
-    ''');
+  LIni := WriteIni('Project.ini', '[DefaultEngine]' + sLineBreak +
+      'Port=8080' + sLineBreak +
+      'Version=1.10' + sLineBreak +
+      'Flag=true' + sLineBreak +
+      'Name=Mars' + sLineBreak +
+      '[DefaultApp]' + sLineBreak +
+      'Ratio=2.50');
 
-  var LEngine := TMARSParameters.Create('DefaultEngine');
-  var LApp := TMARSParameters.Create('DefaultApp');
+  LEngine := TMARSParameters.Create('DefaultEngine');
+  LApp := TMARSParameters.Create('DefaultApp');
   try
     TMARSParametersIniFileReaderWriter.Load(LEngine, LIni);
     // the values are guessed as before...
@@ -732,10 +748,13 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.AsTextIsInvariant;
+var
+  LParameters: TMARSParameters;
+  LSettings: TFormatSettings;
 begin
   // values not read from text (JSON, code): the same text on any machine
-  var LParameters := TMARSParameters.Create('');
-  var LSettings := FormatSettings;
+  LParameters := TMARSParameters.Create('');
+  LSettings := FormatSettings;
   try
     FormatSettings.DecimalSeparator := ',';
     LParameters.LoadFromJSON('{"Version": 1.5, "Count": 3, "Flag": true}');
@@ -750,20 +769,23 @@ begin
 end;
 
 procedure TMARSParametersIniFixture.OpenAPIInfoFromNumbersIsText;
+var
+  LIni: string;
+  LEngine: IMARSEngine;
+  LApplication: IMARSApplication;
+  LOpenAPI: TOpenAPI;
 begin
   // an info value that looks like a number, a boolean or a date (#251)
-  var LIni := WriteIni('Project.ini', '''
-    [DefaultEngine]
-    OpenAPI.info.title=2048
-    OpenAPI.info.version=1.0
-    OpenAPI.info.description=true
-    ''');
+  LIni := WriteIni('Project.ini', '[DefaultEngine]' + sLineBreak +
+      'OpenAPI.info.title=2048' + sLineBreak +
+      'OpenAPI.info.version=1.0' + sLineBreak +
+      'OpenAPI.info.description=true');
 
-  var LEngine: IMARSEngine := TMARSEngine.Create('DefaultEngine');
+  LEngine := TMARSEngine.Create('DefaultEngine');
   TMARSParametersIniFileReaderWriter.Load(LEngine.Parameters, LIni);
-  var LApplication := LEngine.AddApplication('DefaultApp', '/default', []);
+  LApplication := LEngine.AddApplication('DefaultApp', '/default', []);
   // what the OpenAPI resource of the templates gets injected (it raised EInvalidCast)
-  var LOpenAPI := TOpenAPI.BuildFrom(LEngine, LApplication);
+  LOpenAPI := TOpenAPI.BuildFrom(LEngine, LApplication);
   try
     Assert.AreEqual('2048', LOpenAPI.info.title);
     Assert.AreEqual('1.0', LOpenAPI.info.version);

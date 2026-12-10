@@ -16,8 +16,6 @@ type
   TJWTTestUtils = class
   public
     class function Base64UrlEncode(const AValue: string): string;
-    // the name Delphi gives a type (FPC: UnicodeString, LongInt)
-    class function DelphiTypeName(const AName: string): string;
     // a valid token for user Andrea, signed HS512 (not HS256) with ASecret
     class function HS512Token(const ASecret: string): string;
     // a key pair in PEM for AAlgorithm (RS256, PS256: RSA 2048; ES256: P-256), generated once
@@ -142,23 +140,12 @@ uses
 {$IFNDEF FPC}
 , JOSE.Core.JWT, JOSE.Core.JWS, JOSE.Core.JWK, JOSE.Core.JWA, JOSE.Providers, JOSE.Providers.Interfaces
 {$ENDIF}
-, MARS.Utils.JWT, MARS.Core.Utils, MARS.Rtti.Utils
+, MARS.Utils.JWT, MARS.Core.Utils, MARS.Rtti.Utils, Tests.Utils
 , System.JSON, MARS.Core.JSON
 // the asymmetric algorithms of the JOSE backend: define it where TaurusTLS and OpenSSL 3 are available
 {$IFDEF MARS_JOSE_TAURUSTLS}, MARS.JOSEJWT.TaurusTLS{$ENDIF}
 
 ;
-
-class function TJWTTestUtils.DelphiTypeName(const AName: string): string;
-begin
-  Result := AName;
-{$IFDEF FPC}
-  if SameText(AName, 'UnicodeString') then
-    Result := 'string'
-  else if SameText(AName, 'LongInt') then
-    Result := 'Integer';
-{$ENDIF}
-end;
 
 { TMARSJWTmORMotTest }
 
@@ -253,32 +240,32 @@ begin
 
       LValue := LClaims['AString'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('string', LRttiTypeName, 'Type differs AString');
 
       LValue := LClaims['AStringNumeric'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('string', LRttiTypeName, 'Type differs AStringNumeric');
 
       LValue := LClaims['AInteger'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('Integer', LRttiTypeName, 'Type differs AInteger');
 
       LValue := LClaims['ADouble'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('Double', LRttiTypeName, 'Type differs ADouble');
 
       LValue := LClaims['ABoolean'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('Boolean', LRttiTypeName, 'Type differs ABoolean ' + LRttiTypeName);
 
       LValue := LClaims['ADateTime'];
       LRttiType := LContext.GetType(LValue.TypeInfo);
-      LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+      LRttiTypeName := DelphiTypeName(LRttiType.Name);
       Assert.AreEqual('string', LRttiTypeName, 'Type differs ADateTime ' + LRttiTypeName + ' ' + LValue.ToString);
       LValue_AsString := LValue.AsString;
 
@@ -457,7 +444,7 @@ begin
       if not LValue.IsEmpty then
       begin
         LRttiType := LContext.GetType(LValue.TypeInfo);
-        LRttiTypeName := TJWTTestUtils.DelphiTypeName(LRttiType.Name);
+        LRttiTypeName := DelphiTypeName(LRttiType.Name);
         Assert.AreEqual('string', LRttiTypeName, 'Type differs AString');
       end;
 

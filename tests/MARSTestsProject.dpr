@@ -21,6 +21,7 @@ uses
   Tests.Records.Types in 'Tests.Records.Types.pas',
   Tests.FireDAC in 'Tests.FireDAC.pas',
   Tests.JWT in 'Tests.JWT.pas',
+  Tests.Utils in 'Tests.Utils.pas',
   Tests.Data in 'Tests.Data.pas',
   Tests.Data.JSONArray in 'Tests.Data.JSONArray.pas',
   Tests.Client in 'Tests.Client.pas',
