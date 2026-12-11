@@ -34,12 +34,14 @@ type
     [Test] procedure MalformedURLIs400;
     // the Host header cannot replace the path of the request
     [Test] procedure HostHeaderWithAPathIs400;
+    [Test] procedure BeforeCommandGetAndUpTime;
   end;
 
 implementation
 
 uses
-  IdSSL, IdSSLOpenSSL, IdServerIOHandler, IdSocketHandle, IdThread, IdYarn, IdIOHandler
+  System.TimeSpan, IdContext, IdCustomHTTPServer
+, IdSSL, IdSSLOpenSSL, IdServerIOHandler, IdSocketHandle, IdThread, IdYarn, IdIOHandler
 , IdIOHandlerStack, IdHTTP, IdTCPClient
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
 , MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
@@ -152,6 +154,48 @@ begin
 end;
 
 { TMARSIndyIOHandlerTest }
+
+procedure TMARSIndyIOHandlerTest.BeforeCommandGetAndUpTime;
+var
+  LServer: TIndyServer;
+  LStatus: Integer;
+  LClient: TIdHTTP;
+begin
+  FEngine.PortSSL := 0;
+  LServer := TIndyServer.Create(FEngine);
+  try
+    Assert.IsTrue(LServer.UpTime = TTimeSpan.Zero, 'not started');
+    // answers /blocked itself, leaves the rest to MARS
+    LServer.BeforeCommandGet :=
+      function (AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo): Boolean
+      begin
+        Result := ARequestInfo.Document <> '/blocked';
+        if not Result then
+        begin
+          AResponseInfo.ResponseNo := 418;
+          AResponseInfo.ContentText := 'blocked';
+        end;
+      end;
+    LServer.Active := True;
+    Assert.AreEqual('ok', Get(HTTP_PORT));
+
+    LClient := TIdHTTP.Create(nil);
+    try
+      LClient.HTTPOptions := LClient.HTTPOptions + [hoNoProtocolErrorException, hoWantProtocolErrorContent];
+      Assert.AreEqual('blocked', LClient.Get(Format('http://localhost:%d/blocked', [HTTP_PORT])));
+      LStatus := LClient.ResponseCode;
+    finally
+      LClient.Free;
+    end;
+    Assert.AreEqual(418, LStatus);
+
+    LServer.Active := False;
+    Assert.IsTrue(LServer.StoppedAt > 0, 'StoppedAt');
+    Assert.IsTrue(LServer.UpTime.TotalSeconds >= 0);
+  finally
+    LServer.Free;
+  end;
+end;
 
 procedure TMARSIndyIOHandlerTest.HostHeaderWithAPathIs400;
 var

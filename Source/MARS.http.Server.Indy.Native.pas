@@ -13,7 +13,7 @@ unit MARS.http.Server.Indy.Native;
 interface
 
 uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
-  System.Classes, System.SysUtils
+  System.Classes, System.SysUtils, System.TimeSpan
 , IdContext, IdCustomHTTPServer, IdGlobal, IdHeaderList, IdServerIOHandler, IdSSL, IdSSLOpenSSL
 , MARS.Core.Engine.Interfaces, MARS.Core.RequestAndResponse.Interfaces
 ;
@@ -134,9 +134,13 @@ type
   // As TMARSSSLIOHandlerFactory of MARS.http.Server.Indy, for this server
   TMARSNativeSSLIOHandlerFactory = reference to function (const AServer: TMARShttpServerIndyNative): TIdServerIOHandlerSSLBase;
 
+  // Called before MARS handles a request: False and the request is answered (AResponseInfo) without MARS.
+  // As TBeforeCommandGetFunc of MARS.http.Server.Indy, for this server
+  TMARSNativeBeforeCommandGetFunc = reference to function (AContext: TIdContext;
+    ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo): Boolean;
+
   // SSL, MaxRequestSize, Indy.KeepAlive and the thread pool as TMARShttpServerIndy (MARS.http.Server.Indy).
   // Server-sent events: MARS.Core.ServerSideEvents.MessageBodyWriters. Multipart/form-data: TMARSIdRequest.
-  // shortcut: no BeforeCommandGet and no UpTime (in MARS.http.Server.Indy), add them when this host needs them
   TMARShttpServerIndyNative = class(TIdCustomHTTPServer)
   private
     FEngine: IMARSEngine;
@@ -148,6 +152,8 @@ type
     FIOHandlerFromFactory: Boolean;  // configured by the factory, not by SetupSSLIOHandler
     FKeepIOHandler: Boolean;         // assigned by the user: not freed when the server stops
     FMaxRequestSize: Int64;          // MaxRequestSize parameter, read when the server starts
+    FBeforeCommandGet: TMARSNativeBeforeCommandGetFunc;
+    function GetUpTime: TTimeSpan;
     function IsRequestTooLarge(const AHeaders: TIdHeaderList): Boolean;
     function GetSSLIOHandler: TIdServerIOHandlerSSLOpenSSL;
   protected
@@ -181,6 +187,8 @@ type
     property Engine: IMARSEngine read FEngine;
     property StartedAt: TDateTime read FStartedAt;
     property StoppedAt: TDateTime read FStoppedAt;
+    property UpTime: TTimeSpan read GetUpTime;
+    property BeforeCommandGet: TMARSNativeBeforeCommandGetFunc read FBeforeCommandGet write FBeforeCommandGet;
     // Indy's OpenSSL IOHandler (created on first use); raises when another SSL IOHandler is in use
     property SSLIOHandler: TIdServerIOHandlerSSLOpenSSL read GetSSLIOHandler;
     // the SSL IOHandler of this server; when not assigned, DefaultSSLIOHandlerFactory
@@ -193,7 +201,7 @@ type
 implementation
 
 uses
-  System.TypInfo
+  System.TypInfo, System.DateUtils
 , IdGlobalProtocols, IdCookie, IdSchedulerOfThreadPool
 , MARS.Core.Utils, MARS.Core.URL, MARS.Core.Exceptions, MARS.Utils.Parameters
 ;
@@ -759,6 +767,9 @@ procedure TMARShttpServerIndyNative.DoCommandGet(AContext: TIdContext;
   ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo);
 begin
   inherited;
+  if Assigned(FBeforeCommandGet) then
+    if not FBeforeCommandGet(AContext, ARequestInfo, AResponseInfo) then
+      Exit;
   if not FEngine.HandleRequest(TMARSIdRequest.Create(AContext, ARequestInfo), TMARSIdResponse.Create(AResponseInfo)) then
   begin
     AResponseInfo.ContentType := 'application/json';
@@ -811,6 +822,16 @@ begin
   inherited;
   if Assigned(FEngine) and Assigned(FEngine.OnException) then
     FEngine.OnException(AException);
+end;
+
+function TMARShttpServerIndyNative.GetUpTime: TTimeSpan;
+begin
+  if Active then
+    Result := TTimeSpan.FromSeconds(SecondsBetween(FStartedAt, Now))
+  else if FStoppedAt > 0 then
+    Result := TTimeSpan.FromSeconds(SecondsBetween(FStartedAt, FStoppedAt))
+  else
+    Result := TTimeSpan.Zero;
 end;
 
 function TMARShttpServerIndyNative.DoQuerySSLPort(APort: TIdPort): Boolean;
