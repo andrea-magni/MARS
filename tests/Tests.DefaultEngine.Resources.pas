@@ -623,6 +623,8 @@ begin
 end;
 
 initialization
+  // named by [MetaRequestBody] (FPC has no TRttiContext.FindType)
+  RegisterMetaType('Tests.DefaultEngine.Resources.TOpenAPIPayload', TypeInfo(TOpenAPIPayload));
   MARSRegister([TRequiredResource, TOpenAPICasesResource, TListsResource, TDataSetsResource, TOpenAPIDataResource]);
   MARSRegister(THeadersResource);
   MARSRegister([THelloWorldResource, TUnicodeJSONResource, TJSONOptionsResource, TOpenAPIBodyResource, TTestTokenResource, TWildcardResource, TItemResource

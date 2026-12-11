@@ -50,6 +50,8 @@ type
     [Test] procedure QueryOperationNeedsOpenAPI32;
     [Test] procedure RequestBodyWithoutConsumes;
     [Test] procedure MetaRequestBody;
+    // a type named by string found among the registered ones (FPC has no TRttiContext.FindType)
+    [Test] procedure RegisteredMetaType;
     [Test] procedure RequiredPermitAllAndProcedures;
     [Test] procedure JSONValuesAndStreams;
     // #149: a member left out of the JSON (JSONName('')) is not a property named ""
@@ -80,6 +82,7 @@ uses
   System.Rtti, System.TypInfo, System.StrUtils, MARS.Core.MediaType
 , System.JSON
 , Tests.Objects.Types, Tests.DefaultEngine.Definition
+, MARS.Metadata.Attributes, MARS.Core.Token.Resource
 {$IFDEF MARS_YAML}, Neslib.Yaml, Neslib.Utf8, MARS.YAML.ReadersAndWriters{$ENDIF}
 ;
 
@@ -251,6 +254,17 @@ begin
   finally
     LEngine.Free;
   end;
+end;
+
+procedure TMARSOpenAPI3Test.RegisteredMetaType;
+var
+  LIsArray: Boolean;
+begin
+  Assert.IsNull(FindMetaType('Tests.OpenAPI3.NoSuchAlias'));
+  RegisterMetaType('Tests.OpenAPI3.NoSuchAlias', TypeInfo(TCredentials));
+  Assert.AreEqual('TCredentials', FindMetaType('tests.openapi3.nosuchalias').Name, 'the name ignores case');
+  Assert.AreEqual('TCredentials', MetaResultAttribute.ResolveType('TArray<Tests.OpenAPI3.NoSuchAlias>', LIsArray).Name);
+  Assert.IsTrue(LIsArray);
 end;
 
 procedure TMARSOpenAPI3Test.RequiredPermitAllAndProcedures;

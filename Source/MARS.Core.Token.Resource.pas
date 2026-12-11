@@ -166,4 +166,8 @@ begin
   password := APassword;
 end;
 
+initialization
+  // named by [MetaRequestBody] of DoLogin
+  RegisterMetaType('MARS.Core.Token.Resource.TCredentials', TypeInfo(TCredentials));
+
 end.
