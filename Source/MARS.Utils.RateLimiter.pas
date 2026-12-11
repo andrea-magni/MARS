@@ -118,9 +118,9 @@ begin
     if Result.Allowed then
       LBucket.Tokens := LBucket.Tokens - 1
     else
-      Result.RetryAfterSecs := Max(1, Ceil((1 - LBucket.Tokens) / LRate / 1000));
+      Result.RetryAfterSecs := Max(1, Ceil((1 - LBucket.Tokens) * AWindowSecs / ALimit)); // not through LRate: 60/3 is exact, 1/(3/60000)/1000 is not
     Result.Remaining := Trunc(LBucket.Tokens);
-    Result.ResetSecs := Ceil((ALimit - LBucket.Tokens) / LRate / 1000);
+    Result.ResetSecs := Ceil((ALimit - LBucket.Tokens) * AWindowSecs / ALimit);
     FBuckets.AddOrSetValue(AKey, LBucket);
 
     // the idle clients, once per window
