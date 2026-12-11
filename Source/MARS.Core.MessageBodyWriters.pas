@@ -64,7 +64,7 @@ type
       AOutputStream: TStream; const AActivation: IMARSActivation); inline;
   end;
 
-{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
+  // Delphi: IXMLDocument and IXMLNode (Xml.XMLIntf); FPC: TXMLDocument of fcl-xml (Xml.Dom), in UTF-8
   [Produces(TMediaType.APPLICATION_XML)]
   TXMLWriter = class(TInterfacedObject, IMessageBodyWriter)
   protected
@@ -75,7 +75,6 @@ type
     class procedure WriteXML(const AValue: TValue; const AMediaType: TMediaType;
       AOutputStream: TStream; const AActivation: IMARSActivation); inline;
   end;
-{$ENDIF}
 
   [Produces(TMediaType.APPLICATION_JSON)]
   TRecordWriter = class(TInterfacedObject, IMessageBodyWriter)
@@ -128,7 +127,7 @@ type
 implementation
 
 uses
-  System.TypInfo{$IFNDEF FPC}, Xml.XMLIntf{$ENDIF}
+  System.TypInfo{$IFDEF FPC}, Xml.Dom, Xml.Writer{$ELSE}, Xml.XMLIntf{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 //, CodeSiteLogging
 ;
@@ -544,9 +543,18 @@ begin
   AOutputStream.Write(LContentBytes, Length(LContentBytes));
 end;
 
-{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
 { TXMLWriter }
 
+{$IFDEF FPC}
+// shortcut: UTF-8 only (WriteXMLFile of fcl-xml), whatever the encoding asked for; and no TDOMNode (it belongs
+// to its document, which MARS would not free): add them when a resource needs them
+procedure TXMLWriter.WriteTo(const AValue: TValue; const AMediaType: TMediaType;
+  AOutputStream: TStream; const AActivation: IMARSActivation);
+begin
+  if AValue.IsObject and (AValue.AsObject is TXMLDocument) then
+    WriteXMLFile(TXMLDocument(AValue.AsObject), AOutputStream);
+end;
+{$ELSE}
 procedure TXMLWriter.WriteTo(const AValue: TValue; const AMediaType: TMediaType;
   AOutputStream: TStream; const AActivation: IMARSActivation);
 var
@@ -579,6 +587,7 @@ begin
   LContentBytes := LEncoding.GetBytes(LXMLString);
   AOutputStream.Write(LContentBytes, Length(LContentBytes));
 end;
+{$ENDIF}
 
 class procedure TXMLWriter.WriteXML(const AValue: TValue;
   const AMediaType: TMediaType; AOutputStream: TStream;
@@ -586,7 +595,6 @@ class procedure TXMLWriter.WriteXML(const AValue: TValue;
 begin
   TMARSMessageBodyWriter.WriteWith<TXMLWriter>(AValue, AMediaType, AOutputStream, AActivation);
 end;
-{$ENDIF}
 
 
 { TObjectListOfTWriter }
@@ -639,7 +647,9 @@ begin
   );
 
 
-{$IFNDEF FPC} // FPC: no Xml.XMLIntf (the XML DOM of Delphi)
+{$IFDEF FPC}
+  TMARSMessageBodyRegistry.Instance.RegisterWriter<TXMLDocument>(TXMLWriter);
+{$ELSE}
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLDocument>(TXMLWriter);
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLNode>(TXMLWriter);
 {$ENDIF}

@@ -41,6 +41,7 @@ type
     [Test] procedure PathQueryHeaderAndCookieParams;
     [Test] procedure FormParams;
     [Test] procedure MultipartFormData;
+    [Test] procedure XMLBodyAndResult;
     [Test] procedure ContextInjection;
     [Test] procedure RolesAllowedWithoutToken;
     [Test] procedure RolesAllowedWithAnotherRole;
@@ -65,6 +66,11 @@ implementation
 uses
   System.JSON, System.Rtti, System.Generics.Collections
 , IdHTTP, IdMultipartFormData
+{$IFDEF FPC}
+, Xml.Dom
+{$ELSE}
+, Xml.XMLIntf, Xml.XMLDoc, Xml.xmldom, Xml.adomxmldom
+{$ENDIF}
 , MARS.http.Server.Indy.Native
 {$IFNDEF FPC}
 , MARS.http.Server.Indy
@@ -109,6 +115,9 @@ type
     property Age: Integer read FAge write FAge;
   end;
 
+  // the XML DOM: of fcl-xml under FPC (an object, freed by MARS), Xml.XMLIntf under Delphi
+  TE2EXML = {$IFDEF FPC}TXMLDocument{$ELSE}IXMLDocument{$ENDIF};
+
   [Path('e2e')]
   TE2EResource = class
   protected
@@ -140,6 +149,8 @@ type
     function Form([FormParam('a')] const A: string; [FormParam('b')] const B: Integer): string;
     [POST, Path('upload'), Consumes(TMediaType.MULTIPART_FORM_DATA), Produces(TMediaType.TEXT_PLAIN)]
     function Upload([FormParams] const AParams: TArray<TFormParam>): string;
+    [POST, Path('xml'), Consumes(TMediaType.APPLICATION_XML), Produces(TMediaType.APPLICATION_XML)]
+    function XML([BodyParam] const ADocument: TE2EXML): TE2EXML;
     [GET, Path('context'), Produces(TMediaType.TEXT_PLAIN)]
     function Context: string;
     [GET, Path('admin'), RolesAllowed('admin'), Produces(TMediaType.TEXT_PLAIN)]
@@ -284,6 +295,19 @@ begin
       Result := Result + LParam.FieldName + '=' + LParam.Value.ToString + '|';
 end;
 
+// <answer> with the text of the root element of the document and '!'
+function TE2EResource.XML(const ADocument: TE2EXML): TE2EXML;
+begin
+  {$IFDEF FPC}
+  Result := TXMLDocument.Create;
+  Result.AppendChild(Result.CreateElement('answer'));
+  Result.DocumentElement.TextContent := ADocument.DocumentElement.TextContent + '!';
+  {$ELSE}
+  Result := NewXMLDocument;
+  Result.AddChild('answer').Text := ADocument.DocumentElement.Text + '!';
+  {$ENDIF}
+end;
+
 function TE2EResource.Stream: TStream;
 begin
   Result := TBytesStream.Create(BytesContent);
@@ -342,6 +366,9 @@ end;
 
 procedure TMARSEndToEndTest.SetupFixture;
 begin
+  {$IFNDEF FPC}
+  DefaultDOMVendor := sAdom4XmlVendor; // MSXML (the default on Windows) needs COM in the threads of the server
+  {$ENDIF}
   FEngine := TMARSEngine.Create('EndToEndTestEngine');
   FEngine.Port := PORT;
   FEngine.PortSSL := 0;
@@ -556,6 +583,17 @@ begin
   Assert.EndsWith(sLineBreak + sLineBreak + 'data: second' + sLineBreak + sLineBreak, LContent);
 end;
 {$IFEND}
+
+procedure TMARSEndToEndTest.XMLBodyAndResult;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  LContent := Call('POST', 'e2e/xml', LStatus, '<?xml version="1.0" encoding="UTF-8"?><root>' + CYRILLIC + '</root>'
+    , TMediaType.APPLICATION_XML);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.Contains(LContent, '<answer>' + CYRILLIC + '!</answer>');
+end;
 
 procedure TMARSEndToEndTest.StreamResult;
 var
