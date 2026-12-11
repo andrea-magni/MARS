@@ -302,7 +302,7 @@ begin
     'http://localhost:8080/rest/default/helloworld?first=citt%C3%A0'
   );
   try
-    Assert.AreEqual('città', LURL.QueryTokenByName('first', False, False), 'QueryParam with à');
+    Assert.AreEqual('citt' + #$00E0, LURL.QueryTokenByName('first', False, False), 'QueryParam with ' + #$00E0);
   finally
     LURL.Free;
   end;
@@ -320,7 +320,7 @@ begin
     'http://localhost:8080/rest/default/helloworld?first=100%E2%82%AC'
   );
   try
-    Assert.AreEqual('100€', LURL.QueryTokenByName('first', False, False), 'QueryParam with € sign');
+    Assert.AreEqual('100' + #$20AC, LURL.QueryTokenByName('first', False, False), 'QueryParam with ' + #$20AC + ' sign');
   finally
     LURL.Free;
   end;
@@ -1366,7 +1366,7 @@ var
 begin
   LArray := [
     TPerson.Create('Andrea', 'Magni')
-  , TPerson.Create('Marco', 'Cantù')
+  , TPerson.Create('Marco', 'Cant' + #$00F9)
   , TPerson.Create('Bob', 'Swart')
   , TPerson.Create('Ray', 'Konopka')
   , TPerson.Create('Cary', 'Jensen')
@@ -1427,7 +1427,7 @@ var
   LJSON: TJSONObject;
 begin
   LAndrea := TPerson.Create('Andrea', 'Magni');
-  LMarco := TPerson.Create('Marco', 'Cantù');
+  LMarco := TPerson.Create('Marco', 'Cant' + #$00F9);
   LBob := TPerson.Create('Bob', 'Swart');
   LRay := TPerson.Create('Ray', 'Konopka');
 
