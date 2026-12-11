@@ -52,6 +52,8 @@ type
     [Test] procedure QueryOperationNeedsOpenAPI32;
     [Test] procedure RequestBodyWithoutConsumes;
     [Test] procedure MetaRequestBody;
+    // a type named by string found among the registered ones (FPC has no TRttiContext.FindType)
+    [Test] procedure RegisteredMetaType;
     [Test] procedure RequiredPermitAllAndProcedures;
     [Test] procedure JSONValuesAndStreams;
     // #149: a member left out of the JSON (JSONName('')) is not a property named ""
@@ -83,6 +85,7 @@ uses
 , System.JSON
 , MARS.Core.Application.Interfaces
 , Tests.Objects.Types, Tests.DefaultEngine.Definition
+, MARS.Metadata.Attributes, MARS.Core.Token.Resource
 {$IFDEF MARS_YAML}, Neslib.Yaml, Neslib.Utf8, MARS.YAML.ReadersAndWriters{$ENDIF}
 ;
 
@@ -255,7 +258,6 @@ begin
       // TMARSTokenResource.DoLogin: username and password read from the form
       LOperation := OperationById(LOpenAPI, 'DoLogin');
       Assert.IsNotNull(LOperation, 'DoLogin');
-{$IFNDEF MARS_FPC} // FPC: no TRttiContext.FindType, the types named by string are not documented (see MARS.Metadata.Attributes)
       LContent := LOperation.requestBody.content['application/x-www-form-urlencoded'];
       Assert.AreEqual('#/components/schemas/TCredentials', LContent.schema.ref);
       LCredentials := LOpenAPI.components.schemas['TCredentials'];
@@ -274,7 +276,6 @@ begin
       LOperation := OperationById(LOpenAPI, 'ManualJSON');
       Assert.AreEqual('#/components/schemas/TOpenAPIPayload'
         , LOperation.requestBody.content['application/json'].schema.ref);
-{$ENDIF}
 
       // a type that does not exist: no body, no error
       LOperation := OperationById(LOpenAPI, 'ManualWrong');
@@ -285,6 +286,17 @@ begin
   finally
     LEngine.Free;
   end;
+end;
+
+procedure TMARSOpenAPI3Test.RegisteredMetaType;
+var
+  LIsArray: Boolean;
+begin
+  Assert.IsNull(FindMetaType('Tests.OpenAPI3.NoSuchAlias'));
+  RegisterMetaType('Tests.OpenAPI3.NoSuchAlias', TypeInfo(TCredentials));
+  Assert.AreEqual('TCredentials', FindMetaType('tests.openapi3.nosuchalias').Name, 'the name ignores case');
+  Assert.AreEqual('TCredentials', MetaResultAttribute.ResolveType('TArray<Tests.OpenAPI3.NoSuchAlias>', LIsArray).Name);
+  Assert.IsTrue(LIsArray);
 end;
 
 procedure TMARSOpenAPI3Test.RequiredPermitAllAndProcedures;

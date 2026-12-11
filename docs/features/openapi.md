@@ -180,7 +180,7 @@ A method that reads the body by itself (`Request.Body`, `Request.GetFormParamVal
 function DoLogin: TMARSToken;
 ```
 
-Parameters describing the body, if any, take precedence. Without `[Consumes]` the media type follows the type, as for `[BodyParam]`. A name that cannot be resolved is ignored.
+Parameters describing the body, if any, take precedence. Without `[Consumes]` the media type follows the type, as for `[BodyParam]`. A name that cannot be resolved is ignored: register a type the linker could leave out with `RegisterMetaType` (see below).
 
 ### Datasets and the shape of a result
 
@@ -217,6 +217,15 @@ type
 - `[MetaResult('Unit.TType', 'description')]` or `'TArray<Unit.TType>'`: by qualified name. The type must be used elsewhere in the program too: the linker leaves out the types nothing refers to, and a name that cannot be resolved is ignored (the declared type is documented).
 
 Routes declare it with `MetaResult`: `R.Get<TFDQuery>(...).MetaResult(TypeInfo(TArray<TCustomerRow>))`.
+
+A type named by string (`[MetaResult]`, `[MetaRequestBody]`, `MetaResult` of a route) is found with `TRttiContext.FindType`, then among the types registered with `RegisterMetaType` (unit `MARS.Metadata.Attributes`), which keeps the type in the program and names it, i.e. in the initialization section of its unit:
+
+```pascal
+initialization
+  RegisterMetaType('Server.Types.TCustomerRow', TypeInfo(TCustomerRow));
+```
+
+The built-in token resource registers `TCredentials` this way.
 
 Where each `[OAPI…]` attribute is read:
 

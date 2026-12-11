@@ -105,11 +105,40 @@ type
     property IsArray: Boolean read FIsArray;
   end;
 
+  // a type the metadata attributes name by string ([MetaRequestBody], [MetaResult], MetaResult of a
+  // route), by its qualified name: FPC has no TRttiContext.FindType, and in Delphi it finds only the
+  // types the linker kept. Call it at startup (an initialization section)
+  procedure RegisterMetaType(const AQualifiedName: string; const ATypeInfo: PTypeInfo);
+  // the type of a qualified name: TRttiContext.FindType (Delphi), then the registered types; nil if none
+  function FindMetaType(const AQualifiedName: string): TRttiType;
+
 implementation
 
 uses
-  MARS.Core.URL, MARS.Rtti.Utils
+  System.Generics.Collections
+, MARS.Core.URL, MARS.Rtti.Utils
 ;
+
+var
+  _MetaTypes: TDictionary<string, PTypeInfo>;
+
+procedure RegisterMetaType(const AQualifiedName: string; const ATypeInfo: PTypeInfo);
+begin
+  if not Assigned(_MetaTypes) then
+    _MetaTypes := TDictionary<string, PTypeInfo>.Create;
+  _MetaTypes.AddOrSetValue(AQualifiedName.ToLower, ATypeInfo);
+end;
+
+function FindMetaType(const AQualifiedName: string): TRttiType;
+var
+  LContext: TRttiContext;
+  LTypeInfo: PTypeInfo;
+begin
+  LContext := TRttiContext.Create;
+  Result := {$IFDEF FPC}nil{$ELSE}LContext.FindType(AQualifiedName){$ENDIF};
+  if not Assigned(Result) and Assigned(_MetaTypes) and _MetaTypes.TryGetValue(AQualifiedName.ToLower, LTypeInfo) then
+    Result := LContext.GetType(LTypeInfo);
+end;
 
 { MetaHeaderAttribute }
 
@@ -157,7 +186,6 @@ end;
 
 class function MetaResultAttribute.ResolveType(const ATypeName: string; out AIsArray: Boolean): TRttiType;
 var
-  LContext: TRttiContext;
   LName: string;
 begin
   LName := ATypeName.Trim;
@@ -166,11 +194,7 @@ begin
     LName := LName.Substring(Length('TArray<'), LName.Length - Length('TArray<') - 1).Trim;
   Result := nil;
   if LName <> '' then
-  begin
-    LContext := TRttiContext.Create;
-    // shortcut: FPC has no TRttiContext.FindType, so types named by string in metadata attributes are not documented there
-    Result := {$IFDEF FPC}nil{$ELSE}LContext.FindType(LName){$ENDIF};
-  end;
+    Result := FindMetaType(LName);
 end;
 
 
@@ -186,11 +210,8 @@ begin
 end;
 
 function MetaRequestBodyAttribute.FindType: TRttiType;
-var
-  LContext: TRttiContext;
 begin
-  LContext := TRttiContext.Create;
-  Result := {$IFDEF FPC}nil{$ELSE}LContext.FindType(FTypeName){$ENDIF}; // FPC: no FindType, see above
+  Result := FindMetaType(FTypeName);
 end;
 
 constructor MetadataBooleanAttribute.Create(AValue: Boolean);
@@ -238,5 +259,10 @@ begin
   Result := LResult;
 end;
 
+
+initialization
+
+finalization
+  FreeAndNil(_MetaTypes);
 
 end.

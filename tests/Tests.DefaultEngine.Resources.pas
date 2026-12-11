@@ -649,6 +649,8 @@ end;
 {$ENDIF}
 
 initialization
+  // named by [MetaRequestBody] (FPC has no TRttiContext.FindType)
+  RegisterMetaType('Tests.DefaultEngine.Resources.TOpenAPIPayload', TypeInfo(TOpenAPIPayload));
   MARSRegister([TRequiredResource, TOpenAPICasesResource, TListsResource]);
   {$IFDEF MARS_FIREDAC}MARSRegister([TDataSetsResource, TOpenAPIDataResource]);{$ENDIF}
   MARSRegister(THeadersResource);
