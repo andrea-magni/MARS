@@ -123,11 +123,14 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, and `Tests.Cookies`): 350 tests, 348 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies` and `Tests.EndToEnd`): 362 tests, 360 passing,
 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only.
-`Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only. What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
+`Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only.
+`Tests.EndToEnd` calls resources over HTTP on both compilers: record, array and object bodies, records, arrays,
+object lists, JSON objects and streams returned, path, query, header, cookie and form parameters, the `[Context]`
+injections, an application parameter, `[RolesAllowed]` with tokens of the token resource (401, 403, 200). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
 `{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
 FPC. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
 uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
@@ -195,13 +198,12 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC:** done for what FPC can build: twenty-two test units (see "Tests"). Not under FPC: the FireDAC,
+1. **Tests under FPC:** done for what FPC can build: twenty-three test units (see "Tests"). Not under FPC: the FireDAC,
    Data, DCS and MCP units (item 5), `Tests.Client.FireDAC`, the Net/Http/SSE client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only), `Tests.IndyIOHandler` (item 4: it tests the SSL IOHandler
    factory and `MaxRequestSize`, which the native server lacks).
-2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
-   `[RolesAllowed]` with the mORMot JWT end to end, every kind of injection, the other message body readers and
-   writers.
+2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi). Not covered yet: the
+   injection of `IMARSResponse`, `[FormParams]` records, `[EngineParam]` and `[ConfigParam]`.
 3. **The shortcuts in the code** (search for `shortcut:`): types named by string in metadata attributes are not
    documented (no `TRttiContext.FindType`); among dictionaries only `TObjectDictionary<string, T>` is serialized
    (the FPC collections have no RTTI for their methods); on Linux, `prepare.py` leaves out the SHA512 and CRC32C

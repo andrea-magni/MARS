@@ -1,0 +1,483 @@
+unit Tests.EndToEnd;
+
+{$I MARS.inc}
+
+interface
+
+uses
+  System.Classes, System.SysUtils
+, DUnitX.TestFramework
+, MARS.Core.Engine.Interfaces
+;
+
+{$I MARS.FPC.RTTI.inc}
+
+type
+  // resources called over HTTP, as a client does: bodies read into records and objects, records, arrays and
+  // objects returned, every kind of parameter and of [Context] injection, [RolesAllowed] with a real token.
+  // The same tests under Delphi (Indy server) and FPC (MARS.http.Server.Indy.Native)
+  [TestFixture('End to end')]
+  TMARSEndToEndTest = class
+  private
+    FEngine: IMARSEngine;
+    FServer: TObject;
+    function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
+      const AContentType: string = ''; const AHeaders: TArray<string> = nil): string;
+    function Login(const AUserName: string): string;
+  public
+    [SetupFixture] procedure SetupFixture;
+    [TearDownFixture] procedure TearDownFixture;
+
+    [Test] procedure RecordBodyAndResult;
+    [Test] procedure ArrayOfRecordsBodyAndResult;
+    [Test] procedure ObjectBodyAndResult;
+    [Test] procedure ObjectListResult;
+    [Test] procedure JSONObjectResult;
+    [Test] procedure StreamResult;
+    [Test] procedure PathQueryHeaderAndCookieParams;
+    [Test] procedure FormParams;
+    [Test] procedure ContextInjection;
+    [Test] procedure RolesAllowedWithoutToken;
+    [Test] procedure RolesAllowedWithAnotherRole;
+    [Test] procedure RolesAllowedWithTheRole;
+  end;
+
+implementation
+
+uses
+  System.JSON, System.Rtti, System.Generics.Collections
+, IdHTTP
+{$IFDEF FPC}
+, MARS.http.Server.Indy.Native
+{$ELSE}
+, MARS.http.Server.Indy
+{$ENDIF}
+, MARS.Core.Engine, MARS.Core.Application.Interfaces, MARS.Core.Activation.Interfaces
+, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry, MARS.Core.URL, MARS.Core.JSON
+, MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Token, MARS.Core.Token.Resource
+{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+, MARS.mORMotJWT.Token
+{$ELSE}
+, MARS.JOSEJWT.Token
+{$IFEND}
+;
+
+const
+  PORT = 18188;
+  CYRILLIC = #$041F#$0440#$0438#$0432#$0435#$0442;
+  SECRET = 'end-to-end-test-secret-0123456789-0123456789-0123456789';
+
+type
+  TIndyServer = {$IFDEF FPC}TMARShttpServerIndyNative{$ELSE}TMARShttpServerIndy{$ENDIF};
+
+  TE2EItem = record
+    Name: string;
+    Count: Integer;
+    Price: Double;
+    Active: Boolean;
+    Tags: TArray<string>;
+  end;
+
+  TE2EPerson = class
+  private
+    FName: string;
+    FAge: Integer;
+  public
+    constructor Create(const AName: string; const AAge: Integer); overload;
+    property Name: string read FName write FName;
+    property Age: Integer read FAge write FAge;
+  end;
+
+  [Path('e2e')]
+  TE2EResource = class
+  protected
+    [Context] FRequest: IMARSRequest;
+    [Context] FURL: TMARSURL;
+    [Context] FActivation: IMARSActivation;
+    [Context] FApplication: IMARSApplication;
+    [Context] FEngine: IMARSEngine;
+    [Context] FToken: TMARSToken;
+    [ApplicationParam('Greeting')] FGreeting: string;
+  public
+    [POST, Path('record'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function EchoRecord([BodyParam] const AItem: TE2EItem): TE2EItem;
+    [POST, Path('records'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function EchoRecords([BodyParam] const AItems: TArray<TE2EItem>): TArray<TE2EItem>;
+    [POST, Path('person'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function OlderPerson([BodyParam] const APerson: TE2EPerson): TE2EPerson;
+    [GET, Path('people'), Produces(TMediaType.APPLICATION_JSON)]
+    function People: TObjectList<TE2EPerson>;
+    [GET, Path('json'), Produces(TMediaType.APPLICATION_JSON)]
+    function JSON: TJSONObject;
+    [GET, Path('stream'), Produces(TMediaType.APPLICATION_OCTET_STREAM)]
+    function Stream: TStream;
+    [GET, Path('params/{id}'), Produces(TMediaType.TEXT_PLAIN)]
+    function Params([PathParam] id: Integer; [QueryParam] q: string; [QueryParam('n')] ANumber: Integer;
+      [QueryParam] flag: Boolean; [HeaderParam('X-Probe')] AHeader: string;
+      [CookieParam('c')] ACookie: string): string;
+    [POST, Path('form'), Consumes(TMediaType.APPLICATION_FORM_URLENCODED_TYPE), Produces(TMediaType.TEXT_PLAIN)]
+    function Form([FormParam('a')] const A: string; [FormParam('b')] const B: Integer): string;
+    [GET, Path('context'), Produces(TMediaType.TEXT_PLAIN)]
+    function Context: string;
+    [GET, Path('admin'), RolesAllowed('admin'), Produces(TMediaType.TEXT_PLAIN)]
+    function Admin: string;
+  end;
+
+  [Path('token')]
+  TE2ETokenResource = class(TMARSTokenResource)
+  protected
+    function Authenticate(const AUserName, APassword: string): Boolean; override;
+  end;
+
+const
+  BYTES_CONTENT: array[0..4] of Byte = (0, 1, 127, 128, 255);
+
+function BytesContent: TBytes;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(BYTES_CONTENT));
+  for LIndex := 0 to High(BYTES_CONTENT) do
+    Result[LIndex] := BYTES_CONTENT[LIndex];
+end;
+
+{ TE2EPerson }
+
+constructor TE2EPerson.Create(const AName: string; const AAge: Integer);
+begin
+  inherited Create;
+  FName := AName;
+  FAge := AAge;
+end;
+
+{ TE2EResource }
+
+function TE2EResource.EchoRecord(const AItem: TE2EItem): TE2EItem;
+begin
+  Result := AItem;
+  Result.Name := UpperCase(AItem.Name);
+  Result.Count := AItem.Count + 1;
+end;
+
+function TE2EResource.EchoRecords(const AItems: TArray<TE2EItem>): TArray<TE2EItem>;
+var
+  LIndex: Integer;
+begin
+  Result := Copy(AItems);
+  for LIndex := 0 to High(Result) do
+    Result[LIndex].Count := LIndex;
+end;
+
+function TE2EResource.OlderPerson(const APerson: TE2EPerson): TE2EPerson;
+begin
+  Result := TE2EPerson.Create(UpperCase(APerson.Name), APerson.Age + 1);
+end;
+
+function TE2EResource.People: TObjectList<TE2EPerson>;
+begin
+  Result := TObjectList<TE2EPerson>.Create(True);
+  Result.Add(TE2EPerson.Create('Ann', 30));
+  Result.Add(TE2EPerson.Create('Bob', 40));
+end;
+
+function TE2EResource.JSON: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('answer', TJSONNumber.Create(42));
+  Result.AddPair('text', CYRILLIC);
+end;
+
+function TE2EResource.Stream: TStream;
+begin
+  Result := TBytesStream.Create(BytesContent);
+end;
+
+function TE2EResource.Params(id: Integer; q: string; ANumber: Integer; flag: Boolean; AHeader: string;
+  ACookie: string): string;
+begin
+  Result := Format('%d|%s|%d|%s|%s|%s', [id, q, ANumber, BoolToStr(flag, True), AHeader, ACookie]);
+end;
+
+function TE2EResource.Form(const A: string; const B: Integer): string;
+begin
+  Result := A + '|' + IntToStr(B * 2);
+end;
+
+function TE2EResource.Context: string;
+begin
+  Result := string.Join('|', [FEngine.Name, FApplication.Name, FURL.Resource, FRequest.Method
+    , FActivation.Method.Name, FGreeting, BoolToStr(FToken.IsVerified, True)]);
+end;
+
+function TE2EResource.Admin: string;
+begin
+  Result := FToken.UserName;
+end;
+
+{ TE2ETokenResource }
+
+function TE2ETokenResource.Authenticate(const AUserName, APassword: string): Boolean;
+begin
+  Result := APassword = 'secret';
+  if Result then
+  begin
+    Token.UserName := AUserName;
+    if AUserName = 'admin' then
+      Token.Roles := ['admin']
+    else
+      Token.Roles := ['standard'];
+  end;
+end;
+
+{ TMARSEndToEndTest }
+
+procedure TMARSEndToEndTest.SetupFixture;
+var
+  LServer: TIndyServer;
+begin
+  FEngine := TMARSEngine.Create('EndToEndTestEngine');
+  FEngine.Port := PORT;
+  FEngine.PortSSL := 0;
+  with FEngine.AddApplication('DefaultApp', '/default'
+    , ['Tests.EndToEnd.TE2EResource', 'Tests.EndToEnd.TE2ETokenResource']).Parameters do
+  begin
+    Values['JWT.Secret'] := SECRET;
+    Values['Greeting'] := 'hello';
+    Values['JWT.AuthenticationFailedStatus'] := 401;
+  end;
+
+  LServer := TIndyServer.Create(FEngine);
+  LServer.DefaultPort := PORT;
+  LServer.Active := True;
+  FServer := LServer;
+end;
+
+procedure TMARSEndToEndTest.TearDownFixture;
+begin
+  FreeAndNil(FServer);
+  FEngine := nil;
+end;
+
+function TMARSEndToEndTest.Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string;
+  const AContentType: string; const AHeaders: TArray<string>): string;
+var
+  LClient: TIdHTTP;
+  LBody, LResponse: TStringStream;
+  LURL, LHeader: string;
+begin
+  LURL := Format('http://localhost:%d/rest/default/%s', [PORT, APath]);
+  LClient := TIdHTTP.Create(nil);
+  LBody := TStringStream.Create(ABody, TEncoding.UTF8);
+  LResponse := TStringStream.Create('', TEncoding.UTF8);
+  try
+    LClient.HTTPOptions := LClient.HTTPOptions + [hoNoProtocolErrorException, hoWantProtocolErrorContent];
+    LClient.AllowCookies := False;
+    LClient.Request.ContentType := AContentType;
+    for LHeader in AHeaders do
+      LClient.Request.CustomHeaders.Add(LHeader);
+    if AMethod = 'POST' then
+      LClient.Post(LURL, LBody, LResponse)
+    else
+      LClient.Get(LURL, LResponse);
+    AStatus := LClient.ResponseCode;
+    Result := LResponse.DataString;
+  finally
+    LResponse.Free;
+    LBody.Free;
+    LClient.Free;
+  end;
+end;
+
+function TMARSEndToEndTest.Login(const AUserName: string): string;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('POST', 'token', LStatus
+    , 'username=' + AUserName + '&password=secret', TMediaType.APPLICATION_FORM_URLENCODED_TYPE));
+  try
+    Assert.AreEqual(200, LStatus, 'login');
+    Result := (LJSON as TJSONObject).ReadStringValue('Token');
+    Assert.IsNotEmpty(Result, 'a token');
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.RecordBodyAndResult;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+  LResult: TJSONObject;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('POST', 'e2e/record', LStatus
+    , '{"Name":"pen","Count":3,"Price":1.5,"Active":true,"Tags":["a","b"]}', TMediaType.APPLICATION_JSON));
+  try
+    Assert.AreEqual(200, LStatus);
+    LResult := LJSON as TJSONObject;
+    Assert.AreEqual('PEN', LResult.ReadStringValue('Name'));
+    Assert.AreEqual(4, LResult.ReadIntegerValue('Count'));
+    Assert.AreEqual(1.5, LResult.ReadDoubleValue('Price'), 0.0001);
+    Assert.IsTrue(LResult.ReadBoolValue('Active'));
+    Assert.AreEqual(2, (LResult.GetValue('Tags') as TJSONArray).Count);
+    Assert.AreEqual('b', (LResult.GetValue('Tags') as TJSONArray).Items[1].Value);
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.ArrayOfRecordsBodyAndResult;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+  LArray: TJSONArray;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('POST', 'e2e/records', LStatus
+    , '[{"Name":"a","Count":7},{"Name":"b","Count":7},{"Name":"c","Count":7}]', TMediaType.APPLICATION_JSON));
+  try
+    Assert.AreEqual(200, LStatus);
+    LArray := LJSON as TJSONArray;
+    Assert.AreEqual(3, LArray.Count);
+    Assert.AreEqual('c', (LArray.Items[2] as TJSONObject).ReadStringValue('Name'));
+    Assert.AreEqual(2, (LArray.Items[2] as TJSONObject).ReadIntegerValue('Count'));
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.ObjectBodyAndResult;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('POST', 'e2e/person', LStatus
+    , '{"Name":"ann","Age":30}', TMediaType.APPLICATION_JSON));
+  try
+    Assert.AreEqual(200, LStatus);
+    Assert.AreEqual('ANN', (LJSON as TJSONObject).ReadStringValue('Name'));
+    Assert.AreEqual(31, (LJSON as TJSONObject).ReadIntegerValue('Age'));
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.ObjectListResult;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+  LArray: TJSONArray;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('GET', 'e2e/people', LStatus));
+  try
+    Assert.AreEqual(200, LStatus);
+    LArray := LJSON as TJSONArray;
+    Assert.AreEqual(2, LArray.Count);
+    Assert.AreEqual('Bob', (LArray.Items[1] as TJSONObject).ReadStringValue('Name'));
+    Assert.AreEqual(40, (LArray.Items[1] as TJSONObject).ReadIntegerValue('Age'));
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.JSONObjectResult;
+var
+  LStatus: Integer;
+  LJSON: TJSONValue;
+begin
+  LJSON := TJSONObject.ParseJSONValue(Call('GET', 'e2e/json', LStatus));
+  try
+    Assert.AreEqual(200, LStatus);
+    Assert.AreEqual(42, (LJSON as TJSONObject).ReadIntegerValue('answer'));
+    Assert.AreEqual(CYRILLIC, (LJSON as TJSONObject).ReadStringValue('text'));
+  finally
+    LJSON.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.StreamResult;
+var
+  LClient: TIdHTTP;
+  LResponse: TBytesStream;
+begin
+  LClient := TIdHTTP.Create(nil);
+  LResponse := TBytesStream.Create;
+  try
+    LClient.Get(Format('http://localhost:%d/rest/default/e2e/stream', [PORT]), LResponse);
+    Assert.AreEqual(200, LClient.ResponseCode);
+    Assert.AreEqual(TMediaType.APPLICATION_OCTET_STREAM, LClient.Response.ContentType);
+    Assert.AreEqual(Int64(Length(BYTES_CONTENT)), LResponse.Size);
+    Assert.AreEqual(255, Integer(LResponse.Bytes[4]));
+    Assert.AreEqual(128, Integer(LResponse.Bytes[3]));
+  finally
+    LResponse.Free;
+    LClient.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.PathQueryHeaderAndCookieParams;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('12|hi there|5|True|probe|yum'
+    , Call('GET', 'e2e/params/12?q=hi%20there&n=5&flag=true', LStatus, '', ''
+      , ['X-Probe: probe', 'Cookie: c=yum']));
+  Assert.AreEqual(200, LStatus);
+  // missing optional values: the defaults of their types
+  Assert.AreEqual('7||0|False||', Call('GET', 'e2e/params/7', LStatus));
+  // a path parameter that is not a number
+  Call('GET', 'e2e/params/abc', LStatus);
+  Assert.AreEqual(400, LStatus, 'not a number');
+end;
+
+procedure TMARSEndToEndTest.FormParams;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('x y|42', Call('POST', 'e2e/form', LStatus, 'a=x+y&b=21'
+    , TMediaType.APPLICATION_FORM_URLENCODED_TYPE));
+  Assert.AreEqual(200, LStatus);
+end;
+
+procedure TMARSEndToEndTest.ContextInjection;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('EndToEndTestEngine|DefaultApp|e2e|GET|Context|hello|False'
+    , Call('GET', 'e2e/context', LStatus));
+  Assert.AreEqual(200, LStatus);
+  Assert.AreEqual('EndToEndTestEngine|DefaultApp|e2e|GET|Context|hello|True'
+    , Call('GET', 'e2e/context', LStatus, '', '', ['Authorization: Bearer ' + Login('ann')]), 'with a token');
+end;
+
+procedure TMARSEndToEndTest.RolesAllowedWithoutToken;
+var
+  LStatus: Integer;
+begin
+  Call('GET', 'e2e/admin', LStatus);
+  Assert.AreEqual(401, LStatus);
+  Call('GET', 'e2e/admin', LStatus, '', '', ['Authorization: Bearer not-a-token']);
+  Assert.AreEqual(401, LStatus, 'a token that is not valid');
+end;
+
+procedure TMARSEndToEndTest.RolesAllowedWithAnotherRole;
+var
+  LStatus: Integer;
+begin
+  Call('GET', 'e2e/admin', LStatus, '', '', ['Authorization: Bearer ' + Login('ann')]);
+  Assert.AreEqual(403, LStatus);
+end;
+
+procedure TMARSEndToEndTest.RolesAllowedWithTheRole;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('admin', Call('GET', 'e2e/admin', LStatus, '', '', ['Authorization: Bearer ' + Login('admin')]));
+  Assert.AreEqual(200, LStatus);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TMARSEndToEndTest);
+  MARSRegister(TE2EResource);
+  MARSRegister(TE2ETokenResource);
+
+end.
