@@ -36,7 +36,8 @@ type
 implementation
 
 uses
-  IdContext, IdTCPConnection, IdCustomHTTPServer
+  System.SyncObjs
+, IdContext, IdTCPConnection, IdCustomHTTPServer
 , MARS.Core.Registry
 , MARS.Core.Exceptions
 , MARS.http.Server.Indy.Native
@@ -44,35 +45,82 @@ uses
 ;
 
 type
+  TMARSIdEventsStream = class;
+
+  // sends ":keepalive" when the stream is idle for the timeout (as the thread of WebBroker)
+  TMARSIdKeepAliveThread = class(TThread)
+  private
+    FStream: TMARSIdEventsStream;
+    FTimeout: Integer;
+    FEvent: TEvent; // set at each chunk (and to stop): the timeout starts again
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const AStream: TMARSIdEventsStream; const ATimeout: Integer);
+    destructor Destroy; override;
+  end;
+
   // the events on the connection of the native Indy server, in chunks (Transfer-Encoding: chunked)
-  // shortcut: no ":keepalive" after KeepAliveTimeout of inactivity (the thread of WebBroker is
-  // private), add a timer thread when a proxy drops idle event streams
   TMARSIdEventsStream = class(TWebResponseStream)
   private
     FResponseInfo: TIdHTTPResponseInfo;
     FConnection: TIdTCPConnection;
+    FLock: TCriticalSection; // the worker and the keep-alive thread write on the same connection
+    FKeepAlive: TMARSIdKeepAliveThread;
     procedure WriteRaw(const AText: string);
+    procedure SendKeepAlive;
   protected
     function GetConnected: Boolean; override;
     procedure StartResponse; override;
     procedure SendChunk; override;
   public
-    constructor Create(const AContext: TIdContext; const AResponseInfo: TIdHTTPResponseInfo);
+    constructor Create(const AContext: TIdContext; const AResponseInfo: TIdHTTPResponseInfo;
+      const AKeepAliveTimeout: Integer);
     destructor Destroy; override;
   end;
 
+{ TMARSIdKeepAliveThread }
+
+constructor TMARSIdKeepAliveThread.Create(const AStream: TMARSIdEventsStream; const ATimeout: Integer);
+begin
+  FStream := AStream;
+  FTimeout := ATimeout;
+  FEvent := TEvent.Create(nil, False, False, '');
+  inherited Create(False);
+end;
+
+destructor TMARSIdKeepAliveThread.Destroy;
+begin
+  Terminate;
+  FEvent.SetEvent;
+  inherited; // waits for Execute
+  FEvent.Free;
+end;
+
+procedure TMARSIdKeepAliveThread.Execute;
+begin
+  while not Terminated do
+    if (FEvent.WaitFor(FTimeout) = wrTimeout) and not Terminated then
+      FStream.SendKeepAlive;
+end;
+
 { TMARSIdEventsStream }
 
-constructor TMARSIdEventsStream.Create(const AContext: TIdContext; const AResponseInfo: TIdHTTPResponseInfo);
+constructor TMARSIdEventsStream.Create(const AContext: TIdContext; const AResponseInfo: TIdHTTPResponseInfo;
+  const AKeepAliveTimeout: Integer);
 begin
   // before inherited: it calls StartResponse
   FResponseInfo := AResponseInfo;
   FConnection := AContext.Connection;
+  FLock := TCriticalSection.Create;
   inherited Create{$IFNDEF FPC}(nil){$ENDIF};
+  if AKeepAliveTimeout > 0 then
+    FKeepAlive := TMARSIdKeepAliveThread.Create(Self, AKeepAliveTimeout);
 end;
 
 destructor TMARSIdEventsStream.Destroy;
 begin
+  FreeAndNil(FKeepAlive);
   try
     Flush(False);
     WriteRaw('0'#13#10#13#10); // the last chunk
@@ -80,6 +128,24 @@ begin
     // the client is gone
   end;
   inherited;
+  FLock.Free;
+end;
+
+procedure TMARSIdEventsStream.SendKeepAlive;
+const
+  KEEPALIVE = ':keepalive' + sLineBreak + sLineBreak;
+begin
+  FLock.Enter;
+  try
+    if FConnected then
+      try
+        WriteRaw(IntToHex(Length(KEEPALIVE), 1) + #13#10 + KEEPALIVE + #13#10);
+      except
+        FConnected := False; // the worker sees Connected = False
+      end;
+  finally
+    FLock.Leave;
+  end;
 end;
 
 function TMARSIdEventsStream.GetConnected: Boolean;
@@ -106,9 +172,16 @@ var
   LCount: Int64;
 begin
   LCount := Size - Position;
-  WriteRaw(IntToHex(LCount, 1) + #13#10);
-  FConnection.IOHandler.Write(Self, LCount);
-  WriteRaw(#13#10);
+  FLock.Enter;
+  try
+    WriteRaw(IntToHex(LCount, 1) + #13#10);
+    FConnection.IOHandler.Write(Self, LCount);
+    WriteRaw(#13#10);
+  finally
+    FLock.Leave;
+  end;
+  if Assigned(FKeepAlive) then
+    FKeepAlive.FEvent.SetEvent;
 end;
 
 { TServerSideEventWriter }
@@ -119,15 +192,18 @@ var
   {$IFNDEF FPC}LResponse: TWebResponse;{$ENDIF}
   LResponseStream: TWebResponseStream;
   LServerSideEvent: TMARSServerSideEvent;
-  {$IFNDEF FPC}LKeepAliveTimeout: Integer;{$ENDIF}
+  LKeepAliveTimeout: Integer;
 begin
   LServerSideEvent := AValue.AsType<TMARSServerSideEvent>;
+  LKeepAliveTimeout := 15000; // default
+  if LServerSideEvent.KeepAliveTimeout <> 0 then
+    LKeepAliveTimeout := LServerSideEvent.KeepAliveTimeout;
 
   // the native Indy server (FPC, and Delphi without WebBroker): this unit writes the events
   if (AActivation.Response as TObject) is TMARSIdResponse then
   begin
     LResponseStream := TMARSIdEventsStream.Create(TMARSIdRequest(AActivation.Request as TObject).Context
-      , TMARSIdResponse(AActivation.Response as TObject).ResponseInfo);
+      , TMARSIdResponse(AActivation.Response as TObject).ResponseInfo, LKeepAliveTimeout);
     try
       if Assigned(LServerSideEvent.Worker) then
         LServerSideEvent.Worker(LResponseStream);
@@ -143,9 +219,6 @@ begin
   if not ((AActivation.Response as TObject) is TMARSWebResponse) then
     raise EMARSException.Create('Server-sent events need an Indy server of MARS (WebBroker or native)');
   LResponse := TMARSWebResponse(AActivation.Response).WebResponse;  // hard-cast
-  LKeepAliveTimeout := 15000; // default
-  if LServerSideEvent.KeepAliveTimeout <> 0 then
-    LKeepAliveTimeout := LServerSideEvent.KeepAliveTimeout;
 
   LResponseStream := TWebResponseStream.BeginEventsStream(LResponse, LKeepAliveTimeout);
   if Assigned(LServerSideEvent.Worker) then

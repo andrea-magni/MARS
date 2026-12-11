@@ -47,6 +47,7 @@ type
     [Test] procedure RolesAllowedWithTheRole;
     {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
     [Test] procedure ServerSentEvents;
+    [Test] procedure ServerSentEventsKeepAlive;
     {$IFEND}
   end;
 
@@ -146,6 +147,8 @@ type
     {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
     [GET, Path('events'), Produces(TMediaType.TEXT_EVENT_STREAM)]
     function Events: TMARSServerSideEvent;
+    [GET, Path('events/idle'), Produces(TMediaType.TEXT_EVENT_STREAM)]
+    function IdleEvents: TMARSServerSideEvent;
     {$IFEND}
   end;
 
@@ -236,6 +239,25 @@ begin
       AStream.Write('7', CYRILLIC); // the helper of MARS, UTF-8
       AStream.EndEvent;
     end;
+end;
+
+// two events, 400 ms apart
+function IdleWorker: TMARSWorkerProc;
+begin
+  Result :=
+    procedure (AStream: TWebResponseStream)
+    begin
+      AStream.WriteData('first'); // not 'a': a Char goes to WriteData<R> of the helper
+      AStream.EndEvent;
+      Sleep(400);
+      AStream.WriteData('second');
+      AStream.EndEvent;
+    end;
+end;
+
+function TE2EResource.IdleEvents: TMARSServerSideEvent;
+begin
+  Result := TMARSServerSideEvent.Create(IdleWorker(), 100);
 end;
 
 function TE2EResource.Events: TMARSServerSideEvent;
@@ -520,6 +542,20 @@ begin
     LClient.Free;
   end;
 end;
+
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+procedure TMARSEndToEndTest.ServerSentEventsKeepAlive;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  LContent := Call('GET', 'e2e/events/idle', LStatus);
+  Assert.AreEqual(200, LStatus);
+  Assert.StartsWith('data: first' + sLineBreak + sLineBreak + ':keepalive' + sLineBreak + sLineBreak, LContent
+    , 'a :keepalive after 100 ms without events');
+  Assert.EndsWith(sLineBreak + sLineBreak + 'data: second' + sLineBreak + sLineBreak, LContent);
+end;
+{$IFEND}
 
 procedure TMARSEndToEndTest.StreamResult;
 var
