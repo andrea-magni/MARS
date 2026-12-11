@@ -10,7 +10,7 @@ unit MARS.Client.Utils;
 interface
 
 uses
-  Classes, SysUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , MARS.Core.JSON
 ;
 

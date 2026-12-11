@@ -10,7 +10,7 @@ unit MARS.Client.Client.Indy;
 interface
 
 uses
-  SysUtils, Classes
+  System.SysUtils, System.Classes
   , MARS.Core.JSON, MARS.Client.Utils, MARS.Core.Utils, MARS.Client.Client, MARS.Utils.Parameters
   , MARS.Client.Log
 
@@ -94,7 +94,7 @@ type
 implementation
 
 uses
-    Rtti, TypInfo
+    System.Rtti, System.TypInfo
   , IdIOHandler
   , MARS.Client.CustomResource
   , MARS.Client.Resource
@@ -111,6 +111,10 @@ var
   LProperties: PPropList;
   LCount: Integer;
   LSource, LTarget: TObject;
+var
+  LIndex: Integer;
+  LProperty: PPropInfo;
+  LWritable: Boolean;
 begin
   Result := TIdIOHandlerClass(AIOHandler.ClassType).Create(ADestination);
   try
@@ -118,12 +122,12 @@ begin
     GetMem(LProperties, LCount * SizeOf(PPropInfo));
     try
       GetPropList(AIOHandler.ClassInfo, tkAny, LProperties);
-      for var LIndex := 0 to LCount - 1 do
+      for LIndex := 0 to LCount - 1 do
       begin
-        var LProperty := LProperties^[LIndex];
+        LProperty := LProperties^[LIndex];
         if SameText(string(LProperty^.Name), 'Name') then
           Continue;
-        var LWritable := Assigned(LProperty^.SetProc);
+        LWritable := Assigned(LProperty^.SetProc);
         case LProperty^.PropType^.Kind of
           tkClass:
           begin
@@ -202,6 +206,8 @@ end;
 procedure TMARSIndyClient.AssignTo(Dest: TPersistent);
 var
   LDestClient: TMARSIndyClient;
+var
+  LPrevious: TIdIOHandler;
 begin
   inherited;
   if Dest is TMARSIndyClient then
@@ -213,7 +219,7 @@ begin
     // copied: the destination creates its own when it connects
     if Assigned(HttpClient.IOHandler) and not HttpClient.ManagedIOHandler then
     begin
-      var LPrevious := LDestClient.HttpClient.IOHandler;
+      LPrevious := LDestClient.HttpClient.IOHandler;
       LDestClient.HttpClient.IOHandler := CloneIOHandler(HttpClient.IOHandler, LDestClient.HttpClient);
       if Assigned(LPrevious) and (LPrevious.Owner = LDestClient.HttpClient) then
         LPrevious.Free;

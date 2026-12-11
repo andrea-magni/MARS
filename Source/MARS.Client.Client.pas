@@ -10,7 +10,7 @@ unit MARS.Client.Client;
 interface
 
 uses
-  SysUtils, Classes
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes
 , MARS.Core.JSON
 , MARS.Core.Utils
 , MARS.Core.MediaType
@@ -248,7 +248,8 @@ function MARSQueryParam(const AName: string; const AValue: string = ''): TMARSQu
 implementation
 
 uses
-  Rtti, TypInfo, DateUtils, Diagnostics, NetEncoding
+  System.Generics.Collections,
+  System.Rtti, System.TypInfo, System.DateUtils, System.Diagnostics, System.NetEncoding
 , MARS.Core.URL
 , MARS.Client.CustomResource
 , MARS.Client.Resource
@@ -1112,13 +1113,14 @@ end;
 class function TMARSCustomClient.FormUrlEncodedContent(const AFormUrlEncoded: TMARSParameters): TStringStream;
 var
   LPairs: TArray<string>;
+var
+  LItem: TPair<string, TValue>;
 begin
   LPairs := [];
   if Assigned(AFormUrlEncoded) then
     // the names and values of AsStrings, as the Net and Http clients send them with POST
-    for var LItem in AFormUrlEncoded do
-      LPairs := LPairs + [TNetEncoding.URL.EncodeForm(LItem.Key, [], TEncoding.UTF8) + '='
-        + TNetEncoding.URL.EncodeForm(LItem.Value.ToString, [], TEncoding.UTF8)];
+    for LItem in AFormUrlEncoded do
+      LPairs := LPairs + [URLEncodeForm(LItem.Key) + '=' + URLEncodeForm(LItem.Value.ToString)];
   Result := TStringStream.Create(string.Join('&', LPairs), TEncoding.ASCII, False);
 end;
 

@@ -11,7 +11,7 @@ unit MARS.Client.Resource.FormUrlEncoded;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes, System.Generics.Collections
 
   , MARS.Client.Resource, MARS.Client.CustomResource, MARS.Client.Client
   , MARS.Client.Utils, MARS.Core.Utils, MARS.Utils.Parameters, MARS.Core.JSON
@@ -61,8 +61,8 @@ type
       const AOnException: TMARSClientExecptionProc = nil); overload; virtual;
 
     function ResponseAsJSON: TJSONValue;
-    function ResponseAs<T: record>: T;
-    function ResponseAsArray<T: record>: TArray<T>;
+    function ResponseAs<T{$IFNDEF FPC}: record{$ENDIF}>: T;
+    function ResponseAsArray<T{$IFNDEF FPC}: record{$ENDIF}>: TArray<T>;
     procedure CloneStatus(const ASource: TMARSClientCustomResource); override;
   published
     // the resource owns its parameters: setting the property, or passing them to POST, PUT and

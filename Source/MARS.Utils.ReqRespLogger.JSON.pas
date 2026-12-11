@@ -480,7 +480,7 @@ end;
 
 class function TMARSReqRespLoggerJSON.IsEnabledFor(const AActivation: IMARSActivation): Boolean;
 begin
-  Result := AActivation.Engine.Parameters.ByName(ENABLED_PARAM).AsBoolean
+  Result := AActivation.Engine.Parameters.ByName(ENABLED_PARAM, False).AsBoolean
     and not ExcludedFromLog(AActivation);
 end;
 

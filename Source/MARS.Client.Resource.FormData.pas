@@ -10,7 +10,7 @@ unit MARS.Client.Resource.FormData;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes, System.Generics.Collections
 
   , MARS.Client.Resource, MARS.Client.CustomResource, MARS.Client.Client
   , MARS.Client.Utils, MARS.Core.Utils, MARS.Core.JSON
@@ -66,8 +66,8 @@ type
       const ASynchronize: Boolean = True); overload; virtual;
 
     function ResponseAsJSON: TJSONValue;
-    function ResponseAs<T: record>: T;
-    function ResponseAsArray<T: record>: TArray<T>;
+    function ResponseAs<T{$IFNDEF FPC}: record{$ENDIF}>: T;
+    function ResponseAsArray<T{$IFNDEF FPC}: record{$ENDIF}>: TArray<T>;
     procedure CloneStatus(const ASource: TMARSClientCustomResource); override;
   published
     property FormData: TArray<TFormParam> read FFormData write FFormData;

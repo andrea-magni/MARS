@@ -122,10 +122,11 @@ inline variables.
 So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, `Tests.DefaultEngine.Definition`,
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
-TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`):
-310 tests, 308 passing, 2 ignored under FPC. Under FPC `Tests.Client.TestServer` runs on
-`MARS.http.Server.Indy.Native` (no WebBroker); `Tests.Client` waits for the client components (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
-no JOSE). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
+TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
+and the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`): 338 tests, 336 passing,
+2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
+`Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
+client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only. What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
 `{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
 FPC. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
 uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
@@ -142,7 +143,14 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 - A keyword after a dot needs `&`: `TParallel.&For`. A negated generic call needs parentheses:
   `not (X.IsObjectOfType<T>)`.
 - `System.Threading` of FPC declares a generic `TProc<T>` only, which hides `TProc` in the units that use it
-  after `MARS.FPC.Compat`: declare `TProc = MARS.FPC.Compat.TProc` there.
+  after `MARS.FPC.Compat`: use `MARS.FPC.Compat` after it, or declare `TProc = MARS.FPC.Compat.TProc` there.
+- An anonymous method cannot be an argument inside an `on E: Exception do` handler (a parse error): build it in a
+  function.
+- Generic methods: no `record` constraint (overloads for `R` and `TArray<R>` then clash: one of them needs a name
+  of its own), no specialization of an overloaded or generic method passed as a method reference.
+- `System.Classes` has no `DefaultAttribute` (`[Default(...)]`), and `System.SyncObjs` must come before units that
+  declare their own `TCriticalSection`; `TNetEncoding.URL` has no `EncodeForm` (`URLEncodeForm` of
+  `MARS.Core.Utils`); `System.RegularExpressions` loads the PCRE library (`System.URegexpr` instead).
 - A unit with short RTL names may also build and then crash at shutdown: the second copy of `System.Classes`
   finalizes twice.
 - `TValue` differs: `TValue.Empty.AsBoolean` and `TValue.Empty.AsString` raise instead of returning False and
@@ -183,8 +191,8 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs eighteen test units (see "Tests"). Left out: `Tests.Client*` (the client
-   components, item 5), the FireDAC, Data, DCS, Cookies, IndyIOHandler and MCP units. To understand:
+1. **Tests under FPC.** `MARSTests.dpr` runs twenty-one test units (see "Tests"). Left out: the FireDAC, Data, DCS,
+   Cookies, IndyIOHandler and MCP units, `Tests.Client.FireDAC` and the Net/Http/SSE fixtures (Delphi only). To understand:
    - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
      `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
@@ -195,7 +203,10 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    (the FPC collections have no RTTI for their methods); on Linux, `prepare.py` leaves out the SHA512 and CRC32C
    static objects of mORMot.
 4. **The host:** a final name for `MARS.http.Server.Indy.Native`, then SSL, SSE and multipart.
-5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP, the client components; data
+5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP; in the client components
+   (the Indy client builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of
+   `TMARSClientResourceJSON` (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not
+   on Indy (no `System.Net.HttpClient`), the SSE client; data
    access (no FireDAC or Devart: an SQLdb integration would be new work).
 6. **Platforms:** only x86_64 Windows and Linux so far; macOS and Linux on ARM are untested.
 7. **Delivery:** the Docker build from a clean clone, CI, when `feature/fpc` goes into `develop`, a page in the

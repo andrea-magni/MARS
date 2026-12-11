@@ -10,15 +10,27 @@ unit MARS.Client.Resource.JSON;
 interface
 
 uses
-  SysUtils, Classes, REST.Client, Generics.Collections
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes{$IFNDEF FPC}, REST.Client{$ENDIF}, System.Generics.Collections
   , MARS.Core.JSON, MARS.Client.Utils
   , MARS.Client.Resource, MARS.Client.CustomResource
   , MARS.Client.Client
   ;
 
 type
-{$REGION 'Fluent scaffolding'}
   TMARSClientResourceJSON = class;
+
+  // the body of the <R> methods: the record as JSON, then ABeforeExecute. A method of a generic
+  // class, not a closure in a generic method, which FPC cannot specialize from another unit
+  TMARSClientJSONRecordWriter<R> = class
+  public
+    class function Writer(const ARecord: R; const ABeforeExecute: TProc<TMemoryStream>): TProc<TMemoryStream>;
+  end;
+
+
+{$REGION 'Fluent scaffolding'}
+// shortcut: the fluent calls pass overloaded and generic methods as method references, which FPC cannot
+// resolve; unused in MARS, its tests and demos: to port when someone needs them under FPC
+{$IFNDEF FPC}
 
   // A namespace for sync fluent calls to a JSON resource.
   // Keeps a short-lived reference to the resource and exposes endpoints
@@ -37,11 +49,15 @@ type
       const AArgument: T): IMARSClientSyncParams;
   public
     function POST(const AJSONValue: TJSONValue): IMARSClientSyncParams; overload;
-    function POST<R: record>(const ARecord: R): IMARSClientSyncParams; overload;
-    function POST<R: record>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams; overload;
+    function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientSyncParams; overload;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams; overload;
+{$ENDIF}
     function PUT(const AJSONValue: TJSONValue): IMARSClientSyncParams; overload;
-    function PUT<R: record>(const ARecord: R): IMARSClientSyncParams; overload;
-    function PUT<R: record>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams; overload;
+    function PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientSyncParams; overload;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    function PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams; overload;
+{$ENDIF}
   end;
 
   // A namespace for async fluent calls to a JSON resource.
@@ -69,23 +85,30 @@ type
     function CallNoArg(const AMethod: TResourceMethodNoArg): IMARSClientAsyncParams; overload;
   public
     function POST(const AJSONValue: TJSONValue): IMARSClientAsyncParams; overload;
-    function POST<R: record>(const ARecord: R): IMARSClientAsyncParams; overload;
-    function POST<R: record>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams; overload;
+    function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientAsyncParams; overload;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams; overload;
+{$ENDIF}
     function PUT(const AJSONValue: TJSONValue): IMARSClientAsyncParams; overload;
-    function PUT<R: record>(const ARecord: R): IMARSClientAsyncParams; overload;
-    function PUT<R: record>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams; overload;
+    function PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientAsyncParams; overload;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    function PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams; overload;
+{$ENDIF}
     function GET(): IMARSClientAsyncParams; overload;
   end;
 
+{$ENDIF}
 {$ENDREGION}
 
   [ComponentPlatformsAttribute(pidAllPlatforms)]
-  TMARSClientResourceJSON = class(TMARSClientResource, IRESTResponseJSON)
+  TMARSClientResourceJSON = class(TMARSClientResource{$IFNDEF FPC}, IRESTResponseJSON{$ENDIF}) // FPC: no REST.Client (LiveBindings)
   private
     FResponse: TJSONValue;
     FNotifyList: TList<TNotifyEvent>;
+{$IFNDEF FPC} // FPC: no fluent calls
     function _GetAsync: TMARSClientResourceJSONAsync;
     function _GetSync: TMARSClientResourceJSONSync;
+{$ENDIF}
   protected
     procedure AfterGET(const AContent: TStream); override;
     procedure AfterPATCH(const AContent: TStream); override;
@@ -111,10 +134,12 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
 
+{$IFNDEF FPC} // FPC: no fluent calls
     // Endpoint for fluent sync calls.
     property Sync: TMARSClientResourceJSONSync read _GetSync;
     // Endpoint for fluent async calls.
     property Async: TMARSClientResourceJSONAsync read _GetAsync;
+{$ENDIF}
 
     procedure POST(const AJSONValue: TJSONValue;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
@@ -123,12 +148,14 @@ type
 
     // Don't swap the following two declarations as the latter hides the former
     // for the fluent calls.
-    procedure POST<R: record>(const AArrayOfRecord: TArray<R>;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    procedure POST<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const AAfterExecute: TMARSClientResponseProc = nil;
       const AOnException: TMARSClientExecptionProc = nil); overload;
+{$ENDIF}
 
-    procedure POST<R: record>(const ARecord: R;
+    procedure POST<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const AAfterExecute: TMARSClientResponseProc = nil;
       const AOnException: TMARSClientExecptionProc = nil); overload;
@@ -141,13 +168,15 @@ type
 
     // Don't swap the following two declarations as the latter hides the former
     // for the fluent calls.
-    procedure POSTAsync<R: record>(const AArrayOfRecord: TArray<R>;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    procedure POSTAsync<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
       const AOnException: TMARSClientExecptionProc = nil;
       const ASynchronize: Boolean = True); overload;
+{$ENDIF}
 
-    procedure POSTAsync<R: record>(const ARecord: R;
+    procedure POSTAsync<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
       const AOnException: TMARSClientExecptionProc = nil;
@@ -158,12 +187,14 @@ type
       const AAfterExecute: TMARSClientResponseProc = nil;
       const AOnException: TMARSClientExecptionProc = nil); overload;
 
-    procedure PUT<R: record>(const AArrayOfRecord: TArray<R>;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    procedure PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const AAfterExecute: TMARSClientResponseProc = nil;
       const AOnException: TMARSClientExecptionProc = nil); overload;
+{$ENDIF}
 
-    procedure PUT<R: record>(const ARecord: R;
+    procedure PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const AAfterExecute: TMARSClientResponseProc = nil;
       const AOnException: TMARSClientExecptionProc = nil); overload;
@@ -176,20 +207,22 @@ type
 
     // Don't swap the following two declarations as the latter hides the former
     // for the fluent calls.
-    procedure PUTAsync<R: record>(const AArrayOfRecord: TArray<R>;
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
+    procedure PUTAsync<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>;
+      const ABeforeExecute: TProc<TMemoryStream> = nil;
+      const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
+      const AOnException: TMARSClientExecptionProc = nil;
+      const ASynchronize: Boolean = True); overload;
+{$ENDIF}
+
+    procedure PUTAsync<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
       const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
       const AOnException: TMARSClientExecptionProc = nil;
       const ASynchronize: Boolean = True); overload;
 
-    procedure PUTAsync<R: record>(const ARecord: R;
-      const ABeforeExecute: TProc<TMemoryStream> = nil;
-      const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
-      const AOnException: TMARSClientExecptionProc = nil;
-      const ASynchronize: Boolean = True); overload;
-
-    function ResponseAs<T: record>: T;
-    function ResponseAsArray<T: record>: TArray<T>;
+    function ResponseAs<T{$IFNDEF FPC}: record{$ENDIF}>: T;
+    function ResponseAsArray<T{$IFNDEF FPC}: record{$ENDIF}>: TArray<T>;
     procedure CloneStatus(const ASource: TMARSClientCustomResource); override;
   published
     property Response: TJSONValue read FResponse write FResponse;
@@ -203,6 +236,26 @@ uses
   System.JSON
 , MARS.Core.Utils, MARS.Core.MediaType
 ;
+
+class function TMARSClientJSONRecordWriter<R>.Writer(const ARecord: R;
+  const ABeforeExecute: TProc<TMemoryStream>): TProc<TMemoryStream>;
+begin
+  Result :=
+    procedure (AContent: TMemoryStream)
+    var
+      LJSONValue: TJSONValue;
+    begin
+      LJSONValue := TJSONObject.RecordToJSON<R>(ARecord);
+      try
+        JSONValueToStream(LJSONValue, AContent);
+      finally
+        LJSONValue.Free;
+      end;
+      AContent.Position := 0;
+      if Assigned(ABeforeExecute) then
+        ABeforeExecute(AContent);
+    end;
+end;
 
 { TMARSClientResourceJSON }
 
@@ -275,6 +328,8 @@ procedure TMARSClientResourceJSON.CloneStatus(
   const ASource: TMARSClientCustomResource);
 var
   LSource: TMARSClientResourceJSON;
+var
+  LPrevious: TJSONValue;
 begin
   inherited;
   LSource := ASource as TMARSClientResourceJSON;
@@ -284,7 +339,7 @@ begin
     begin
       // the previous response freed, as RefreshResponse does (it leaked, #98); the subscribers
       // are not notified here: this runs in the thread of the asynchronous call
-      var LPrevious := FResponse;
+      LPrevious := FResponse;
       FResponse := LSource.Response.Clone as TJSONValue;
       FResponse.Owned := False;
       LPrevious.Free;
@@ -311,10 +366,12 @@ begin
   inherited;
 end;
 
+{$IFNDEF FPC} // FPC: no fluent calls
 function TMARSClientResourceJSON._GetAsync: TMARSClientResourceJSONAsync;
 begin
   Result.FResource := Self;
 end;
+{$ENDIF}
 
 procedure TMARSClientResourceJSON.GetJSONResponse(out AJSONValue: TJSONValue;
   out AHasOwner: Boolean);
@@ -337,10 +394,12 @@ begin
     Result := FResponse.ToString;
 end;
 
+{$IFNDEF FPC} // FPC: no fluent calls
 function TMARSClientResourceJSON._GetSync: TMARSClientResourceJSONSync;
 begin
   Result.FResource := Self;
 end;
+{$ENDIF}
 
 function TMARSClientResourceJSON.HasJSONResponse: Boolean;
 begin
@@ -376,25 +435,13 @@ procedure TMARSClientResourceJSON.POST<R>(const ARecord: R;
   const AOnException: TMARSClientExecptionProc = nil);
 begin
   POST(
-    procedure (AContent: TMemoryStream)
-    var
-      LJSONValue: TJSONValue;
-    begin
-      LJSONValue := TJSONObject.RecordToJSON<R>(ARecord);
-      try
-        JSONValueToStream(LJSONValue, AContent);
-      finally
-        LJSONValue.Free;
-      end;
-      AContent.Position := 0;
-      if Assigned(ABeforeExecute) then
-        ABeforeExecute(AContent);
-    end
+    TMARSClientJSONRecordWriter<R>.Writer(ARecord, ABeforeExecute)
   , AAfterExecute
   , AOnException
   );
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 procedure TMARSClientResourceJSON.POST<R>(const AArrayOfRecord: TArray<R>;
   const ABeforeExecute: TProc<TMemoryStream> = nil;
   const AAfterExecute: TMARSClientResponseProc = nil;
@@ -413,6 +460,7 @@ begin
   , AOnException
   );
 end;
+{$ENDIF}
 
 procedure TMARSClientResourceJSON.POSTAsync(const AJSONValue: TJSONValue;
   const ABeforeExecute: TProc<TMemoryStream> = nil;
@@ -434,6 +482,7 @@ begin
   );
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 procedure TMARSClientResourceJSON.POSTAsync<R>(const AArrayOfRecord: TArray<R>;
   const ABeforeExecute: TProc<TMemoryStream>;
   const ACompletionHandler: TProc<TMARSClientCustomResource>;
@@ -453,6 +502,7 @@ begin
   , ASynchronize
   );
 end;
+{$ENDIF}
 
 procedure TMARSClientResourceJSON.POSTAsync<R>(const ARecord: R;
   const ABeforeExecute: TProc<TMemoryStream>;
@@ -460,20 +510,7 @@ procedure TMARSClientResourceJSON.POSTAsync<R>(const ARecord: R;
   const AOnException: TMARSClientExecptionProc; const ASynchronize: Boolean);
 begin
   POSTAsync(
-    procedure (AContent: TMemoryStream)
-    var
-      LJSONValue: TJSONValue;
-    begin
-      LJSONValue := TJSONObject.RecordToJSON<R>(ARecord);
-      try
-        JSONValueToStream(LJSONValue, AContent);
-      finally
-        LJSONValue.Free;
-      end;
-      AContent.Position := 0;
-      if Assigned(ABeforeExecute) then
-        ABeforeExecute(AContent);
-    end
+    TMARSClientJSONRecordWriter<R>.Writer(ARecord, ABeforeExecute)
   , ACompletionHandler
   , AOnException
   , ASynchronize
@@ -504,25 +541,13 @@ procedure TMARSClientResourceJSON.PUT<R>(const ARecord: R;
   const AOnException: TMARSClientExecptionProc);
 begin
   PUT(
-    procedure (AContent: TMemoryStream)
-    var
-      LJSONValue: TJSONValue;
-    begin
-      LJSONValue := TJSONObject.RecordToJSON<R>(ARecord);
-      try
-        JSONValueToStream(LJSONValue, AContent);
-      finally
-        LJSONValue.Free;
-      end;
-      AContent.Position := 0;
-      if Assigned(ABeforeExecute) then
-        ABeforeExecute(AContent);
-    end
+    TMARSClientJSONRecordWriter<R>.Writer(ARecord, ABeforeExecute)
   , AAfterExecute
   , AOnException
   );
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 procedure TMARSClientResourceJSON.PUT<R>(const AArrayOfRecord: TArray<R>;
   const ABeforeExecute: TProc<TMemoryStream>;
   const AAfterExecute: TMARSClientResponseProc;
@@ -541,6 +566,7 @@ begin
   , AOnException
   );
 end;
+{$ENDIF}
 
 procedure TMARSClientResourceJSON.PUTAsync(const AJSONValue: TJSONValue;
   const ABeforeExecute: TProc<TMemoryStream>;
@@ -567,26 +593,14 @@ procedure TMARSClientResourceJSON.PUTAsync<R>(const ARecord: R;
   const AOnException: TMARSClientExecptionProc; const ASynchronize: Boolean);
 begin
   PUTAsync(
-    procedure (AContent: TMemoryStream)
-    var
-      LJSONValue: TJSONValue;
-    begin
-      LJSONValue := TJSONObject.RecordToJSON<R>(ARecord);
-      try
-        JSONValueToStream(LJSONValue, AContent);
-      finally
-        LJSONValue.Free;
-      end;
-      AContent.Position := 0;
-      if Assigned(ABeforeExecute) then
-        ABeforeExecute(AContent);
-    end
+    TMARSClientJSONRecordWriter<R>.Writer(ARecord, ABeforeExecute)
   , ACompletionHandler
   , AOnException
   , ASynchronize
   );
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 procedure TMARSClientResourceJSON.PUTAsync<R>(const AArrayOfRecord: TArray<R>;
   const ABeforeExecute: TProc<TMemoryStream>;
   const ACompletionHandler: TProc<TMARSClientCustomResource>;
@@ -606,6 +620,7 @@ begin
   , ASynchronize
   );
 end;
+{$ENDIF}
 
 procedure TMARSClientResourceJSON.RefreshResponse(const AContent: TStream);
 begin
@@ -652,6 +667,7 @@ begin
 end;
 
 {$REGION 'Fluent scaffolding implementation'}
+{$IFNDEF FPC}
 { TMARSClientResourceJSONAsync }
 
 function TMARSClientResourceJSONAsync.Call<T>(const AMethod: TResourceMethod<T>;
@@ -717,6 +733,7 @@ begin
   Result := Call<R>(LResource.POSTAsync<R>, ARecord);
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 function TMARSClientResourceJSONAsync.POST<R>(
   const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
 var
@@ -735,6 +752,7 @@ begin
         AParams.Synchronize);
     end);
 end;
+{$ENDIF}
 
 function TMARSClientResourceJSONAsync.PUT(
   const AJSONValue: TJSONValue): IMARSClientAsyncParams;
@@ -758,6 +776,7 @@ begin
   Result := Call<R>(LResource.PUTAsync<R>, ARecord);
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 function TMARSClientResourceJSONAsync.PUT<R>(
   const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
 var
@@ -776,6 +795,7 @@ begin
         AParams.Synchronize);
     end);
 end;
+{$ENDIF}
 
 { TMARSClientResourceJSONSync }
 
@@ -805,6 +825,7 @@ begin
   Result := Call<TJSONValue>(LResource.POST, AJSONValue);
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 function TMARSClientResourceJSONSync.POST<R>(
   const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
 var
@@ -822,6 +843,7 @@ begin
         AParams.OnExceptionHandler);
     end);
 end;
+{$ENDIF}
 
 function TMARSClientResourceJSONSync.PUT(
   const AJSONValue: TJSONValue): IMARSClientSyncParams;
@@ -845,6 +867,7 @@ begin
   Result := Call<R>(LResource.PUT<R>, ARecord);
 end;
 
+{$IFNDEF FPC} // shortcut: FPC cannot tell the overloads for R and TArray<R> apart; the arrays of records wait for a name of their own
 function TMARSClientResourceJSONSync.PUT<R>(
   const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
 var
@@ -862,6 +885,7 @@ begin
         AParams.OnExceptionHandler);
     end);
 end;
+{$ENDIF}
 
 function TMARSClientResourceJSONSync.POST<R>(
   const ARecord: R): IMARSClientSyncParams;
@@ -873,6 +897,7 @@ begin
   LResource := FResource;
   Result := Call<R>(LResource.POST<R>, ARecord);
 end;
+{$ENDIF}
 {$ENDREGION}
 
 end.

@@ -129,6 +129,8 @@ type
       ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo); override;
     procedure DoCommandOther(AContext: TIdContext;
       ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo); override;
+    function DoParseAuthentication(ASender: TIdContext; const AAuthType, AAuthData: String;
+      var VUsername, VPassword: String): Boolean; override;
   public
     constructor Create(AEngine: IMARSEngine); reintroduce; virtual;
     destructor Destroy; override;
@@ -572,6 +574,14 @@ begin
   inherited Create(nil);
   FEngine := AEngine;
   ParseParams := False; // MARS reads the query and the form (TMARSIdRequest)
+end;
+
+function TMARShttpServerIndyNative.DoParseAuthentication(ASender: TIdContext;
+  const AAuthType, AAuthData: String; var VUsername, VPassword: String): Boolean;
+begin
+  // Indy answers 401 to a scheme it does not know: let the JWT Bearer one through (MARS checks it)
+  Result := SameText(AAuthType, 'Bearer')
+    or inherited DoParseAuthentication(ASender, AAuthType, AAuthData, VUsername, VPassword);
 end;
 
 destructor TMARShttpServerIndyNative.Destroy;

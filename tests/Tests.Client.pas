@@ -1,10 +1,12 @@
 unit Tests.Client;
 
+{$I MARS.inc}
+
 interface
 
 
 uses
-  Classes, SysUtils, StrUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.StrUtils
 , DUnitX.TestFramework
 
 , MARS.Core.URL, MARS.Core.Utils, MARS.Core.JSON
@@ -15,11 +17,13 @@ uses
 
 , Tests.Client.TestServer
 
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http, MARS.Client.Utils
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFNDEF FPC}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF}, MARS.Client.Utils // FPC: no System.Net
 , MARS.Client.Application
 , MARS.Client.CustomResource, MARS.Client.Resource.JSON, MARS.Client.Resource
 , MARS.Core.MediaType
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('Client')]
@@ -70,6 +74,7 @@ type
   TSimpleClientTest = class(TSimpleClientTestBase<TMARSIndyClient>)
   end;
 
+{$IFNDEF FPC}
   [TestFixture('Client Net')]
   TSimpleNetClientTest = class(TSimpleClientTestBase<TMARSNetClient>)
   end;
@@ -77,6 +82,7 @@ type
   [TestFixture('Client Http')]
   TSimpleHttpClientTest = class(TSimpleClientTestBase<TMARSHttpClient>)
   end;
+{$ENDIF}
 
   [TestFixture('Client JSON')]
   TMARSJSONTest = class(TMARSResourceClientTest<TMARSIndyClient, TMARSClientResourceJSON>)
@@ -204,6 +210,9 @@ begin
 end;
 
 procedure TMARSJSONTest.CustomHeaders;
+var
+  LResponse: TJSONObject;
+  LAccept: string;
 begin
   FRequest.Resource := 'test/requestDump';
   FRequest.CustomHeaders.Clear;
@@ -212,8 +221,8 @@ begin
 
   FRequest.GET();
 
-  var LResponse := FRequest.Response as TJSONObject;
-  var LAccept := LResponse.ReadStringValue('Accept');
+  LResponse := FRequest.Response as TJSONObject;
+  LAccept := LResponse.ReadStringValue('Accept');
 
   Assert.AreEqual('application/json', LAccept);
 end;
@@ -240,11 +249,13 @@ begin
 end;
 
 procedure TSimpleClientTestBase<C>.TestHelloWorld;
+var
+  LResponse: string;
 begin
   FRequest.Resource := 'test/helloworld';
   FRequest.SpecificAccept := TMediaType.TEXT_PLAIN;
 
-  var LResponse := '';
+  LResponse := '';
   FRequest.GET(nil
   , procedure (AStream: TStream)
     begin
@@ -270,8 +281,10 @@ begin
     begin
       FRequest.QUERY(
         procedure (AContent: TMemoryStream)
+        var
+          LBytes: TBytes;
         begin
-          var LBytes := TEncoding.UTF8.GetBytes('name like ''a%''');
+          LBytes := TEncoding.UTF8.GetBytes('name like ''a%''');
           AContent.WriteBuffer(LBytes, Length(LBytes));
         end
       , procedure (AStream: TStream)
@@ -295,8 +308,10 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TSimpleClientTest);
+{$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TSimpleNetClientTest);
   TDUnitX.RegisterTestFixture(TSimpleHttpClientTest);
+{$ENDIF}
   TDUnitX.RegisterTestFixture(TMARSJSONTest);
   TDUnitX.RegisterTestFixture(TMARSClientTokenTest);
 

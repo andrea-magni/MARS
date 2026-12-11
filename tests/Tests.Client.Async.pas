@@ -1,19 +1,23 @@
 unit Tests.Client.Async;
 
+{$I MARS.inc}
+
 // The asynchronous methods of the client resources (GETAsync, POSTAsync...) with every client
 // implementation: one call after another, the resource and its client still usable (#98).
 
 interface
 
 uses
-  Classes, SysUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , DUnitX.TestFramework
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFNDEF FPC}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
 , MARS.Client.Utils, MARS.Client.CustomResource, MARS.Client.Resource.JSON
 , MARS.Client.Resource.FormUrlEncoded, MARS.Utils.Parameters
 , IdSSLOpenSSL
 , Tests.Client
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TAsyncClientTestBase<C: TMARSCustomClient> = class(TMARSResourceClientTest<C, TMARSClientResourceJSON>)
@@ -43,6 +47,7 @@ type
   TAsyncIndyClientTest = class(TAsyncClientTestBase<TMARSIndyClient>)
   end;
 
+{$IFNDEF FPC}
   [TestFixture('Client Async Net')]
   TAsyncNetClientTest = class(TAsyncClientTestBase<TMARSNetClient>)
   end;
@@ -50,6 +55,7 @@ type
   [TestFixture('Client Async Http')]
   TAsyncHttpClientTest = class(TAsyncClientTestBase<TMARSHttpClient>)
   end;
+{$ENDIF}
 
   // the copy of an Indy client (the one of an asynchronous call) has an IOHandler of its own
   [TestFixture('Client Indy clone')]
@@ -116,11 +122,13 @@ begin
 end;
 
 procedure TAsyncClientTestBase<C>.GETAsyncTwice;
+var
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/requestDump';
   // a synchronous call first: the connection of the client in use
   FRequest.GET;
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
   begin
     Wait(
       procedure
@@ -138,11 +146,12 @@ end;
 procedure TAsyncClientTestBase<C>.POSTAsyncTwice;
 var
   LData: TLoginData;
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/login';
   FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
   FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
   begin
     LData.username := 'user' + LIndex.ToString;
     LData.password := 'secret';
@@ -160,9 +169,11 @@ begin
 end;
 
 procedure TAsyncClientTestBase<C>.NotSynchronized;
+var
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/requestDump';
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
     Wait(
       procedure
       begin
@@ -177,6 +188,7 @@ procedure TAsyncClientTestBase<C>.FormPOSTAsyncTwice;
 var
   LResource: TMARSClientResourceFormUrlEncoded;
   LParameters: TMARSParameters;
+  LIndex: Integer;
 begin
   LResource := TMARSClientResourceFormUrlEncoded.Create(nil);
   LParameters := TMARSParameters.Create('');
@@ -184,7 +196,7 @@ begin
     LResource.Application := FApplication;
     LResource.Resource := 'test/form';
     LResource.SpecificAccept := TMediaType.TEXT_PLAIN;
-    for var LIndex := 1 to 2 do
+    for LIndex := 1 to 2 do
     begin
       LParameters.Values['name'] := 'n' + LIndex.ToString;
       Wait(
@@ -239,7 +251,8 @@ end;
 procedure TIndyClientCloneTest.SSLIOHandlerCloned;
 var
   LSource, LCopy: TMARSIndyClient;
-  LSSL: TIdSSLIOHandlerSocketOpenSSL;
+  LSSL, LCopySSL: TIdSSLIOHandlerSocketOpenSSL;
+  LFirstCopy: Pointer;
 begin
   LSource := TMARSIndyClient.Create(nil);
   LCopy := TMARSIndyClient.Create(nil);
@@ -255,7 +268,7 @@ begin
     Assert.IsTrue(LCopy.HttpClient.IOHandler is TIdSSLIOHandlerSocketOpenSSL, 'class');
     Assert.AreNotSame(LSSL, LCopy.HttpClient.IOHandler, 'its own IOHandler');
     Assert.AreSame(LCopy.HttpClient, LCopy.HttpClient.IOHandler.Owner, 'owned by the copy');
-    var LCopySSL := TIdSSLIOHandlerSocketOpenSSL(LCopy.HttpClient.IOHandler);
+    LCopySSL := TIdSSLIOHandlerSocketOpenSSL(LCopy.HttpClient.IOHandler);
     Assert.IsTrue(LCopySSL.SSLOptions.SSLVersions = [sslvTLSv1_2], 'SSLVersions');
     Assert.IsTrue(LCopySSL.SSLOptions.VerifyMode = [sslvrfPeer], 'VerifyMode');
     Assert.AreEqual('roots.pem', LCopySSL.SSLOptions.RootCertFile);
@@ -265,7 +278,7 @@ begin
 
     // cloned again: the previous copy replaced (and freed: compared as a pointer, AreNotSame would
     // call Equals on it)
-    var LFirstCopy: Pointer := LCopySSL;
+    LFirstCopy := LCopySSL;
     LCopy.CloneSetup(LSource);
     Assert.IsTrue(LFirstCopy <> Pointer(LCopy.HttpClient.IOHandler), 'a new copy');
   finally
@@ -294,8 +307,10 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TAsyncIndyClientTest);
+{$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TAsyncNetClientTest);
   TDUnitX.RegisterTestFixture(TAsyncHttpClientTest);
+{$ENDIF}
   TDUnitX.RegisterTestFixture(TIndyClientCloneTest);
 
 end.

@@ -29,6 +29,9 @@ uses
 , Tests.JSONDateIsUTC
 , Tests.OpenAPIElements
 , Tests.RateLimiter
+, Tests.Client
+, Tests.Client.Async
+, Tests.Client.Log
 ;
 
 begin

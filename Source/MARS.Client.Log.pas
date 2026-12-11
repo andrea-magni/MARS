@@ -19,7 +19,7 @@ unit MARS.Client.Log;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections, SyncObjs, System.JSON
+  System.SysUtils, System.Classes, System.Generics.Collections, System.SyncObjs, System.JSON
 , MARS.Core.Utils
 , MARS.Utils.Parameters
 ;
@@ -158,7 +158,8 @@ type
 implementation
 
 uses
-  System.StrUtils, System.DateUtils, System.RegularExpressions, System.IOUtils, System.Rtti
+  System.StrUtils, System.DateUtils, System.IOUtils, System.Rtti
+, {$IFDEF FPC}System.URegexpr{$ELSE}System.RegularExpressions{$ENDIF} // FPC: TRegExpr, no PCRE library to load
 {$IFDEF MSWINDOWS}
 , Winapi.Windows
 {$ENDIF}
@@ -388,7 +389,7 @@ end;
 
 class constructor TMARSClientLog.ClassCreate;
 begin
-  FFileLock := TCriticalSection.Create;
+  FFileLock := System.SyncObjs.TCriticalSection.Create; // qualified: a unit used below hides it on FPC
 end;
 
 class destructor TMARSClientLog.ClassDestroy;
@@ -431,6 +432,20 @@ begin
   end;
 end;
 
+function RegExEscape(const AText: string): string;
+begin
+  Result := {$IFDEF FPC}QuoteRegExprMetaChars(AText){$ELSE}TRegEx.Escape(AText){$ENDIF};
+end;
+
+function RegExReplaceIgnoreCase(const AText, APattern, AReplacement: string): string;
+begin
+{$IFDEF FPC}
+  Result := ReplaceRegExpr('(?i)' + APattern, AText, AReplacement, True);
+{$ELSE}
+  Result := TRegEx.Replace(AText, APattern, AReplacement, [roIgnoreCase]);
+{$ENDIF}
+end;
+
 class function TMARSClientLog.MaskFields(const AText, AContentType: string;
   const AOptions: TMARSClientLogOptions): string;
 var
@@ -447,16 +462,16 @@ begin
     Exit;
 
   for LIndex := 0 to Length(LNames) - 1 do
-    LNames[LIndex] := TRegEx.Escape(LNames[LIndex]);
+    LNames[LIndex] := RegExEscape(LNames[LIndex]);
   LAlternatives := string.Join('|', LNames);
 
   LType := MediaTypeOf(AContentType);
   if LType = 'application/x-www-form-urlencoded' then
-    Result := TRegEx.Replace(Result, '((?:^|&)(?:' + LAlternatives + ')=)[^&]*', '$1' + MASK, [roIgnoreCase])
+    Result := RegExReplaceIgnoreCase(Result, '((?:^|&)(?:' + LAlternatives + ')=)[^&]*', '$1' + MASK)
   else // JSON-like: "name": value, at any depth (also works on truncated text)
-    Result := TRegEx.Replace(Result
+    Result := RegExReplaceIgnoreCase(Result
       , '("(?:' + LAlternatives + ')"\s*:\s*)("(?:[^"\\]|\\.)*"?|-?[0-9.eE+\-]+|true|false|null)'
-      , '$1"' + MASK + '"', [roIgnoreCase]);
+      , '$1"' + MASK + '"');
 end;
 
 class function TMARSClientLog.TextFromBytes(const ABytes: TBytes; const ATotalSize: Int64;
@@ -607,7 +622,7 @@ end;
 class procedure TMARSClientLog.ToDebugOutput(const AEntry: TMARSClientLogEntry);
 begin
 {$IFDEF MSWINDOWS}
-  OutputDebugString(PChar('MARS client: ' + AEntry.ToText));
+  OutputDebugStringW(PWideChar('MARS client: ' + AEntry.ToText)); // W: the FPC WinApi is ANSI
 {$ELSE}
   if IsConsole then
     Writeln('MARS client: ' + AEntry.ToText);

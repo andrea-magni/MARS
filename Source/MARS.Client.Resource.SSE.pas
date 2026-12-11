@@ -15,7 +15,7 @@ interface
 
 {$IFDEF MARS_HTTP_SSE}
 uses
-  SysUtils, Classes, Generics.Collections, System.JSON, System.Diagnostics
+  System.SysUtils, System.Classes, System.Generics.Collections, System.JSON, System.Diagnostics
 , System.Net.HttpSse, System.Net.HttpClient
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Client.Utils
 , MARS.Client.Resource, MARS.Client.CustomResource, MARS.Core.MediaType

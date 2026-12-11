@@ -68,6 +68,8 @@ type
   function Base64UrlDecodeToString(const AValue: string): string;
   // &, <, >, " as HTML entities (TNetEncoding.HTML.Encode)
   function HTMLEncode(const AValue: string): string;
+  // application/x-www-form-urlencoded, UTF-8 (TNetEncoding.URL.EncodeForm)
+  function URLEncodeForm(const AValue: string): string;
 
   function BooleanToTJSON(AValue: Boolean): TJSONValue;
 
@@ -716,6 +718,28 @@ begin
   Result := AValue.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;');
 {$ELSE}
   Result := TNetEncoding.HTML.Encode(AValue);
+{$ENDIF}
+end;
+
+function URLEncodeForm(const AValue: string): string;
+{$IFDEF FPC}
+var
+  LByte: Byte;
+{$ENDIF}
+begin
+{$IFDEF FPC}
+  // the rules of EncodeForm of Delphi (FPC has none): letters, digits and -._* as they are,
+  // spaces as +, any other byte of the UTF-8 text as %XX
+  Result := '';
+  for LByte in TEncoding.UTF8.GetBytes(AValue) do
+    if Chr(LByte) in ['A'..'Z', 'a'..'z', '0'..'9', '-', '.', '_', '*'] then
+      Result := Result + Chr(LByte)
+    else if LByte = Ord(' ') then
+      Result := Result + '+'
+    else
+      Result := Result + '%' + IntToHex(LByte, 2);
+{$ELSE}
+  Result := TNetEncoding.URL.EncodeForm(AValue, [], TEncoding.UTF8);
 {$ENDIF}
 end;
 

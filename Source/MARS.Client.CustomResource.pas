@@ -10,7 +10,8 @@ unit MARS.Client.CustomResource;
 interface
 
 uses
-  SysUtils, Classes
+  {$IFDEF FPC}System.Threading, MARS.FPC.Compat, {$ENDIF}// FPC: Compat after Threading, whose TProc<T> would hide its own
+  System.SysUtils, System.Classes
 
   , MARS.Client.Application
   , MARS.Client.Client
@@ -232,10 +233,22 @@ type
 implementation
 
 uses
-  System.Threading,
+  {$IFNDEF FPC}System.Threading,{$ENDIF}
   MARS.Core.URL, MARS.Core.Utils, MARS.Client.Token
 , MARS.Client.Resource, MARS.Core.MediaType
 ;
+
+// AAfterExecute when assigned, never nil: for the error handlers. A function, not an anonymous
+// method in the "on E do" handler, which FPC cannot parse
+function CallIfAssigned(const AAfterExecute: TMARSClientResponseProc): TMARSClientResponseProc;
+begin
+  Result :=
+    procedure (AStream: TStream)
+    begin
+      if Assigned(AAfterExecute) then
+        AAfterExecute(AStream);
+    end;
+end;
 
 { TMARSClientCustomResource }
 
@@ -480,12 +493,7 @@ begin
       if Assigned(AOnException) then
         AOnException(E)
       else
-        DoError(E, TMARSHttpVerb.Delete
-          , procedure (AStream: TStream)
-            begin
-              if Assigned(AAfterExecute) then
-                AAfterExecute(AStream);
-            end);
+        DoError(E, TMARSHttpVerb.Delete, CallIfAssigned(AAfterExecute));
     end;
   end;
 end;
@@ -798,12 +806,7 @@ begin
       if Assigned(AOnException) then
         AOnException(E)
       else
-        DoError(E, TMARSHttpVerb.Patch
-          , procedure (AStream: TStream)
-            begin
-              if Assigned(AAfterExecute) then
-                AAfterExecute(AStream);
-            end);
+        DoError(E, TMARSHttpVerb.Patch, CallIfAssigned(AAfterExecute));
     end;
   end;
 end;
@@ -844,12 +847,7 @@ begin
       if Assigned(AOnException) then
         AOnException(E)
       else
-        DoError(E, TMARSHttpVerb.Query
-          , procedure (AStream: TStream)
-            begin
-              if Assigned(AAfterExecute) then
-                AAfterExecute(AStream);
-            end);
+        DoError(E, TMARSHttpVerb.Query, CallIfAssigned(AAfterExecute));
     end;
   end;
 end;

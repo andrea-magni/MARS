@@ -10,7 +10,7 @@ unit MARS.Client.Token;
 interface
 
 uses
-  SysUtils, Classes
+  System.SysUtils, System.Classes
 , MARS.Core.JSON, MARS.Client.Resource, MARS.Client.CustomResource
 , MARS.Client.Utils
 , MARS.Utils.Parameters, MARS.Utils.Parameters.JSON
@@ -69,7 +69,7 @@ type
 implementation
 
 uses
-  DateUtils
+  System.DateUtils
 , MARS.Core.Utils, MARS.Rtti.Utils
 , MARS.Core.MediaType
 ;
@@ -207,7 +207,7 @@ end;
 
 procedure TMARSClientToken.ParseData;
 var
-  LClaims: TJSONObject;
+  LClaims: TJSONValue;
 begin
   Assert(Assigned(FData));
 
@@ -215,9 +215,10 @@ begin
   FIsVerified := FData.ReadBoolValue('IsVerified');
 
   FClaims.Clear;
-  if FData.TryGetValue('Claims', LClaims) then
+  LClaims := FData.FindValue('Claims'); // not TryGetValue: FPC does not infer its type parameter
+  if LClaims is TJSONObject then
   begin
-    FClaims.LoadFromJSON(LClaims);
+    FClaims.LoadFromJSON(TJSONObject(LClaims));
 
     FIssuedAt := UnixToDateTime(FClaims['iat'].AsInt64, False);
     FExpiration := UnixToDateTime(FClaims['exp'].AsInt64, False);

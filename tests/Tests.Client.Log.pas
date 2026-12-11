@@ -1,18 +1,22 @@
 unit Tests.Client.Log;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, StrUtils, SyncObjs
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.StrUtils, System.SyncObjs
 , DUnitX.TestFramework
 
 , MARS.Core.Utils, MARS.Core.MediaType
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFNDEF FPC}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
 , MARS.Client.Log
-, MARS.Client.Resource, MARS.Client.Resource.SSE
+, MARS.Client.Resource{$IFNDEF FPC}, MARS.Client.Resource.SSE{$ENDIF}
 
 , Tests.Client
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 const
   LOGIN_BODY = '{"username":"andrea","password":"test-only-password"}'; // a test fixture
@@ -49,6 +53,7 @@ type
   TIndyClientLogTest = class(TClientLogTestBase<TMARSIndyClient>)
   end;
 
+{$IFNDEF FPC}
   [TestFixture('Client Log Net')]
   TNetClientLogTest = class(TClientLogTestBase<TMARSNetClient>)
   end;
@@ -74,6 +79,7 @@ type
     // #319: a client of another kind is refused with a message that says what is needed
     [Test] procedure NeedsAnHttpClient;
   end;
+{$ENDIF}
 
   // masking and formatting helpers, no server involved
   [TestFixture('Client Log helpers')]
@@ -362,6 +368,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 { TSSEClientLogTest }
 
 procedure TSSEClientLogTest.AfterConstruction;
@@ -477,6 +484,8 @@ begin
   end;
 end;
 
+{$ENDIF}
+
 { TClientLogHelpersTest }
 
 procedure TClientLogHelpersTest.MaskJSONFields;
@@ -557,9 +566,11 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TIndyClientLogTest);
+{$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TNetClientLogTest);
   TDUnitX.RegisterTestFixture(THttpClientLogTest);
   TDUnitX.RegisterTestFixture(TSSEClientLogTest);
+{$ENDIF}
   TDUnitX.RegisterTestFixture(TClientLogHelpersTest);
 
 end.

@@ -31,6 +31,8 @@ INDY_PATCHES = [
   "                RSStatusText);\n{$ENDIF}\n"),
  ('IdComponent.pas', "\nend.",
   "\n{$IFDEF UNICODERTL}\ninitialization\n  IdStati[hsResolving] := RSStatusResolving;\n  IdStati[hsConnecting] := RSStatusConnecting;\n  IdStati[hsConnected] := RSStatusConnected;\n  IdStati[hsDisconnecting] := RSStatusDisconnecting;\n  IdStati[hsDisconnected] := RSStatusDisconnected;\n  IdStati[hsStatusText] := RSStatusText;\n  IdStati[ftpTransfer] := RSStatusText;\n  IdStati[ftpReady] := RSStatusText;\n  IdStati[ftpAborted] := RSStatusText;\n{$ENDIF}\nend."),
+ ('IdSSLOpenSSL.pas', "    name: PAnsiChar('Load file into cache');",
+  "    name: 'Load file into cache'; // MARS FPC build: no PAnsiChar cast of a Unicode literal in a constant"),
 ]
 
 # the FPC Windows unit has the Ansi API only, and lacks some declarations mORMot expects with UNICODE
