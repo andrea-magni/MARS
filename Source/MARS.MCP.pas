@@ -14,11 +14,13 @@ unit MARS.MCP;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections, System.JSON, System.SyncObjs
+  System.Classes, System.SysUtils, System.Generics.Collections, System.JSON, System.SyncObjs
 , System.Rtti, System.TypInfo
 , MARS.Core.JSON, MARS.Utils.Parameters
 , MARS.MCP.Attributes
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 const
   // Two eras of the protocol, both served (a "dual-era" server):
@@ -227,7 +229,7 @@ type
 implementation
 
 uses
-  StrUtils, DateUtils, System.NetEncoding
+  System.StrUtils, System.DateUtils, System.NetEncoding
 , MARS.Core.Utils
 ;
 
@@ -992,7 +994,7 @@ begin
         begin
           Result.AddPair('type', 'string');
           LEnumValues := TJSONArray.Create;
-          for LIndex := LTypeInfo^.TypeData^.MinValue to LTypeInfo^.TypeData^.MaxValue do
+          for LIndex := GetTypeData(LTypeInfo)^.MinValue to GetTypeData(LTypeInfo)^.MaxValue do
             LEnumValues.Add(GetEnumName(LTypeInfo, LIndex));
           Result.AddPair('enum', LEnumValues);
         end;
@@ -1477,6 +1479,7 @@ var
   LJSONValue: TJSONValue;
   LStream: TStream;
   LBytes: TBytes;
+  LObjectJSON: TJSONObject;
 begin
   LMimeType := AInfo.MimeType;
   Result := TJSONObject.Create;
@@ -1521,7 +1524,7 @@ begin
           LMimeType := 'application/json';
         Result.AddPair('mimeType', LMimeType);
       begin
-        var LObjectJSON := TJSONObject.ObjectToJSON(AValue.AsObject);
+        LObjectJSON := TJSONObject.ObjectToJSON(AValue.AsObject);
         try
           Result.AddPair('text', LObjectJSON.ToJSON);
         finally

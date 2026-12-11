@@ -35,6 +35,7 @@ uses
 , Tests.Cookies
 , Tests.EndToEnd
 , Tests.IndyIOHandler
+, Tests.MCP
 ;
 
 begin

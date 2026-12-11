@@ -19,12 +19,14 @@ unit MARS.MCP.Resource;
 interface
 
 uses
-  Classes, SysUtils, System.JSON, System.Rtti
+  System.Classes, System.SysUtils, System.JSON, System.Rtti
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Activation.Interfaces
 , MARS.Core.Token
 , MARS.MCP, MARS.MCP.Attributes
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TMCPResource = class

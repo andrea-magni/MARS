@@ -31,11 +31,13 @@ unit MARS.MCP.OAuth;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections, System.SyncObjs, System.JSON
+  System.Classes, System.SysUtils, System.Generics.Collections, System.SyncObjs, System.JSON
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Activation.Interfaces
 , MARS.Core.Application.Interfaces, MARS.Core.Token
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TMCPOAuthClient = record
@@ -225,7 +227,7 @@ type
 implementation
 
 uses
-  StrUtils, DateUtils, System.Hash, System.NetEncoding, System.IOUtils
+  System.StrUtils, System.DateUtils, System.Hash, System.NetEncoding, System.IOUtils
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
 , MARS.Utils.JWT, MARS.Core.Utils
 ;
@@ -352,7 +354,7 @@ begin
   FClients := TDictionary<string, TMCPOAuthClient>.Create;
   FCodes := TDictionary<string, TMCPOAuthCode>.Create;
   FRefreshTokens := TDictionary<string, TMCPOAuthRefreshToken>.Create;
-  FCS := TCriticalSection.Create;
+  FCS := System.SyncObjs.TCriticalSection.Create; // not the record of Winapi.Windows (FPC)
   FMaxClients := 1000;
 end;
 
@@ -496,7 +498,7 @@ begin
       // one whole, not half a file (that is read as an empty store)
       TFile.WriteAllText(FPersistenceFile + '.tmp', LJSON.ToJSON, TEncoding.UTF8);
 {$IFDEF MSWINDOWS}
-      if not MoveFileEx(PChar(FPersistenceFile + '.tmp'), PChar(FPersistenceFile)
+      if not MoveFileExW(PChar(FPersistenceFile + '.tmp'), PChar(FPersistenceFile)
         , MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH)
       then
         RaiseLastOSError;
@@ -908,6 +910,7 @@ var
   LRedirectURIs: TJSONArray;
   LURI: TJSONValue;
   LURIsJSON: TJSONArray;
+  LRedirectURI: string;
 begin
   if (not Assigned(ARegistration))
      or (not ARegistration.TryGetValue<TJSONArray>('redirect_uris', LRedirectURIs))
@@ -933,7 +936,7 @@ begin
   if LClient.ClientName <> '' then
     Result.AddPair('client_name', LClient.ClientName);
   LURIsJSON := TJSONArray.Create;
-  for var LRedirectURI in LClient.RedirectURIs do
+  for LRedirectURI in LClient.RedirectURIs do
     LURIsJSON.Add(LRedirectURI);
   Result.AddPair('redirect_uris', LURIsJSON);
   Result.AddPair('token_endpoint_auth_method', 'none'); // public client + PKCE
