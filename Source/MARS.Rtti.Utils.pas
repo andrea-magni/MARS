@@ -169,6 +169,13 @@ type
   function IsObjectListOfT(const ATypeName: string): Boolean; overload;
   function IsObjectListOfT(const AType: TRttiType): Boolean; overload;
   function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
+{$IFDEF FPC}
+  // Free Pascal: the pairs (key, value) of a TDictionary<string, V>, TObjectDictionary<string, V> or
+  // TList<TPair<string, V>>. The FPC collections have no RTTI for their methods: a typecast to the
+  // specialization of V, for V string, Integer, Int64, Double, Boolean or TObject (any class in a
+  // TObjectDictionary or a list of pairs); raises ENotSupportedException for the others
+  procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
+{$ENDIF}
 
 implementation
 
@@ -176,6 +183,61 @@ uses
     System.StrUtils, System.DateUtils, System.Generics.Collections, System.Variants
   , MARS.Core.Utils
 ;
+
+{$IFDEF FPC}
+procedure EnumerateDictionaryOf<V>(const ADictionary: TObject; const ADoSomething: TProc<TValue, TValue>);
+var
+  LPair: TPair<string, V>;
+begin
+  for LPair in TDictionary<string, V>(ADictionary) do
+    ADoSomething(LPair.Key, TValue.From<V>(LPair.Value));
+end;
+
+procedure EnumerateListOfPairOf<V>(const AList: TObject; const ADoSomething: TProc<TValue, TValue>);
+var
+  LPair: TPair<string, V>;
+begin
+  for LPair in TList<TPair<string, V>>(AList) do
+    ADoSomething(LPair.Key, TValue.From<V>(LPair.Value));
+end;
+
+procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
+const
+  STRING_KEY = 'System.UnicodeString,';
+var
+  LName, LValueType: string;
+  LIsList: Boolean;
+begin
+  LName := ACollection.ClassName;
+  // TDictionary<System.UnicodeString,System.LongInt>, TList<Unit.TPair<System.UnicodeString,System.LongInt>>
+  LIsList := LName.StartsWith('TList<');
+  if (Pos(STRING_KEY, LName) = 0)
+    or not (LIsList or LName.StartsWith('TDictionary<') or LName.StartsWith('TObjectDictionary<')) then
+    raise ENotSupportedException.Create('Free Pascal: not a collection of pairs keyed by strings: ' + LName);
+  LValueType := Copy(LName, Pos(STRING_KEY, LName) + Length(STRING_KEY)).TrimRight(['>']);
+  if LName.StartsWith('TObjectDictionary<') then
+    LValueType := 'System.TObject';
+
+  if LValueType = 'System.UnicodeString' then
+    if LIsList then EnumerateListOfPairOf<string>(ACollection, ADoSomething) else EnumerateDictionaryOf<string>(ACollection, ADoSomething)
+  else if LValueType = 'System.LongInt' then
+    if LIsList then EnumerateListOfPairOf<Integer>(ACollection, ADoSomething) else EnumerateDictionaryOf<Integer>(ACollection, ADoSomething)
+  else if LValueType = 'System.Int64' then
+    if LIsList then EnumerateListOfPairOf<Int64>(ACollection, ADoSomething) else EnumerateDictionaryOf<Int64>(ACollection, ADoSomething)
+  else if LValueType = 'System.Double' then
+    if LIsList then EnumerateListOfPairOf<Double>(ACollection, ADoSomething) else EnumerateDictionaryOf<Double>(ACollection, ADoSomething)
+  else if LValueType = 'System.Boolean' then
+    if LIsList then EnumerateListOfPairOf<Boolean>(ACollection, ADoSomething) else EnumerateDictionaryOf<Boolean>(ACollection, ADoSomething)
+  else if (LValueType = 'System.TObject') or LIsList then
+    // shortcut: the values of a list of pairs of another type are read as objects (TSchema.properties of
+    // OpenAPI): a record there would be misread; a type of its own needs a specialization here
+    if LIsList then EnumerateListOfPairOf<TObject>(ACollection, ADoSomething) else EnumerateDictionaryOf<TObject>(ACollection, ADoSomething)
+  else
+    // shortcut: a TDictionary of another value type (a record, or a class: use TObjectDictionary) needs a
+    // specialization of its own here
+    raise ENotSupportedException.Create('Free Pascal: the values of ' + LName + ' cannot be enumerated');
+end;
+{$ENDIF}
 
 function TValueAsVariant(const AValue: TValue): Variant;
 begin
@@ -1042,16 +1104,10 @@ var
   LEnumeratorValue, LEnumeratorCurrentValue, LCurrentValue, LKeyValue, LValueValue: TValue;
   LEnumeratorObj: TObject;
   LPair: Pointer;
-  {$IFDEF FPC}
-  LObjectPair: TPair<string, TObject>;
-  {$ENDIF}
 begin
   {$IFDEF FPC}
-  // the FPC collections have no RTTI for their methods: a typecast, valid for objects keyed by strings only
-  if not ADictionary.ClassName.StartsWith('TObjectDictionary<System.UnicodeString,') then
-    raise ENotSupportedException.Create('Free Pascal: only TObjectDictionary<string, T> can be enumerated, not ' + ADictionary.ClassName);
-  for LObjectPair in TDictionary<string, TObject>(ADictionary) do
-    ADoSomething(LObjectPair.Key, LObjectPair.Value);
+  if Assigned(ADictionary) and Assigned(ADoSomething) then
+    EnumeratePairsOfString(ADictionary, ADoSomething);
   Exit;
   {$ENDIF}
   // highly inspired by https://en.delphipraxis.net/topic/2546-how-to-iterate-a-tdictionary-using-rtti-and-tvalue/

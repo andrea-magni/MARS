@@ -59,7 +59,9 @@ type
     // #161: a zero date as "" (no date) or, with ZeroDateAsEmpty False, as a date
     [Test] procedure ZeroDate;
     // #149: an empty key of a dictionary is a pair named ""
-    [Test{$IFDEF FPC}, Ignore('FPC: only TObjectDictionary<string, T> is serialized (see the shortcuts)'){$ENDIF}] procedure EmptyDictionaryKey;
+    [Test] procedure EmptyDictionaryKey;
+    // dictionaries and lists of pairs keyed by strings, with scalar values (FPC: see EnumeratePairsOfString)
+    [Test] procedure DictionaryAndPairsOfScalars;
     // #127: booleans read by their value, whatever the class of the TJSONBool
     [Test] procedure ReadBooleans;
   end;
@@ -622,6 +624,47 @@ begin
     end;
   finally
     LDictionary.Free;
+  end;
+end;
+
+procedure TMARSRecordToJSONTest.DictionaryAndPairsOfScalars;
+var
+  LIntegers: TDictionary<string, Integer>;
+  LDoubles: TDictionary<string, Double>;
+  LBooleans: TList<TPair<string, Boolean>>;
+  LJSON: TJSONObject;
+begin
+  LIntegers := TDictionary<string, Integer>.Create;
+  LDoubles := TDictionary<string, Double>.Create;
+  LBooleans := TList<TPair<string, Boolean>>.Create;
+  try
+    LIntegers.Add('answer', 42);
+    LDoubles.Add('half', 0.5);
+    LBooleans.Add(TPair<string, Boolean>.Create('yes', True));
+    LBooleans.Add(TPair<string, Boolean>.Create('no', False));
+
+    LJSON := TJSONObject.DictionaryToJSON(LIntegers);
+    try
+      Assert.AreEqual('{"answer":42}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+    LJSON := TJSONObject.DictionaryToJSON(LDoubles);
+    try
+      Assert.AreEqual('{"half":0.5}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+    LJSON := TJSONObject.ObjectToJSON(LBooleans);
+    try
+      Assert.AreEqual('{"yes":true,"no":false}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+  finally
+    LBooleans.Free;
+    LDoubles.Free;
+    LIntegers.Free;
   end;
 end;
 
