@@ -13,7 +13,9 @@ What works today (x86_64, Windows and Linux):
   system), and `TMARSClientResourceSSE` (server-sent events: `MARS.Client.HttpSse.FPHttp`);
 - MCP: `TMCPDispatcher`, `TMCPResource` (HTTP, both protocol eras), OAuth (`MARS.MCP.OAuth`), MCP Apps and the
   stdio transport (not `MARS.MCP.Data`: FireDAC);
-- JWT through mORMot 2 (`MARS.mORMotJWT.Token`).
+- JWT through mORMot 2 (`MARS.mORMotJWT.Token`);
+- data access with SQLdb (`MARS.Data.SQLdb`, FPC only: see "Data access with SQLdb"), datasets as plain JSON
+  (any `TDataSet`) and in the native format `application/json-sqldb`.
 
 `RoutesHello.dpr` (routes) and `Server.Resources.pas` (resources, OpenAPI, Swagger UI, docs) are the sample: the same
 source builds with Delphi and with FPC.
@@ -81,7 +83,12 @@ Linux resolves names with `netdb`, not affected. A bug of FPC to report.
 In `vcl-compat`, the JSON paths of `System.JSON` (`TJSONPathParser.NextToken`) end a name only at `.`, so
 `FindValue('result.content[0].text')` finds nothing (Delphi ends it at `[` too): add `'['` to the two
 `ParseName([#0,'.'] ...)` calls. MARS itself does not use such paths; `Tests.MCP` does. A bug of FPC to report.
-Both units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
+In `fcl-db`, the SQLite connector (`sqlite3conn.pp`) passes `PAnsiChar` of UTF-16 strings to SQLite too: every
+statement fails with `near "B": syntax error` (the `BEGIN` of the transaction, read as `"B"`). Convert to `UTF8String`
+first: the SQL in `TSQLite3Cursor.Prepare`, `execsql` and `stringsquery`, the VFS and the password in
+`DoInternalConnect`, the names of `CreateCollation`, `CreateFunction` and `LoadExtension` (values and fields already
+travel as UTF-8). It affects every platform: rebuild `Data.SqlDb.Sqlite3` for Linux too. A bug of FPC to report.
+These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
 
 ## Building MARS
 
@@ -139,7 +146,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
 the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`, and `Tests.MCP` but its FireDAC
-fixture): 512 tests, 511 passing,
+fixture, and `Tests.SQLdb`): 518 tests, 517 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
@@ -219,11 +226,28 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
   without `IsUTF8`: non-ASCII text survives only with the AnsiString code page set to UTF-8, which
   `MARS.FPC.Compat` does at startup (as mORMot does).
 
+## Data access with SQLdb
+
+`MARS.Data.SQLdb` is the counterpart of `MARS.Data.FireDAC` and of the Devart integrations, for FPC only:
+`[Context, Connection('MAIN_DB')] FD: TMARSSQLdb` (or a `TSQLConnector`), `FD.Query(...)`, `FD.ExecuteSQL(...)`,
+`FD.InTransaction(...)`; parameters filled from the request by name, as the other integrations
+(`:PathParam_id`, `:QueryParam_x`, `:FormParam_name`, `:Token_UserName`...). Connection definitions come from the
+parameters, one slice each: `TMARSSQLdb.LoadConnectionDefs(Parameters, 'SQLdb')` with
+`SQLdb.MAIN_DB.ConnectorType=SQLite3`, `DatabaseName`, `HostName`, `UserName`, `Password`, `CharSet`, `Role`; other
+names go to `Params`. The program uses the unit of the driver (`Data.SqlDb.Sqlite3`, `Data.SqlDb.Pq`,
+`Data.SqlDb.Ib`, `Data.SqlDb.Mysql80`...). Without a transaction of its own a statement runs in the default one of
+the connection and is committed when executed (SQLdb rolls back what is left open). No macros and no stored
+procedure component (SQLdb has neither). `MARS.Data.SQLdb.ReadersAndWriters` writes a `TCustomBufDataset`
+(`TSQLQuery`, `TBufDataset`) as `application/json-sqldb` (Base64 of the zipped binary packet of `TBufDataset`, one
+member per dataset), `application/octet-stream` and `application/xml`, and reads `TArray<TBufDataset>`.
+`Tests.SQLdb` runs on SQLite: set `MARS_SQLITE_LIBRARY` to the path of the library when it is not on the path
+(without it the tests pass with a message). `MARS.MCP.Data` (FireDAC) has no SQLdb counterpart yet.
+
 ## What is left
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC:** done for what FPC can build: twenty-six test units (see "Tests"). Not under FPC: the FireDAC,
+1. **Tests under FPC:** done for what FPC can build: twenty-seven test units (see "Tests"). Not under FPC: the FireDAC,
    Data and DCS units (item 5), the FireDAC fixture of `Tests.MCP`, `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi). Not covered yet: the
@@ -249,14 +273,13 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
 5. **Missing pieces:** in the client components (the Indy client
    builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
-   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested); data access (no FireDAC or Devart: an
-   SQLdb integration would be new work). Done: `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
+   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested); `MARS.MCP.Data` on SQLdb; the data tests
+   (`Tests.Data`...) still on FireDAC. Done: data access with SQLdb (see above); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
    HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
    RAD Studio 13.1, one thread and one `TFPHTTPClient` per stream, closed by shutting the socket down; unknown fields
    are ignored, as the specification says, where Delphi raises). MCP (no change in behaviour: the RTTI directives, the
-   stdio transport reads its lines itself under FPC, where `TStreamReader` gives AnsiString lines; `MARS.MCP.Data`
-   waits for the data access). `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
+   stdio transport reads its lines itself under FPC, where `TStreamReader` gives AnsiString lines). `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
    `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it. XML:
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).

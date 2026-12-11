@@ -1,0 +1,348 @@
+unit Tests.SQLdb;
+
+{$I MARS.inc}
+
+// SQLdb (Free Pascal only): TMARSSQLdb injected in a resource, on a SQLite database made for the
+// test, called over HTTP (MARS.http.Server.Indy.Native). The SQLite library: the one named by the
+// environment variable MARS_SQLITE_LIBRARY, else the default name of SQLdb (sqlite3.dll,
+// libsqlite3.so); without it the tests pass with a message.
+
+interface
+
+uses MARS.FPC.Compat,
+  System.Classes, System.SysUtils
+, DUnitX.TestFramework
+, MARS.Core.Engine.Interfaces, MARS.http.Server.Indy.Native
+;
+
+{$I MARS.FPC.RTTI.inc}
+
+type
+  [TestFixture('SQLdb')]
+  TMARSSQLdbTest = class
+  private
+    FEngine: IMARSEngine;
+    FServer: TMARShttpServerIndyNative;
+    FDatabase: string;
+    FAvailable: string; // '' when the SQLite library is there, else why not
+    function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
+      const AContentType: string = ''; const AAccept: string = ''): string;
+    function CheckAvailable: Boolean;
+  public
+    [SetupFixture] procedure SetupFixture;
+    [TearDownFixture] procedure TearDownFixture;
+
+    [Test] procedure QueryAsJSON;
+    [Test] procedure QueryWithParameterFromThePath;
+    [Test] procedure ExecuteSQLCommits;
+    [Test] procedure InTransactionRollsBack;
+    [Test] procedure NativeFormatRoundTrip;
+    [Test] procedure UnknownConnectionDefinition;
+  end;
+
+implementation
+
+uses
+  System.JSON, Data.DB, Data.Sqldb, Data.BufDataset, Data.SqlDb.Sqlite3, Api.Sqlite3dyn
+, IdHTTP
+, MARS.Core.Engine, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON, MARS.Utils.Parameters
+, MARS.Data.MessageBodyWriters
+, MARS.Data.SQLdb, MARS.Data.SQLdb.Utils, MARS.Data.SQLdb.ReadersAndWriters
+;
+
+const
+  PORT = 18192;
+  CYRILLIC = #$041F#$0440#$0438#$0432#$0435#$0442;
+
+type
+  [Path('sqldb'), Connection('TEST_DB')]
+  TSQLdbResource = class
+  protected
+    [Context] FD: TMARSSQLdb;
+  public
+    [GET, Path('items'), Produces(TMediaType.APPLICATION_JSON)]
+    function Items: TDataSet;
+    [GET, Path('items/{id}'), Produces(TMediaType.APPLICATION_JSON)]
+    function Item: TDataSet; // :PathParam_id
+    [GET, Path('native'), Produces(APPLICATION_JSON_SQLdb)]
+    function Native: TSQLQuery;
+    [POST, Path('items'), Produces(TMediaType.TEXT_PLAIN)]
+    function Add([FormParam('name')] const AName: string): string; // :FormParam_name
+    [POST, Path('failing'), Produces(TMediaType.TEXT_PLAIN)]
+    function Failing: string;
+    [POST, Path('echo'), Consumes(APPLICATION_JSON_SQLdb), Produces(TMediaType.TEXT_PLAIN)]
+    function Echo([BodyParam] const ADataSets: TArray<TBufDataset>): string;
+    [GET, Path('unknown'), Connection('NO_SUCH_DB'), Produces(TMediaType.APPLICATION_JSON)]
+    function Unknown: TDataSet;
+  end;
+
+{ TSQLdbResource }
+
+function TSQLdbResource.Items: TDataSet;
+begin
+  Result := FD.Query('select id, name from items order by id');
+end;
+
+function TSQLdbResource.Item: TDataSet;
+begin
+  Result := FD.Query('select id, name from items where id = :PathParam_id');
+end;
+
+function TSQLdbResource.Native: TSQLQuery;
+begin
+  Result := FD.Query('select id, name from items order by id');
+  Result.Name := 'items'; // the member of the native format
+end;
+
+function TSQLdbResource.Add(const AName: string): string;
+begin
+  Result := IntToStr(FD.ExecuteSQL('insert into items (name) values (:FormParam_name)'));
+end;
+
+function TSQLdbResource.Failing: string;
+begin
+  FD.InTransaction(
+    procedure (ATransaction: TSQLTransaction)
+    begin
+      FD.ExecuteSQL('insert into items (name) values (''never'')', ATransaction);
+      raise Exception.Create('rolled back');
+    end);
+  Result := 'not here';
+end;
+
+function TSQLdbResource.Echo(const ADataSets: TArray<TBufDataset>): string;
+var
+  LDataSet: TBufDataset;
+begin
+  Result := '';
+  for LDataSet in ADataSets do
+  begin
+    LDataSet.First;
+    Result := Result + Format('%s:%d:%s|', [LDataSet.Name, LDataSet.RecordCount, LDataSet.FieldByName('name').AsString]);
+  end;
+end;
+
+function TSQLdbResource.Unknown: TDataSet;
+begin
+  Result := FD.Query('select 1');
+end;
+
+// the name of the row AIndex of a JSON array of records, '' if there is no such row
+function JSONName(const AContent: string; const AIndex: Integer): string;
+var
+  LArray: TJSONValue;
+begin
+  Result := '';
+  LArray := TJSONObject.ParseJSONValue(AContent);
+  try
+    if (LArray is TJSONArray) and (AIndex < TJSONArray(LArray).Count) then
+      Result := (TJSONArray(LArray).Items[AIndex] as TJSONObject).GetValue('name').Value;
+  finally
+    LArray.Free;
+  end;
+end;
+
+{ TMARSSQLdbTest }
+
+function TMARSSQLdbTest.CheckAvailable: Boolean;
+begin
+  Result := FAvailable = '';
+  if not Result then
+    Assert.Pass('SQLdb tests skipped: ' + FAvailable);
+end;
+
+procedure TMARSSQLdbTest.SetupFixture;
+var
+  LParameters: TMARSParameters;
+  LSQLdb: TMARSSQLdb;
+begin
+  if GetEnvironmentVariable('MARS_SQLITE_LIBRARY') <> '' then
+    SQLiteDefaultLibrary := GetEnvironmentVariable('MARS_SQLITE_LIBRARY');
+  FAvailable := '';
+  try
+    InitializeSqlite;
+  except
+    on E: Exception do
+      FAvailable := 'no SQLite library (' + E.Message + '): set MARS_SQLITE_LIBRARY';
+  end;
+
+  FDatabase := IncludeTrailingPathDelimiter(GetTempDir) + 'MARSTestsSQLdb.sqlite';
+  DeleteFile(FDatabase);
+
+  LParameters := TMARSParameters.Create('');
+  try
+    LParameters.Values['SQLdb.TEST_DB.ConnectorType'] := 'SQLite3';
+    LParameters.Values['SQLdb.TEST_DB.DatabaseName'] := FDatabase;
+    TMARSSQLdb.LoadConnectionDefs(LParameters, 'SQLdb');
+  finally
+    LParameters.Free;
+  end;
+
+  if FAvailable = '' then
+  begin
+    LSQLdb := TMARSSQLdb.Create('TEST_DB');
+    try
+      LSQLdb.ExecuteSQL('create table items (id integer primary key autoincrement, name varchar(50))');
+      LSQLdb.ExecuteSQL('insert into items (name) values (''first'')');
+      LSQLdb.ExecuteSQL('insert into items (name) values (''' + CYRILLIC + ''')');
+    finally
+      LSQLdb.Free;
+    end;
+  end;
+
+  FEngine := TMARSEngine.Create('SQLdbTestEngine');
+  FEngine.Port := PORT;
+  FEngine.PortSSL := 0;
+  FEngine.AddApplication('DefaultApp', '/default', ['Tests.SQLdb.TSQLdbResource']);
+  FServer := TMARShttpServerIndyNative.Create(FEngine);
+  FServer.DefaultPort := PORT;
+  FServer.Active := True;
+end;
+
+procedure TMARSSQLdbTest.TearDownFixture;
+begin
+  FreeAndNil(FServer);
+  FEngine := nil;
+  TMARSSQLdb.CloseConnectionDefs(['TEST_DB']);
+  DeleteFile(FDatabase);
+end;
+
+function TMARSSQLdbTest.Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string;
+  const AContentType: string; const AAccept: string): string;
+var
+  LClient: TIdHTTP;
+  LBody, LResponse: TStringStream;
+  LURL: string;
+begin
+  LURL := Format('http://localhost:%d/rest/default/%s', [PORT, APath]);
+  LClient := TIdHTTP.Create(nil);
+  LBody := TStringStream.Create(ABody, TEncoding.UTF8);
+  LResponse := TStringStream.Create('', TEncoding.UTF8);
+  try
+    LClient.HTTPOptions := LClient.HTTPOptions + [hoNoProtocolErrorException, hoWantProtocolErrorContent];
+    LClient.Request.ContentType := AContentType;
+    if AAccept <> '' then
+      LClient.Request.Accept := AAccept;
+    if AMethod = 'POST' then
+      LClient.Post(LURL, LBody, LResponse)
+    else
+      LClient.Get(LURL, LResponse);
+    AStatus := LClient.ResponseCode;
+    Result := LResponse.DataString;
+  finally
+    LResponse.Free;
+    LBody.Free;
+    LClient.Free;
+  end;
+end;
+
+procedure TMARSSQLdbTest.QueryAsJSON;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('GET', 'sqldb/items', LStatus);
+  Assert.AreEqual(200, LStatus, LContent);
+  // the first two rows (ExecuteSQLCommits may have added one); parsed, since non-ASCII characters
+  // may be escaped
+  Assert.AreEqual('first', JSONName(LContent, 0));
+  Assert.AreEqual(CYRILLIC, JSONName(LContent, 1));
+end;
+
+procedure TMARSSQLdbTest.QueryWithParameterFromThePath;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('GET', 'sqldb/items/2', LStatus);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.AreEqual(CYRILLIC, JSONName(LContent, 0));
+  Assert.AreEqual('', JSONName(LContent, 1), 'one row');
+end;
+
+procedure TMARSSQLdbTest.ExecuteSQLCommits;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('POST', 'sqldb/items', LStatus, 'name=third', TMediaType.APPLICATION_FORM_URLENCODED_TYPE);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.AreEqual('1', LContent, 'rows affected');
+  // another request, another connection: the row is committed
+  LContent := Call('GET', 'sqldb/items/3', LStatus);
+  Assert.AreEqual('[{"id":3,"name":"third"}]', LContent);
+end;
+
+procedure TMARSSQLdbTest.InTransactionRollsBack;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('POST', 'sqldb/failing', LStatus);
+  Assert.AreEqual(500, LStatus, LContent);
+  LContent := Call('GET', 'sqldb/items', LStatus);
+  Assert.DoesNotContain(LContent, 'never');
+end;
+
+procedure TMARSSQLdbTest.NativeFormatRoundTrip;
+var
+  LStatus: Integer;
+  LContent: string;
+  LJSON: TJSONObject;
+  LDataSets: TArray<TBufDataset>;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('GET', 'sqldb/native', LStatus, '', '', APPLICATION_JSON_SQLdb);
+  Assert.AreEqual(200, LStatus, LContent);
+
+  LJSON := TJSONObject.ParseJSONValue(LContent) as TJSONObject;
+  try
+    Assert.IsNotNull(LJSON, LContent);
+    LDataSets := TSQLdbDataSets.FromJSON(LJSON);
+    try
+      Assert.AreEqual<Integer>(1, Length(LDataSets));
+      Assert.AreEqual('items', LDataSets[0].Name);
+      Assert.IsTrue(LDataSets[0].RecordCount >= 2, 'every record, not only the first packet');
+      LDataSets[0].Next;
+      Assert.AreEqual(CYRILLIC, LDataSets[0].FieldByName('name').AsString);
+    finally
+      TSQLdbDataSets.FreeAll(LDataSets);
+    end;
+  finally
+    LJSON.Free;
+  end;
+
+  // the same body back to the server: a TArray<TBufDataset> parameter
+  LContent := Call('POST', 'sqldb/echo', LStatus, LContent, APPLICATION_JSON_SQLdb);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.StartsWith('items:', LContent);
+  Assert.EndsWith(':first|', LContent);
+
+  // not datasets: 400
+  Call('POST', 'sqldb/echo', LStatus, '{"items":42}', APPLICATION_JSON_SQLdb);
+  Assert.AreEqual(400, LStatus);
+end;
+
+procedure TMARSSQLdbTest.UnknownConnectionDefinition;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  LContent := Call('GET', 'sqldb/unknown', LStatus);
+  Assert.AreEqual(500, LStatus, LContent);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TMARSSQLdbTest);
+  MARSRegister(TSQLdbResource);
+
+end.

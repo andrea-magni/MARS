@@ -36,6 +36,7 @@ uses
 , Tests.EndToEnd
 , Tests.IndyIOHandler
 , Tests.MCP
+, Tests.SQLdb
 ;
 
 begin

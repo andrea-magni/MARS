@@ -10,10 +10,10 @@ unit MARS.Data.Utils;
 interface
 
 uses
-    Classes
-  , SysUtils
+    {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes
+  , System.SysUtils
   , MARS.Core.JSON
-  , DB;
+  , Data.DB;
 
 type
   TBeforeAddElementFunc = reference to
@@ -90,7 +90,8 @@ function DatasetMetadataToJSONObject(const ADataSet: TDataSet): TJSONObject;
 implementation
 
 uses
-  Rtti, StrUtils, DateUtils, System.JSON, Generics.Collections, FMTBcd, Data.SqlTimSt
+  System.Rtti, System.StrUtils, System.DateUtils, System.JSON, System.Generics.Collections
+  {$IFDEF FPC}, Data.FMTBcd{$ELSE}, FMTBcd, Data.SqlTimSt{$ENDIF}
 , MARS.Rtti.Utils, MARS.Core.Utils, MARS.Utils.FloatText;
 
 type
@@ -101,7 +102,7 @@ const
   JSON_FIELD_TYPES = [ftString, ftSmallint, ftInteger, ftWord, ftBoolean, ftFloat, ftCurrency, ftBCD,
     ftDate, ftTime, ftDateTime, ftAutoInc, ftMemo, ftFmtMemo, ftFixedChar, ftWideString, ftLargeint,
     ftVariant, ftGuid, ftTimeStamp, ftFMTBcd, ftFixedWideChar, ftWideMemo, ftLongWord, ftShortint,
-    ftByte, ftExtended, ftSingle, ftTimeStampOffset];
+    ftByte, ftExtended, ftSingle{$IFNDEF FPC}, ftTimeStampOffset{$ENDIF}]; // FPC: no ftTimeStampOffset
 
 function NumericFieldToJSON(const AField: TField; const AUseDisplayFormat: Boolean): TJSONValue;
 var
@@ -138,9 +139,12 @@ var
   LDisplayFormat: string;
 begin
   LDisplayFormat := '';
+  {$IFNDEF FPC}
   if AField is TSQLTimeStampField then
     LDisplayFormat := TSQLTimeStampField(AField).DisplayFormat
-  else if AField is TDateTimeField then // TDateField and TTimeField are subclasses of TDateTimeField
+  else
+  {$ENDIF}
+  if AField is TDateTimeField then // TDateField and TTimeField are subclasses of TDateTimeField
     LDisplayFormat := TDateTimeField(AField).DisplayFormat;
 
   if LDisplayFormat <> '' then
@@ -149,6 +153,7 @@ begin
     Result := DateToJSON(AField.AsDateTime, AOptions);
 end;
 
+{$IFNDEF FPC} // FPC has no field with a time zone offset
 // a field with a time zone offset (SQL Server datetimeoffset...): ISO 8601 with its own offset,
 // "2026-07-15T09:30:15.123+03:00" ("Z" for zero), whatever DateIsUTC says (#280)
 function TimeStampOffsetFieldToJSON(const AField: TField): string;
@@ -206,6 +211,7 @@ begin
 
   Result := DateTimeToSQLTimeStampOffset(JSONToDate(AText, AOptions));
 end;
+{$ENDIF}
 
 function DateFieldToJSON(const AField: TField): string; overload;
 begin
@@ -283,7 +289,9 @@ begin
 //        ftConnection: ;
 //        ftParams: ;
 //        ftStream: ;
+        {$IFNDEF FPC}
         ftTimeStampOffset: AObject.AddPair(APairName, TimeStampOffsetFieldToJSON(AField));
+        {$ENDIF}
 //        ftObject: ;
         ftSingle: AObject.AddPair(APairName, NumericFieldToJSON(AField, AOptions.UseDisplayFormatForNumericFields));
       end;
@@ -297,18 +305,20 @@ var
   LParts: TArray<string>;
   LValue: TJSONValue;
   LParent: TJSONObject;
+  LPart: string;
+  LIndex: Integer;
 begin
   Result := AObject;
   ALeafName := AName;
   LParts := AName.Split(['.']);
   if Length(LParts) < 2 then
     Exit;
-  for var LPart in LParts do
+  for LPart in LParts do
     if LPart = '' then
       Exit;
 
   LParent := AObject;
-  for var LIndex := 0 to High(LParts) - 1 do
+  for LIndex := 0 to High(LParts) - 1 do
   begin
     LValue := LParent.GetValue(LParts[LIndex]);
     if not Assigned(LValue) then
@@ -510,8 +520,10 @@ type
 // the values of an object, nested objects flattened: name -> value (owned by AObject)
 procedure Flatten(const AObject: TJSONObject; const APrefix: string;
   const AValues: TList<TPair<string, TJSONValue>>);
+var
+  LPair: TJSONPair;
 begin
-  for var LPair in AObject do
+  for LPair in AObject do
   begin
     if LPair.JsonValue is TJSONObject then
     begin
@@ -546,18 +558,20 @@ var
   LInt64: Int64;
   LKinds: Integer;
   LDef: TFieldDef;
+  LElement: TJSONValue;
+  LPair: TPair<string, TJSONValue>;
 begin
   LColumns := TObjectList<TJSONColumn>.Create(True);
   LIndex := TDictionary<string, TJSONColumn>.Create;
   LValues := TList<TPair<string, TJSONValue>>.Create;
   try
-    for var LElement in AArray do
+    for LElement in AArray do
     begin
       if not (LElement is TJSONObject) then
         raise EJSONToDataSet.CreateFmt('JSON object expected, %s found', [LElement.ToJSON]);
       LValues.Clear;
       Flatten(TJSONObject(LElement), '', LValues);
-      for var LPair in LValues do
+      for LPair in LValues do
       begin
         // a nested object: its fields
         if LPair.Value is TJSONObject then
@@ -681,6 +695,7 @@ procedure JSONValueToField(const AValue: TJSONValue; const AField: TField;
   const AJSONOptions: TMARSJSONSerializationOptions);
 var
   LText: string;
+  LFloat: Double;
 begin
   if AValue is TJSONNull then
   begin
@@ -708,7 +723,6 @@ begin
     ftFloat, ftSingle, ftExtended:
     begin
       // correctly rounded (#278)
-      var LFloat: Double;
       if not TryJSONTextToFloat(LText, LFloat) then
         LFloat := StrToFloat(LText, TFormatSettings.Invariant);
       AField.AsFloat := LFloat;
@@ -719,8 +733,10 @@ begin
       AField.AsBCD := StrToBcd(LText, TFormatSettings.Invariant);
     ftDate, ftTime, ftDateTime, ftTimeStamp:
       AField.AsDateTime := JSONToDate(LText, AJSONOptions);
+    {$IFNDEF FPC}
     ftTimeStampOffset:
       AField.AsSQLTimeStampOffset := JSONToTimeStampOffset(LText, AJSONOptions);
+    {$ENDIF}
     ftWideString, ftFixedWideChar, ftWideMemo:
       AField.AsWideString := LText;
   else
@@ -741,6 +757,8 @@ var
   LFields: TDictionary<string, TField>;
   LField: TField;
   LKey: string;
+  LElement: TJSONValue;
+  LPair: TPair<string, TJSONValue>;
 begin
   if not Assigned(ADataSet) then
     raise EJSONToDataSet.Create('DataSet not assigned');
@@ -773,7 +791,7 @@ begin
       LFields.AddOrSetValue(LKey, LField);
     end;
 
-    for var LElement in AArray do
+    for LElement in AArray do
     begin
       if not (LElement is TJSONObject) then
         raise EJSONToDataSet.CreateFmt('JSON object expected, %s found', [LElement.ToJSON]);
@@ -782,7 +800,7 @@ begin
 
       ADataSet.Append;
       try
-        for var LPair in LValues do
+        for LPair in LValues do
         begin
           LKey := LPair.Key;
           if not (TJSONToDataSetOption.CaseSensitiveNames in AOptions) then
