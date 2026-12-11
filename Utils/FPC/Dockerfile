@@ -35,10 +35,11 @@ ENV PATH=/opt/fpc/bin:$PATH
 # -tunicodertl needs fpc-unicodertl.cfg, looked for in ../etc next to the compiler (make install does not write it)
 RUN mkdir -p /opt/fpc/lib/fpc/etc && printf -- '-dUNICODERTL\n-Municodestrings\n' > /opt/fpc/lib/fpc/etc/fpc-unicodertl.cfg
 # the fixes of the packages for the Unicode RTL (README.md, "Building FPC trunk"): System.JSON paths, SQLite, resolve
+# (without the CRs a Windows checkout may give the patch)
 COPY Utils/FPC/fpc-unicodertl.patch /src/
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends patch \
     && rm -rf /var/lib/apt/lists/* \
-    && cd fpc && patch -p1 < /src/fpc-unicodertl.patch
+    && cd fpc && sed 's/\r$//' /src/fpc-unicodertl.patch | patch -p1
 RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64) \
  && U="SUB_TARGET=unicodertl FPC_DOTTEDUNITS=1 PP=$PP INSTALL_PREFIX=/opt/fpc" \
  && (make -C rtl clean all $U && make -C rtl install $U \
