@@ -17,7 +17,7 @@ uses
 
 , Tests.Client.TestServer
 
-, MARS.Client.Client, MARS.Client.Client.Indy{$IFNDEF FPC}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF}, MARS.Client.Utils // FPC: no System.Net
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFDEF FPC}, MARS.Client.Client.FPHttp{$ELSE}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF}, MARS.Client.Utils // FPC: no System.Net
 , MARS.Client.Application
 , MARS.Client.CustomResource, MARS.Client.Resource.JSON, MARS.Client.Resource
 , MARS.Core.MediaType
@@ -74,6 +74,11 @@ type
   TSimpleClientTest = class(TSimpleClientTestBase<TMARSIndyClient>)
   end;
 
+{$IFDEF FPC}
+  [TestFixture('Client FPHttp')]
+  TSimpleFPHttpClientTest = class(TSimpleClientTestBase<TMARSFPHttpClient>)
+  end;
+{$ENDIF}
 {$IFNDEF FPC}
   [TestFixture('Client Net')]
   TSimpleNetClientTest = class(TSimpleClientTestBase<TMARSNetClient>)
@@ -308,6 +313,9 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TSimpleClientTest);
+{$IFDEF FPC}
+  TDUnitX.RegisterTestFixture(TSimpleFPHttpClientTest);
+{$ENDIF}
 {$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TSimpleNetClientTest);
   TDUnitX.RegisterTestFixture(TSimpleHttpClientTest);

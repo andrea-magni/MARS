@@ -8,7 +8,9 @@ What works today (x86_64, Windows and Linux):
 - the routes mode (`MARS.Core.Routes`), with JSON through the usual message body readers and writers;
 - resources (`[Path]`, `[GET]`... on classes), the OpenAPI document, Swagger UI (`TFileSystemResource`) and the
   documentation page of Stoplight Elements (`TOpenAPIElementsResource`);
-- the HTTP host `MARS.http.Server.Indy.Native`: Indy `TIdHTTPServer`, without WebBroker (no SSL, SSE or multipart yet);
+- the HTTP host `MARS.http.Server.Indy.Native`: Indy `TIdHTTPServer`, without WebBroker (SSL, SSE, multipart);
+- the client components, on Indy or on fphttpclient (`TMARSFPHttpClient`, HTTPS through the OpenSSL 1.1 or 3 of the
+  system), and `TMARSClientResourceSSE` (server-sent events: `MARS.Client.HttpSse.FPHttp`);
 - JWT through mORMot 2 (`MARS.mORMotJWT.Token`).
 
 `RoutesHello.dpr` (routes) and `Server.Resources.pas` (resources, OpenAPI, Swagger UI, docs) are the sample: the same
@@ -68,6 +70,12 @@ make -C packages all %ARGS% OPT=-dUSEWIDESTRING
 make -C packages install %ARGS%
 ```
 
+On Windows, `fcl-net` needs a fix before the packages are built: `THostResolver.NameLookup` (`resolve.pp`) passes
+`PAnsiChar(FName)` of a UTF-16 string to `gethostbyname`, which then reads `"l"` for `"localhost"`: every host
+name fails to resolve with fphttpclient ("Host name resolution for ... failed"). Cast through `AnsiString`
+(`PAnsiChar(AnsiString(FName))`, the same in the `GetNetByName`, `GetServByName` and `GetServByPort` calls).
+Linux resolves names with `netdb`, not affected. A bug of FPC to report.
+
 ## Building MARS
 
 ```
@@ -123,15 +131,17 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 379 tests, 378 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 402 tests, 401 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
-client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only.
+client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
+fixture of `Tests.Client.Log` runs on both compilers (under FPC `TMARSHttpClient` is an alias of `TMARSFPHttpClient`
+in `MARS.Client.Resource.SSE`).
 `Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only.
 `Tests.EndToEnd` calls resources over HTTP on both compilers: record, array and object bodies, records, arrays,
 object lists, JSON objects and streams returned, path, query, header, cookie and form parameters, the `[Context]`
 injections, an application parameter, `[RolesAllowed]` with tokens of the token resource (401, 403, 200),
-multipart/form-data uploads, server-sent events (with `:keepalive`) and XML; under
+multipart/form-data uploads, server-sent events (with `:keepalive`, and received by `TMARSClientResourceSSE`) and XML; under
 Delphi it runs on both Indy servers. `Tests.IndyIOHandler` runs on the native server under FPC (SSL IOHandler
 factory, MaxRequestSize, malformed URLs, BeforeCommandGet, UpTime, TLS with OpenSSL 1.0.2 when present). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
 `{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
@@ -206,7 +216,7 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
 1. **Tests under FPC:** done for what FPC can build: twenty-four test units (see "Tests"). Not under FPC: the FireDAC,
-   Data, DCS and MCP units (item 5), `Tests.Client.FireDAC`, the Net/Http/SSE client fixtures and the WebBroker
+   Data, DCS and MCP units (item 5), `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi). Not covered yet: the
    injection of `IMARSResponse`, `[FormParams]` records, `[EngineParam]` and `[ConfigParam]`.
@@ -231,9 +241,12 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
 5. **Missing pieces:** MCP; in the client components (the Indy client
    builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
-   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not on Indy (no
-   `System.Net.HttpClient`), the SSE client; data access (no FireDAC or Devart: an SQLdb integration would be new
-   work). Done: `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
+   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested); data access (no FireDAC or Devart: an
+   SQLdb integration would be new work). Done: `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
+   it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
+   HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
+   RAD Studio 13.1, one thread and one `TFPHTTPClient` per stream, closed by shutting the socket down; unknown fields
+   are ignored, as the specification says, where Delphi raises). `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
    `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it. XML:
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).

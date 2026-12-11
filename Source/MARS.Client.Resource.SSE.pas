@@ -13,16 +13,27 @@ unit MARS.Client.Resource.SSE;
 
 interface
 
-{$IFDEF MARS_HTTP_SSE}
+{$IF Defined(MARS_HTTP_SSE) or Defined(FPC)}
 uses
   System.SysUtils, System.Classes, System.Generics.Collections, System.JSON, System.Diagnostics
-, System.Net.HttpSse, System.Net.HttpClient
+{$IFDEF FPC}
+, FpWeb.Http.Client, MARS.Client.Client.FPHttp
+, MARS.Client.HttpSse.FPHttp // after FpWeb.Http.Client: it has a THTTPEventSource of its own
+{$ELSE}
+, System.Net.HttpSse, System.Net.HttpClient, MARS.Client.Client.Http
+{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Client.Utils
 , MARS.Client.Resource, MARS.Client.CustomResource, MARS.Core.MediaType
-, MARS.Client.Client, MARS.Client.Client.Http, MARS.Client.Log
+, MARS.Client.Client, MARS.Client.Log
 ;
 
 type
+{$IFDEF FPC}
+  // the event source of MARS.Client.HttpSse.FPHttp works on TFPHTTPClient, so on TMARSFPHttpClient
+  TMARSHttpClient = TMARSFPHttpClient;
+  THttpClient = TFPHTTPClient;
+{$ENDIF}
+
   [ComponentPlatformsAttribute(pidAllPlatforms)]
   TMARSClientResourceSSE = class(TMARSClientResource)
     type
@@ -114,7 +125,7 @@ type
     property StatusAsString: string read GetStatusAsString;
     property Active: Boolean read GetActive write SetActive;
     property LastEventID: string read GetLastEventID write SetLastEventID;
-    property RetryTimeout: Cardinal read GetRetryTimeout write SetRetryTimeout default THTTPEventSource.CDefRetryTimeout;
+    property RetryTimeout: Cardinal read GetRetryTimeout write SetRetryTimeout default {$IFDEF FPC}CDefRetryTimeout{$ELSE}THTTPEventSource.CDefRetryTimeout{$ENDIF};
     property LastEventURLParam: string read GetLastEventURLParam write SetLastEventURLParam;
 
     property OnOpen: TMARSHTTPNotifyEvent read FOnOpen write FOnOpen;
@@ -132,11 +143,11 @@ type
     property ErrorCallback: TMARSHTTPErrorCallback read FErrorCallback write SetErrorCallback;
   end;
 
-{$ENDIF}
+{$IFEND}
 
 implementation
 
-{$IFDEF MARS_HTTP_SSE}
+{$IF Defined(MARS_HTTP_SSE) or Defined(FPC)}
 
 uses System.Rtti, System.DateUtils;
 
@@ -264,9 +275,9 @@ end;
 procedure TMARSClientResourceSSE.CheckClient;
 begin
   if Assigned(Client) and not (Client is TMARSHttpClient) then
-    raise EMARSClientException.CreateFmt('%s needs a TMARSHttpClient as its Client (unit MARS.Client.Client.Http): '
+    raise EMARSClientException.CreateFmt('%s needs a %s as its Client (unit %s): '
       + '%s is a %s. The other client resources work with any client, server-sent events do not.'
-      , [ClassName, Client.Name, Client.ClassName]);
+      , [ClassName, TMARSHttpClient.ClassName, TMARSHttpClient.UnitName, Client.Name, Client.ClassName]);
 end;
 
 function TMARSClientResourceSSE.GetRetryTimeout: Cardinal;
@@ -486,6 +497,6 @@ begin
     FOnReconnect(Self);
 end;
 
-{$ENDIF}
+{$IFEND}
 
 end.

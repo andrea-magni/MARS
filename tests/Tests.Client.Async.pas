@@ -10,7 +10,7 @@ interface
 uses
   {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , DUnitX.TestFramework
-, MARS.Client.Client, MARS.Client.Client.Indy{$IFNDEF FPC}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFDEF FPC}, MARS.Client.Client.FPHttp{$ELSE}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
 , MARS.Client.Utils, MARS.Client.CustomResource, MARS.Client.Resource.JSON
 , MARS.Client.Resource.FormUrlEncoded, MARS.Utils.Parameters
 , IdSSLOpenSSL
@@ -47,6 +47,11 @@ type
   TAsyncIndyClientTest = class(TAsyncClientTestBase<TMARSIndyClient>)
   end;
 
+{$IFDEF FPC}
+  [TestFixture('Client Async FPHttp')]
+  TAsyncFPHttpClientTest = class(TAsyncClientTestBase<TMARSFPHttpClient>)
+  end;
+{$ENDIF}
 {$IFNDEF FPC}
   [TestFixture('Client Async Net')]
   TAsyncNetClientTest = class(TAsyncClientTestBase<TMARSNetClient>)
@@ -307,6 +312,9 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TAsyncIndyClientTest);
+{$IFDEF FPC}
+  TDUnitX.RegisterTestFixture(TAsyncFPHttpClientTest);
+{$ENDIF}
 {$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TAsyncNetClientTest);
   TDUnitX.RegisterTestFixture(TAsyncHttpClientTest);

@@ -49,6 +49,7 @@ type
     {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
     [Test] procedure ServerSentEvents;
     [Test] procedure ServerSentEventsKeepAlive;
+    [Test] procedure ServerSentEventsClient;
     {$IFEND}
   end;
 
@@ -81,6 +82,12 @@ uses
 {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
 , MARS.Core.ServerSideEvents
 {$IFNDEF FPC}, Web.HTTPApp{$ENDIF} // TWebResponseStream (FPC: MARS.Core.ServerSideEvents)
+, System.SyncObjs, MARS.Client.Application, MARS.Client.Resource.SSE
+{$IFDEF FPC}
+, MARS.Client.HttpSse.FPHttp // THTTPEvent (TMARSHttpClient: an alias in MARS.Client.Resource.SSE)
+{$ELSE}
+, System.Net.HttpSse, MARS.Client.Client.Http
+{$ENDIF}
 {$IFEND}
 {$IF Defined(MSWINDOWS) or Defined(LINUX)}
 , MARS.mORMotJWT.Token
@@ -581,6 +588,75 @@ begin
   Assert.StartsWith('data: first' + sLineBreak + sLineBreak + ':keepalive' + sLineBreak + sLineBreak, LContent
     , 'a :keepalive after 100 ms without events');
   Assert.EndsWith(sLineBreak + sLineBreak + 'data: second' + sLineBreak + sLineBreak, LContent);
+end;
+{$IFEND}
+
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+// the client side: TMARSClientResourceSSE (THTTPEventSource under Delphi, MARS.Client.HttpSse.FPHttp under FPC)
+procedure TMARSEndToEndTest.ServerSentEventsClient;
+var
+  LClient: TMARSHttpClient;
+  LApplication: TMARSClientApplication;
+  LSSE: TMARSClientResourceSSE;
+  LLock: TCriticalSection;
+  LDone: TEvent;
+  LReceived: string;
+begin
+  LLock := TCriticalSection.Create;
+  LDone := TEvent.Create(nil, True, False, '');
+  LClient := TMARSHttpClient.Create(nil);
+  LApplication := TMARSClientApplication.Create(nil);
+  LSSE := TMARSClientResourceSSE.Create(nil);
+  try
+    LClient.MARSEngineURL := Format('http://localhost:%d/rest', [PORT]);
+    LApplication.Client := LClient;
+    LApplication.AppName := 'default';
+    LSSE.Application := LApplication;
+    LSSE.Resource := 'e2e/events';
+    LSSE.RetryTimeout := 60000; // the server ends the stream: no reconnection during the test
+    LReceived := '';
+    LSSE.MessageCallback :=
+      procedure (ASender: TMARSClientResourceSSE)
+      var
+        LEvent: THTTPEvent;
+      begin
+        repeat
+          LEvent := ASender.GetEvent;
+          if not Assigned(LEvent) then
+            Break;
+          try
+            LLock.Enter;
+            try
+              LReceived := LReceived + LEvent.Event + ':' + LEvent.ID + ':' + LEvent.Data.Text.TrimRight + '|';
+            finally
+              LLock.Leave;
+            end;
+            if LEvent.ID = '7' then
+              LDone.SetEvent;
+          finally
+            LEvent.Free;
+          end;
+        until False;
+      end;
+
+    LSSE.Open;
+    Assert.IsTrue(LDone.WaitFor(10000) = TWaitResult.wrSignaled, 'the last event: ' + LReceived);
+    LLock.Enter;
+    try
+      Assert.AreEqual('tick::1|tick::2|tick::3|:7:' + CYRILLIC + '|', LReceived);
+    finally
+      LLock.Leave;
+    end;
+    Assert.AreEqual('7', LSSE.LastEventID);
+    LSSE.Close;
+    Assert.IsFalse(LSSE.Active);
+  finally
+    LSSE.Free;
+    LApplication.Free;
+    LClient.Free;
+    LDone.Free;
+    LLock.Free;
+  end;
 end;
 {$IFEND}
 
