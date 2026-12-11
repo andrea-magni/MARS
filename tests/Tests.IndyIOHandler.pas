@@ -35,6 +35,8 @@ type
     // the Host header cannot replace the path of the request
     [Test] procedure HostHeaderWithAPathIs400;
     [Test] procedure BeforeCommandGetAndUpTime;
+    // TLS with Indy's OpenSSL IOHandler on the native server (needs OpenSSL 1.0.2: libeay32, ssleay32)
+    [Test] procedure NativeServerWithOpenSSL;
   end;
 
 implementation
@@ -45,9 +47,8 @@ uses
 , IdIOHandlerStack, IdHTTP, IdTCPClient
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
 , MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
-{$IFDEF FPC}
 , MARS.http.Server.Indy.Native
-{$ELSE}
+{$IFNDEF FPC}
 , MARS.http.Server.Indy
 {$ENDIF}
 ;
@@ -55,6 +56,55 @@ uses
 const
   HTTP_PORT = 18188;
   SSL_PORT = 18189;
+  // test only: a self-signed certificate for localhost (RSA 2048, valid until 2126) and its key
+  TEST_CERT =
+    '-----BEGIN CERTIFICATE-----' + sLineBreak +
+    'MIIDCzCCAfOgAwIBAgIUTKrn8Kk6wFr5tP0F95MkK/I4upQwDQYJKoZIhvcNAQEL' + sLineBreak +
+    'BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIxMTE0MTkyMloYDzIxMjYx' + sLineBreak +
+    'MTE3MTQxOTIyWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwggEiMA0GCSqGSIb3DQEB' + sLineBreak +
+    'AQUAA4IBDwAwggEKAoIBAQDR52ukpyjihyOLyj4yBSmyX7+cDom935Lq+h2e6qht' + sLineBreak +
+    '2w24kmF2X6yab3OxMxdtCYPjKAq4Jwq36f02nJvrOkkEf3uXTUXCJ4FLGsHZaGtk' + sLineBreak +
+    'lp2vt36IvFjXVyQNvEkFV84nak4+iBHT/bsmVWFMDyaV+anJ7rwOrxmfyVG+EfiQ' + sLineBreak +
+    'xzBxoT95eKMQ4cYgWjGN0/KAYZzaSSxoDkjJz4brcZtJ2mpQl0+p6zZ2Bc6oYrDx' + sLineBreak +
+    'HfmXRPT7GxMxULtoBg/NKLSp/p023NYmAyRNgi7d49oINBDKLSOUlO40Lmg0Fvx2' + sLineBreak +
+    '+CYU+VTTtQj5RTvyyblwkWE38jKKhvdSoVoeSQCjQrKjAgMBAAGjUzBRMB0GA1Ud' + sLineBreak +
+    'DgQWBBSjhGGd9usMLz7hmOUXYula69cmNzAfBgNVHSMEGDAWgBSjhGGd9usMLz7h' + sLineBreak +
+    'mOUXYula69cmNzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAj' + sLineBreak +
+    '1LZURwq7RP1Of+Qk24mHUZ6VhbrwEkw4qsSKgEOc+yslF4k2DrHnymsLKohw7zIK' + sLineBreak +
+    'IpEuKI6avDyBpMgQ/CdHs8ep8ZsDEhSpw4tslku3Pl9Q/gMIbMTLDJFBJqtMhuuX' + sLineBreak +
+    'Cx9P74lziYRyAXJQwFbJdkAW4aREm+u+Ucdm/mcxxdi3z77K1i0v9h3MXQaIaJiy' + sLineBreak +
+    'wsxd1RDGjO2bu0WshwwwZgC03xkhauemx4MjGrS7DMcqK5brUgqkGxJfquiIVAFv' + sLineBreak +
+    '6MUQSokhc0QEr6+bxUXkF2s0EeOqPGrTYps3hRTLEBPTHdCLtmgxtP+oPftH7/Yt' + sLineBreak +
+    'Am4c9C8iRUPFfwWYyiZQ' + sLineBreak +
+    '-----END CERTIFICATE-----';
+  TEST_KEY =
+    '-----BEGIN RSA PRIVATE KEY-----' + sLineBreak +
+    'MIIEpAIBAAKCAQEA0edrpKco4ocji8o+MgUpsl+/nA6Jvd+S6vodnuqobdsNuJJh' + sLineBreak +
+    'dl+smm9zsTMXbQmD4ygKuCcKt+n9Npyb6zpJBH97l01FwieBSxrB2WhrZJadr7d+' + sLineBreak +
+    'iLxY11ckDbxJBVfOJ2pOPogR0/27JlVhTA8mlfmpye68Dq8Zn8lRvhH4kMcwcaE/' + sLineBreak +
+    'eXijEOHGIFoxjdPygGGc2kksaA5Iyc+G63GbSdpqUJdPqes2dgXOqGKw8R35l0T0' + sLineBreak +
+    '+xsTMVC7aAYPzSi0qf6dNtzWJgMkTYIu3ePaCDQQyi0jlJTuNC5oNBb8dvgmFPlU' + sLineBreak +
+    '07UI+UU78sm5cJFhN/Iyiob3UqFaHkkAo0KyowIDAQABAoIBADV+y9XKTmaxN1N0' + sLineBreak +
+    'pzY7T52ovl4o7FzqQnjFZtAuEN/ykIQmNlWjW4t+dRdHpKRC5Qx7E4RMWvR1W3XU' + sLineBreak +
+    'Iv6nu508WkS8ylcJl2+LMbVVYe1gX269jq+NhPzYthUUE+4bKyyrcKaKKjUDePNz' + sLineBreak +
+    'lhj60YQufWG8CMybPqYU+lK9JMLMsvCKHJn3J4gb9g4Q4cA0iqFpjuvhvQ79dDVt' + sLineBreak +
+    'cUmQtdnhnzVU2V2xdmJiTTm/AqdLcuZ6NEm2p6ofxDgeKKpQ8nHlI5Dk0izO++yx' + sLineBreak +
+    'Xk+QdjmPmANuvMSDYDDxF3YMaVOoBvK4Lfblvc3APOBqsipFUDpmPEeAx6Xdy9Mx' + sLineBreak +
+    'wYV12x0CgYEA7WV170WqbULXfTSPiApPs86NLQguRD5Z3h576HRpRa5TIlKQTgSu' + sLineBreak +
+    'pCvVOOrEHiUEaN2lDQz0GxXMPjYm8ykhMZx2qIwxPr7sX0B2tbZ2t+eeyUO58xyc' + sLineBreak +
+    'Cu8Pl49dSxQaPJWsKpgwrOHfjgF2ralADooe6diauAEeMOXnHtQHMkUCgYEA4lpr' + sLineBreak +
+    'r0pJTzSUBsjQ+Nhey7gyANid3LHcxQ39/7MbYSmoFGjq1RDrXhiM4APMYT2AzDPs' + sLineBreak +
+    '2fITqqfYaikPcvSUM9pOioyjf2f9pScUuxGqVmJuTypSqYpyX93J64Rs8dPl/OPO' + sLineBreak +
+    'e+6gMMjx73DAmjyAPTPabmlFkDpHA8bC/6Ppk8cCgYEAuluWrCGdOy5oqVI0ho/J' + sLineBreak +
+    'p5Yy/zHX2By2QYbesEmKRnglrODxhT1pt1jthkPNdviKMKQmKEuN6SFAd2ndQ696' + sLineBreak +
+    '7k4sW/3Jvr70IYYial11bsL1xHtVIwLHgFHQhKK3kvOR8RNx1vIn699Ytkpx1rvx' + sLineBreak +
+    'nDhTMjGmq2G9SJeBypKZn50CgYEAsK1HNFFVm18803bXtgSdKYIidYqe3W5vFdhw' + sLineBreak +
+    'E6/nhRWQvi2ObrSAIrgi7Y/JbXUmHT3Cd/N96kyMnYBjMKU7MKYLfBV+YKn4z3oL' + sLineBreak +
+    'smB9hmPaGiy8zNzlnXJuc0iwCKoO8C+YMh/2JV4TiYOGslza8+qPanL8+zCh0Y7J' + sLineBreak +
+    'EeUNIm0CgYAM3Wheo2ifbmAH88FFepT3oE9jYzpjX6n9C1foPD73dOvQbDyGlmMs' + sLineBreak +
+    'IY+4bhkGv+TU4i2rpAn7n+theH6PwAjJrdYJn3unWII3bluPipBZuPGaR9czEO4S' + sLineBreak +
+    'LvxQChdtbPNuOFj+0/RDVazmWrdOMofuU831N8wyA47mmb1LpnuZZQ==' + sLineBreak +
+    '-----END RSA PRIVATE KEY-----';
 
 var
   GHandlersAlive: Integer = 0;
@@ -83,6 +133,8 @@ type
     function Get: string;
     [POST, Produces(TMediaType.TEXT_PLAIN)]
     function BodySize: string;
+    [GET, Path('secure'), Produces(TMediaType.TEXT_PLAIN)]
+    function Secure: string;
   end;
 
   // FPC: the native server (no WebBroker), with the same SSL and MaxRequestSize API
@@ -153,7 +205,68 @@ begin
   Result := Length(FRequest.RawContent).ToString;
 end;
 
+function TIOHandlerResource.Secure: string;
+begin
+  Result := BoolToStr(FRequest.IsSecure, True);
+end;
+
 { TMARSIndyIOHandlerTest }
+
+procedure SaveText(const AText, AFileName: string);
+var
+  LLines: TStringList;
+begin
+  LLines := TStringList.Create;
+  try
+    LLines.Text := AText;
+    LLines.SaveToFile(AFileName);
+  finally
+    LLines.Free;
+  end;
+end;
+
+procedure TMARSIndyIOHandlerTest.NativeServerWithOpenSSL;
+var
+  LServer: TMARShttpServerIndyNative;
+  LClient: TIdHTTP;
+  LSSL: TIdSSLIOHandlerSocketOpenSSL;
+  LCertFile, LKeyFile: string;
+begin
+  if not LoadOpenSSLLibrary then
+    Assert.Pass('TLS not tested: no OpenSSL 1.0.2 for Indy (libeay32 and ssleay32 next to the program)');
+
+  LCertFile := ExtractFilePath(ParamStr(0)) + 'mars-test-localhost.crt';
+  LKeyFile := ExtractFilePath(ParamStr(0)) + 'mars-test-localhost.key';
+  SaveText(TEST_CERT, LCertFile);
+  SaveText(TEST_KEY, LKeyFile);
+  try
+    FEngine.Parameters['Indy.SSL.CertFile'] := LCertFile;
+    FEngine.Parameters['Indy.SSL.KeyFile'] := LKeyFile;
+    FEngine.Parameters['Indy.SSL.RootCertFile'] := LCertFile;
+    LServer := TMARShttpServerIndyNative.Create(FEngine);
+    try
+      LServer.Active := True;
+      Assert.IsTrue(LServer.IOHandler is TIdServerIOHandlerSSLOpenSSL);
+
+      LClient := TIdHTTP.Create(nil);
+      try
+        LSSL := TIdSSLIOHandlerSocketOpenSSL.Create(LClient);
+        LSSL.SSLOptions.Method := sslvTLSv1_2;
+        LClient.IOHandler := LSSL;
+        Assert.AreEqual('True', LClient.Get(Format('https://localhost:%d/rest/default/iohandler/secure', [SSL_PORT])), 'TLS');
+        Assert.AreEqual('False', LClient.Get(Format('http://localhost:%d/rest/default/iohandler/secure', [HTTP_PORT])), 'plain HTTP');
+      finally
+        LClient.Free;
+      end;
+      LServer.Active := False;
+    finally
+      LServer.Free;
+    end;
+  finally
+    DeleteFile(LCertFile);
+    DeleteFile(LKeyFile);
+  end;
+end;
 
 procedure TMARSIndyIOHandlerTest.BeforeCommandGetAndUpTime;
 var
