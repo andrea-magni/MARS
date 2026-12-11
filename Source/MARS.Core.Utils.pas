@@ -304,9 +304,10 @@ begin
   Assert(Assigned(ASource));
   Assert(Assigned(ADest));
 
+  // before creating the stream: it starts from the position of the source
+  ASource.Position := 0;
   LZipStream := TZDecompressionStream.Create(ASource, WindowBits);
   try
-    ASource.Position := 0;
     ADest.CopyFrom(LZipStream, LZipStream.Size);
   finally
     LZipStream.Free;
