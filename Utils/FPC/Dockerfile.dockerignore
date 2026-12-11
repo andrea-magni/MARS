@@ -3,6 +3,7 @@
 !Source
 !ThirdParty/mORMot2/static
 !Utils/FPC
+!tests/*.pas
 !www/swagger-ui-3.52.5-dist
 Utils/FPC/lib
 Utils/FPC/out

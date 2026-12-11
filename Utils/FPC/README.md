@@ -28,6 +28,14 @@ docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
 docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
 ```
 
+The test suite on Linux is the target `tests` of the same Dockerfile (SQLite of Ubuntu included; arguments of
+`docker run` are a filter):
+
+```
+docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
+docker run --rm mars-fpc-tests
+```
+
 ## What you need
 
 - **FPC trunk (3.3.1) with the namespaced Unicode RTL**: `string = UnicodeString`, `System.SysUtils`,
@@ -89,6 +97,8 @@ first: the SQL in `TSQLite3Cursor.Prepare`, `execsql` and `stringsquery`, the VF
 `DoInternalConnect`, the names of `CreateCollation`, `CreateFunction` and `LoadExtension` (values and fields already
 travel as UTF-8). It affects every platform: rebuild `Data.SqlDb.Sqlite3` for Linux too. A bug of FPC to report.
 These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
+`fpc-unicodertl.patch` has the three fixes, against the FPC commit of the Dockerfile: `patch -p1 <
+fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL packages (the Dockerfile does).
 
 ## Building MARS
 

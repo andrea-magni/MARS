@@ -6,6 +6,11 @@
 #
 # then http://localhost:8080/rest/default/docs (Stoplight Elements), /rest/default/www/ (Swagger UI)
 #
+# The test suite (MARSTests.dpr: the exit code is the number of tests not passed; a filter as argument):
+#
+#   docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
+#   docker run --rm mars-fpc-tests
+#
 # The first build takes a while (FPC is compiled twice); the source commits are the ones tested.
 
 FROM ubuntu:24.04 AS build
@@ -29,6 +34,11 @@ RUN cd fpc && make all > /src/fpc-build.log 2>&1 && make install INSTALL_PREFIX=
 ENV PATH=/opt/fpc/bin:$PATH
 # -tunicodertl needs fpc-unicodertl.cfg, looked for in ../etc next to the compiler (make install does not write it)
 RUN mkdir -p /opt/fpc/lib/fpc/etc && printf -- '-dUNICODERTL\n-Municodestrings\n' > /opt/fpc/lib/fpc/etc/fpc-unicodertl.cfg
+# the fixes of the packages for the Unicode RTL (README.md, "Building FPC trunk"): System.JSON paths, SQLite, resolve
+COPY Utils/FPC/fpc-unicodertl.patch /src/
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends patch \
+    && rm -rf /var/lib/apt/lists/* \
+    && cd fpc && patch -p1 < /src/fpc-unicodertl.patch
 RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64) \
  && U="SUB_TARGET=unicodertl FPC_DOTTEDUNITS=1 PP=$PP INSTALL_PREFIX=/opt/fpc" \
  && (make -C rtl clean all $U && make -C rtl install $U \
@@ -48,6 +58,20 @@ ARG FPC_OPTS=
 RUN cd Utils/FPC \
  && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib \
  && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
+
+# the test suite, with line numbers and exception texts
+FROM build AS tests-build
+COPY tests tests
+RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG
+
+FROM ubuntu:24.04 AS tests
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=tests-build /mars/Utils/FPC/out/MARSTests /app/MARSTests
+# Tests.SQLdb: the SQLite of Ubuntu (libsqlite3.so, the default name of SQLdb, comes only with libsqlite3-dev)
+ENV MARS_SQLITE_LIBRARY=libsqlite3.so.0
+WORKDIR /app
+ENTRYPOINT ["/app/MARSTests"]
 
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \

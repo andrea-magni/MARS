@@ -42,8 +42,9 @@ def main():
     shutil.rmtree(o.out, ignore_errors=True)
     os.makedirs(o.out, exist_ok=True)
 
-    # also the folder of the program (its own units) and Tests (the test units, for MARSTests.dpr)
-    paths = [os.path.join(MARS, 'Source'), os.path.dirname(os.path.abspath(o.source)), os.path.join(MARS, 'Tests'),
+    # also the folder of the program (its own units) and tests (the test units, for MARSTests.dpr; lower case in the
+    # repository, which matters on Linux)
+    paths = [os.path.join(MARS, 'Source'), os.path.dirname(os.path.abspath(o.source)), os.path.join(MARS, 'tests'),
              os.path.join(o.lib, 'indy')] \
         + [os.path.join(mormot, s) for s in ('core', 'crypt', 'lib')]
     if o.target == 'linux' and not check_only:

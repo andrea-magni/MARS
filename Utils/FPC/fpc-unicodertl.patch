@@ -1,0 +1,160 @@
+diff --git a/packages/fcl-db/src/sqldb/sqlite/sqlite3conn.pp b/packages/fcl-db/src/sqldb/sqlite/sqlite3conn.pp
+index c258736f..8cfd46d0 100644
+--- a/packages/fcl-db/src/sqldb/sqlite/sqlite3conn.pp
++++ b/packages/fcl-db/src/sqldb/sqlite/sqlite3conn.pp
+@@ -281,6 +281,7 @@ procedure TSQLite3Cursor.checkerror(const aerror: integer);
+ 
+ var
+   S : string;
++  U8 : UTF8String;
+ 
+ begin
+   S:=Buf;
+@@ -288,7 +289,8 @@ procedure TSQLite3Cursor.checkerror(const aerror: integer);
+     S := AParams.ParseSQL(S,false,false,false,psInterbase,fparambinding);
+   if (detActualSQL in fconnection.LogEvents) then
+     fconnection.Log(detActualSQL,S);
+-  checkerror(sqlite3_prepare(fhandle,PAnsiChar(S),length(S),@fstatement,@ftail));
++  U8:=S; // the SQL as UTF-8: PAnsiChar of a UnicodeString is its UTF-16 bytes (Unicode RTL)
++  checkerror(sqlite3_prepare(fhandle,PAnsiChar(U8),length(U8),@fstatement,@ftail));
+   FPrepared:=True;
+ end;
+ 
+@@ -930,6 +932,7 @@ procedure TSQLite3Connection.DoInternalConnect;
+ var
+   filename: ansistring;
+   pvfs: PAnsiChar;
++  lvfs, lpwd: UTF8String;
+   i,j: integer;
+ begin
+   Inherited;
+@@ -937,13 +940,17 @@ procedure TSQLite3Connection.DoInternalConnect;
+     DatabaseError(SErrNoDatabaseName,self);
+   InitializeSQLite;
+   filename := DatabaseName;
+-  if FVFS <> '' then
+-    pvfs := PAnsiChar(FVFS)
++  lvfs := FVFS;
++  if lvfs <> '' then
++    pvfs := PAnsiChar(lvfs)
+   else
+     pvfs := Nil;
+   checkerror(sqlite3_open_v2(PAnsiChar(filename),@fhandle,GetSQLiteOpenFlags,pvfs));
+   if (Length(Password)>0) and assigned(sqlite3_key) then
+-    checkerror(sqlite3_key(fhandle,PAnsiChar(Password),StrLen(PAnsiChar(Password))));
++    begin
++    lpwd := Password;
++    checkerror(sqlite3_key(fhandle,PAnsiChar(lpwd),Length(lpwd)));
++    end;
+   for i:=Low(PRAGMAS) to High(PRAGMAS) do begin
+     j:=Params.IndexOfName(PRAGMAS[i]);
+     if j <> -1 then
+@@ -995,7 +1002,7 @@ procedure TSQLite3Connection.execsql(const asql: string);
+  res  : integer;
+ begin
+  err:= nil;
+- Res := sqlite3_exec(fhandle,PAnsiChar(asql),nil,nil,@err);
++ Res := sqlite3_exec(fhandle,PAnsiChar(UTF8String(asql)),nil,nil,@err);
+  if err <> nil then
+    begin
+    str1:= strpas(err);
+@@ -1045,7 +1052,7 @@ function execscallback(adata: pointer; ncols: longint; //adata = PArrayStringArr
+ function TSQLite3Connection.stringsquery(const asql: string): TArrayStringArray;
+ begin
+   SetLength(result,0);
+-  checkerror(sqlite3_exec(fhandle,PAnsiChar(asql),@execscallback,@result,nil));
++  checkerror(sqlite3_exec(fhandle,PAnsiChar(UTF8String(asql)),@execscallback,@result,nil));
+ end;
+ 
+ function TSQLite3Connection.GetSchemaInfoSQL(SchemaType: TSchemaType;
+@@ -1230,14 +1237,14 @@ procedure TSQLite3Connection.CreateCollation(const CollationName: string;
+     Compare := @UTF8CompareCallback;
+   end;
+   CheckConnected;
+-  CheckError(sqlite3_create_collation(fhandle, PAnsiChar(CollationName), eTextRep, Arg, Compare));
++  CheckError(sqlite3_create_collation(fhandle, PAnsiChar(UTF8String(CollationName)), eTextRep, Arg, Compare));
+ end;
+ 
+ procedure TSQLite3Connection.CreateFunction(const FunctionName: string; ArgCount: integer; Func: xFunc;
+   Arg: Pointer; Flags: integer);
+ begin
+   CheckConnected;
+-  CheckError(sqlite3_create_function(fhandle, PAnsiChar(FunctionName), ArgCount, Flags, Arg, Func, nil, nil));
++  CheckError(sqlite3_create_function(fhandle, PAnsiChar(UTF8String(FunctionName)), ArgCount, Flags, Arg, Func, nil, nil));
+ end;
+ 
+ procedure TSQLite3Connection.LoadExtension(const LibraryFile: string);
+@@ -1250,7 +1257,7 @@ procedure TSQLite3Connection.LoadExtension(const LibraryFile: string);
+     LoadResult:=sqlite3_enable_load_extension(fhandle, 1); //Make sure we are allowed to load
+     if LoadResult=SQLITE_OK then
+       begin
+-      LoadResult:=sqlite3_load_extension(fhandle, PAnsiChar(LibraryFile), nil, nil); //Actually load extension
++      LoadResult:=sqlite3_load_extension(fhandle, PAnsiChar(UTF8String(LibraryFile)), nil, nil); //Actually load extension
+       if LoadResult=SQLITE_ERROR then
+         begin
+         DatabaseError('LoadExtension: failed to load SQLite extension (SQLite returned an error while loading).',Self);
+diff --git a/packages/fcl-net/src/resolve.pp b/packages/fcl-net/src/resolve.pp
+index f6bf5933..301bea1c 100644
+--- a/packages/fcl-net/src/resolve.pp
++++ b/packages/fcl-net/src/resolve.pp
+@@ -383,7 +383,7 @@ interface
+   Result:=Inherited NameLookup(S);
+   If Result then
+     begin
+-    FHostEntry:=GetHostByName(PAnsiChar(FName));
++    FHostEntry:=GetHostByName(PAnsiChar(AnsiString(FName)));
+     Result:=FHostEntry<>Nil;
+     If Result then
+       SaveHostEntry(FHostEntry)
+@@ -507,7 +507,7 @@ interface
+   Result:=Inherited NameLookup(S);
+   If Result then
+     begin
+-    FNetEntry:=GetNetByName(PAnsiChar(S));
++    FNetEntry:=GetNetByName(PAnsiChar(AnsiString(S)));
+     Result:=FNetEntry<>Nil;
+     If Result then
+       SaveNetEntry(FNetEntry)
+@@ -644,9 +644,9 @@ interface
+   FName:=S;
+   FProtocol:=Proto;
+   If (proto='') then
+-    FServiceEntry:=GetServByName(PAnsiChar(S),Nil)
++    FServiceEntry:=GetServByName(PAnsiChar(AnsiString(S)),Nil)
+   else
+-    FServiceEntry:=GetServByName(PAnsiChar(S),PAnsiChar(FProtocol));
++    FServiceEntry:=GetServByName(PAnsiChar(AnsiString(S)),PAnsiChar(AnsiString(FProtocol)));
+   Result:=FServiceEntry<>Nil;
+   If Result then
+     SaveServiceEntry(FServiceEntry)
+@@ -669,7 +669,7 @@ interface
+   If (Proto='') then
+     FServiceEntry:=GetServByPort(APort,Nil)
+   else
+-    FServiceEntry:=GetServByPort(APort,PAnsiChar(Proto));
++    FServiceEntry:=GetServByPort(APort,PAnsiChar(AnsiString(Proto)));
+   Result:=FServiceEntry<>Nil;
+   If Result then
+     SaveServiceEntry(FServiceEntry)
+diff --git a/packages/vcl-compat/src/system.json.pp b/packages/vcl-compat/src/system.json.pp
+index 4a2bb7f5..660a7327 100644
+--- a/packages/vcl-compat/src/system.json.pp
++++ b/packages/vcl-compat/src/system.json.pp
+@@ -1251,7 +1251,7 @@ function TJSONPathParser.NextToken: TToken;
+   FToken:=TToken.EOF;
+   if IsEof then exit(FToken);
+   If FCurrent^='.' then
+-    ParseName([#0,'.'])
++    ParseName([#0,'.','['])
+   else if FCurrent^='[' then
+     begin
+     Inc(FCurrent);
+@@ -1268,7 +1268,7 @@ function TJSONPathParser.NextToken: TToken;
+       ParseIndex;
+     end
+   else
+-    ParseName([#0,'.'],False);
++    ParseName([#0,'.','['],False);
+   Result:=FToken;
+ end;
+ 
