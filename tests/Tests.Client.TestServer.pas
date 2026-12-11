@@ -5,26 +5,30 @@ interface
 {$I MARS.inc}
 
 uses
-  Classes, SysUtils, StrUtils
+  System.Classes, System.SysUtils, System.StrUtils
 , DUnitX.TestFramework
 , MARS.Core.URL, MARS.Core.Utils
 , MARS.Core.Engine.Interfaces, MARS.Core.Application.Interfaces
 , MARS.Core.Activation.Interfaces
 , MARS.Core.RequestAndResponse.Interfaces
 
-// Indy based MARS server
-, MARS.http.Server.Indy
+// Indy based MARS server (FPC: without WebBroker)
+, {$IFDEF FPC}MARS.http.Server.Indy.Native{$ELSE}MARS.http.Server.Indy{$ENDIF}
 , Tests.Client.Resources
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
+  TTestHttpServer = {$IFDEF FPC}TMARShttpServerIndyNative{$ELSE}TMARShttpServerIndy{$ENDIF};
+
   TMARSTestServer = class
   private
     FEngine: IMARSEngine;
     {$IFDEF MARS_FIREDAC}
     class var FAvailableConnectionDefs: TArray<string>;
     {$ENDIF}
-    FHttpServer: TMARShttpServerIndy;
+    FHttpServer: TTestHttpServer;
     function GetIsActive: Boolean;
   public
     constructor Create(); virtual;
@@ -50,7 +54,9 @@ uses
 
 , MARS.Core.MessageBodyWriter
 , MARS.Core.MessageBodyWriters
+{$IFNDEF MARS_FPC} // FPC: no dataset writers yet
 , MARS.Data.MessageBodyWriters
+{$ENDIF}
 , MARS.Core.MessageBodyReaders
 {$IFDEF MARS_FIREDAC}
 , MARS.Data.FireDAC, FireDAC.Comp.Client, FireDAC.Stan.Option
@@ -120,7 +126,7 @@ begin
 
 {$REGION 'Global AfterInvoke handler example'}
   // Compression
-  if FEngine.Parameters.ByName('Compression.Enabled').AsBoolean then
+  if FEngine.Parameters.ByName('Compression.Enabled', False).AsBoolean then
     TMARSActivation.RegisterAfterInvoke(
       procedure (const AActivation: IMARSActivation)
       var
@@ -170,7 +176,7 @@ end;
 
 procedure TMARSTestServer.Start;
 begin
-  FHttpServer := TMARShttpServerIndy.Create(Engine);
+  FHttpServer := TTestHttpServer.Create(Engine);
   try
     FHttpServer.Active := True;
   except

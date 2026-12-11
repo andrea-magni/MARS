@@ -6,9 +6,11 @@ unit Tests.RequestTarget;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('Request target')]
@@ -41,6 +43,8 @@ function RawRequest(const APort: Integer; const ARequestLine: string;
 var
   LClient: TIdTCPClient;
   LHeaders: string;
+var
+  LHeader: string;
 begin
   LClient := TIdTCPClient.Create(nil);
   try
@@ -51,7 +55,7 @@ begin
     LClient.Connect;
     try
       LHeaders := '';
-      for var LHeader in AHeaders do
+      for LHeader in AHeaders do
         LHeaders := LHeaders + LHeader + #13#10;
       LClient.IOHandler.Write(ARequestLine + #13#10
         + 'Host: localhost:' + APort.ToString + #13#10 + LHeaders

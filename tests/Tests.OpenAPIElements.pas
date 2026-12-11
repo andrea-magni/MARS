@@ -5,9 +5,11 @@ unit Tests.OpenAPIElements;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('OpenAPI Elements')]

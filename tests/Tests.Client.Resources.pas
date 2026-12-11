@@ -1,17 +1,20 @@
 unit Tests.Client.Resources;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  SysUtils, Classes
-, FireDAC.Comp.Client, FireDAC.Comp.DataSet
+  System.SysUtils, System.Classes
+{$IFDEF MARS_FIREDAC}, FireDAC.Comp.Client, FireDAC.Comp.DataSet, MARS.Data.FireDAC.Utils{$ENDIF}
 , MARS.OpenAPI.Elements, MARS.Metadata.Attributes
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL
-, MARS.Data.FireDAC.Utils
 , MARS.Core.JSON, MARS.Core.Response
 , MARS.Core.RequestAndResponse.Interfaces
 //, MARS.Core.Token
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TRequestDump = record
@@ -84,6 +87,7 @@ type
   [Path('docs'), MetaVisible(False)]
   TDocsResource = class(TOpenAPIElementsResource);
 
+{$IFDEF MARS_FIREDAC}
   // the dates of a database table, for the FireDAC client components (Tests.Client.FireDAC): the
   // datasets in the native format, their deltas applied as a FireDAC server does, plain JSON
   [Path('fddates')]
@@ -102,18 +106,22 @@ type
     [POST, Consumes(TMediaType.APPLICATION_JSON_FireDAC), Produces(TMediaType.APPLICATION_JSON)]
     function ApplyDeltas([BodyParam] const ADeltas: TArray<TFDMemTable>): TArray<TMARSFDApplyUpdatesRes>;
   end;
+{$ENDIF}
 
 implementation
 
 uses
-  System.IOUtils, System.DateUtils, Variants
+  System.IOUtils, System.DateUtils, System.Variants
 {$IFDEF MSWINDOWS}, Winapi.Windows, Winapi.ActiveX{$ENDIF}
+{$IFDEF MARS_FIREDAC}
 , FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Def, FireDAC.Stan.Async, FireDAC.DApt, FireDAC.DApt.Intf
 , FireDAC.Phys.SQLite
-, MARS.Core.Registry, MARS.Core.Exceptions
 , MARS.Data.FireDAC
+{$ENDIF}
+, MARS.Core.Registry, MARS.Core.Exceptions
 ;
 
+{$IFDEF MARS_FIREDAC}
 var
   GDatesConnection: TFDConnection = nil;
 
@@ -131,6 +139,8 @@ begin
   Result.Connection := GDatesConnection;
   Result.SQL.Text := 'select * from DATES order by ID';
 end;
+
+{$ENDIF}
 
 { TTestResource }
 
@@ -212,6 +222,7 @@ begin
     Result.XProbe := FRequest.GetHeaderParamValue('X-Probe');
 end;
 
+{$IFDEF MARS_FIREDAC}
 { TFDDatesResource }
 
 procedure TFDDatesResource.Reset;
@@ -281,12 +292,18 @@ begin
   end;
 end;
 
+{$ENDIF}
+
 initialization
   MARSRegister(TTestResource);
+{$IFDEF MARS_FIREDAC}
   MARSRegister(TFDDatesResource);
+{$ENDIF}
   MARSRegister(TDocsResource);
 
 finalization
+{$IFDEF MARS_FIREDAC}
   FreeAndNil(GDatesConnection);
+{$ENDIF}
 
 end.

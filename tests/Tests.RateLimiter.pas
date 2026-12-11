@@ -5,10 +5,12 @@ unit Tests.RateLimiter;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 , MARS.Utils.RateLimiter
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('RateLimiter')]
@@ -63,9 +65,11 @@ end;
 procedure TMARSRateLimiterTest.BurstThenLimited;
 var
   LResult: TMARSRateLimitResult;
+var
+  LIndex: Integer;
 begin
   // 3 requests per 60 seconds: 3 at once, then a 429 for 20 seconds (one every 20)
-  for var LIndex := 1 to 3 do
+  for LIndex := 1 to 3 do
   begin
     LResult := FLimiter.Check('a', 3, 60);
     Assert.IsTrue(LResult.Allowed, 'request ' + LIndex.ToString);
@@ -80,8 +84,10 @@ begin
 end;
 
 procedure TMARSRateLimiterTest.Refill;
+var
+  LIndex: Integer;
 begin
-  for var LIndex := 1 to 3 do
+  for LIndex := 1 to 3 do
     FLimiter.Check('a', 3, 60);
   Assert.IsFalse(FLimiter.Check('a', 3, 60).Allowed);
 
@@ -93,14 +99,16 @@ begin
 
   // never more than the limit, however long the pause
   FNow := FNow + 3600000;
-  for var LIndex := 1 to 3 do
+  for LIndex := 1 to 3 do
     Assert.IsTrue(FLimiter.Check('a', 3, 60).Allowed);
   Assert.IsFalse(FLimiter.Check('a', 3, 60).Allowed);
 end;
 
 procedure TMARSRateLimiterTest.KeysAreIndependent;
+var
+  LIndex: Integer;
 begin
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
     FLimiter.Check('a', 2, 60);
   Assert.IsFalse(FLimiter.Check('a', 2, 60).Allowed);
   Assert.IsTrue(FLimiter.Check('b', 2, 60).Allowed);
@@ -121,8 +129,10 @@ begin
 end;
 
 procedure TMARSRateLimiterTest.Disabled;
+var
+  LIndex: Integer;
 begin
-  for var LIndex := 1 to 10 do
+  for LIndex := 1 to 10 do
     Assert.IsTrue(FLimiter.Check('a', 0, 60).Allowed);
   Assert.AreEqual(0, FLimiter.Count);
 end;
@@ -131,6 +141,9 @@ procedure TMARSRateLimiterTest.EngineParameters;
 var
   LEngine: IMARSEngine;
   LResponse, LClient: string;
+var
+  LIndex: Integer;
+  LReal: string;
 begin
   LEngine := SharedTestServer.Engine;
   // a client of its own (the header as the key), not to affect the other tests
@@ -139,7 +152,7 @@ begin
   LEngine.Parameters.Values['RateLimit.Window'] := 60;
   LEngine.Parameters.Values['RateLimit.ClientIPHeader'] := 'X-Test-Client';
   try
-    for var LIndex := 1 to 2 do
+    for LIndex := 1 to 2 do
     begin
       LResponse := RawRequest(8080, 'GET /rest/default/test/helloworld HTTP/1.1', [LClient]);
       Assert.Contains(LResponse, 'HTTP/1.1 200', LResponse);
@@ -155,8 +168,8 @@ begin
     // a request without the header: the remote IP (it was an Access Violation)
     Assert.Contains(RawRequest(8080, 'GET /rest/default/test/helloworld HTTP/1.1'), 'HTTP/1.1 200');
     // behind a proxy that appends (client, proxy): the last address counts, the first is forged
-    var LReal := 'real-' + IntToStr(Random(MaxInt));
-    for var LIndex := 1 to 2 do
+    LReal := 'real-' + IntToStr(Random(MaxInt));
+    for LIndex := 1 to 2 do
       Assert.Contains(RawRequest(8080, 'GET /rest/default/test/helloworld HTTP/1.1',
         [Format('X-Test-Client: forged-%d, %s', [LIndex, LReal])]), 'HTTP/1.1 200');
     Assert.Contains(RawRequest(8080, 'GET /rest/default/test/helloworld HTTP/1.1',

@@ -24,6 +24,11 @@ uses
 , Tests.MARSParameters
 , Tests.DefaultEngine
 , Tests.Activation
+, Tests.RequestTarget
+, Tests.Engine.COM
+, Tests.JSONDateIsUTC
+, Tests.OpenAPIElements
+, Tests.RateLimiter
 ;
 
 begin
