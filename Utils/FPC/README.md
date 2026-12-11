@@ -123,7 +123,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 377 tests, 376 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 378 tests, 377 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only.
@@ -229,11 +229,12 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    and `UpTime`. TLS with Indy's OpenSSL IOHandler is tested (`NativeServerWithOpenSSL`) where OpenSSL 1.0.2 is
    next to the program: verified with Delphi Win32; under FPC (Win64, Linux) not yet, no 64-bit 1.0.2 here and
    Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
-5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP; in the client components
-   (the Indy client builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of
-   `TMARSClientResourceJSON` (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not
-   on Indy (no `System.Net.HttpClient`), the SSE client; data
-   access (no FireDAC or Devart: an SQLdb integration would be new work).
+5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), MCP; in the client components (the Indy client
+   builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
+   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not on Indy (no
+   `System.Net.HttpClient`), the SSE client; data access (no FireDAC or Devart: an SQLdb integration would be new
+   work). Done: `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
+   `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it.
 6. **Platforms:** only x86_64 Windows and Linux so far; macOS and Linux on ARM are untested.
 7. **Delivery:** the Docker build from a clean clone, CI, when `feature/fpc` goes into `develop`, a page in the
    documentation site, and following FPC trunk until a release ships the Unicode RTL.

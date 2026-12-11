@@ -17,6 +17,8 @@ type
   TMARSCoreTest = class(TObject)
   private
   public
+    // ZipStream and UnzipStream: zlib, raw deflate and gzip
+    [Test] procedure ZipAndUnzip;
     [Test] procedure ParseBase();
 
     [Test] procedure QueryParams();
@@ -144,7 +146,7 @@ implementation
 { TMARSCoreTest }
 
 uses
-  System.Rtti, System.Variants, System.Math, System.DateUtils, System.TimeSpan, System.JSON
+  System.Rtti, System.Variants, System.Math, System.DateUtils, System.TimeSpan, System.JSON, System.StrUtils
 {$IFDEF MARS_FIREDAC}, FireDAC.Comp.Client, Data.DB, MARS.Data.Utils{$ENDIF}
 , MARS.Core.JSON, MARS.Rtti.Utils, MARS.Utils.Parameters
 , Tests.Records.Types, Tests.Objects.Types
@@ -1625,6 +1627,50 @@ begin
     end;
   finally
     LJSONObj.Free;
+  end;
+end;
+
+procedure TMARSCoreTest.ZipAndUnzip;
+const
+  // gzip.compress(b'MARS gzip test, MARS gzip test', mtime=0) of Python
+  PYTHON_GZIP: array[0..38] of Byte = (31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 243, 117, 12, 10, 86, 72, 175, 202,
+    44, 80, 40, 73, 45, 46, 209, 81, 240, 69, 225, 3, 0, 217, 166, 234, 220, 30, 0, 0, 0);
+  WINDOW_BITS: array[0..2] of Integer = (15, -15, 15 + 16); // zlib, raw, gzip (not a set: -15)
+var
+  LSource, LZipped, LUnzipped: TBytesStream;
+  LWindowBits: Integer;
+  LText: string;
+begin
+  LText := DupeString('MARS zip test ', 100);
+  for LWindowBits in WINDOW_BITS do
+  begin
+    LSource := TBytesStream.Create(TEncoding.UTF8.GetBytes(LText));
+    LZipped := TBytesStream.Create;
+    LUnzipped := TBytesStream.Create;
+    try
+      ZipStream(LSource, LZipped, LWindowBits);
+      Assert.IsTrue(LZipped.Size < LSource.Size, 'compressed');
+      if LWindowBits > 15 then
+        Assert.AreEqual($8B1F, Integer(PWord(LZipped.Memory)^), 'the gzip magic');
+      UnzipStream(LZipped, LUnzipped, LWindowBits);
+      Assert.AreEqual(LText, TEncoding.UTF8.GetString(LUnzipped.Bytes, 0, LUnzipped.Size), LWindowBits.ToString);
+    finally
+      LUnzipped.Free;
+      LZipped.Free;
+      LSource.Free;
+    end;
+  end;
+
+  // gzip of another implementation
+  LZipped := TBytesStream.Create;
+  LUnzipped := TBytesStream.Create;
+  try
+    LZipped.WriteBuffer(PYTHON_GZIP, SizeOf(PYTHON_GZIP));
+    UnzipStream(LZipped, LUnzipped, 15 + 16);
+    Assert.AreEqual('MARS gzip test, MARS gzip test', TEncoding.UTF8.GetString(LUnzipped.Bytes, 0, LUnzipped.Size));
+  finally
+    LUnzipped.Free;
+    LZipped.Free;
   end;
 end;
 
