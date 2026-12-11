@@ -12,9 +12,9 @@ unit MARS.http.Server.Indy.Native;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   System.Classes, System.SysUtils
-, IdContext, IdCustomHTTPServer
+, IdContext, IdCustomHTTPServer, IdGlobal, IdHeaderList, IdServerIOHandler, IdSSL, IdSSLOpenSSL
 , MARS.Core.Engine.Interfaces, MARS.Core.RequestAndResponse.Interfaces
 ;
 
@@ -117,14 +117,47 @@ type
     property ResponseInfo: TIdHTTPResponseInfo read FResponseInfo;
   end;
 
-  // shortcut: no SSL, no server-sent events, no multipart/form-data uploads, no MaxRequestSize
-  // and no BeforeCommandGet (all in MARS.http.Server.Indy): add them when this host is used
-  // beyond the routes of a plain HTTP server
+  TMARShttpServerIndyNative = class;
+
+  // Creates the SSL IOHandler of the server (any TIdServerIOHandlerSSLBase descendant) and configures it:
+  // AServer.Engine.Parameters holds the settings. The server owns the IOHandler and frees it when it stops.
+  // As TMARSSSLIOHandlerFactory of MARS.http.Server.Indy, for this server
+  TMARSNativeSSLIOHandlerFactory = reference to function (const AServer: TMARShttpServerIndyNative): TIdServerIOHandlerSSLBase;
+
+  // SSL, MaxRequestSize, Indy.KeepAlive and the thread pool as TMARShttpServerIndy (MARS.http.Server.Indy).
+  // shortcut: no server-sent events, no multipart/form-data uploads, no BeforeCommandGet and no UpTime
+  // (all in MARS.http.Server.Indy): add them when this host needs them
   TMARShttpServerIndyNative = class(TIdCustomHTTPServer)
   private
     FEngine: IMARSEngine;
+    FStartedAt: TDateTime;
+    FStoppedAt: TDateTime;
+    FQuerySSLPortFunc: TFunc<UInt16, Boolean>;
+    FSSLIOHandlerFactory: TMARSNativeSSLIOHandlerFactory;
+    FIOHandlerByMARS: Boolean;       // created by MARS (default, SSLIOHandler or a factory)
+    FIOHandlerFromFactory: Boolean;  // configured by the factory, not by SetupSSLIOHandler
+    FKeepIOHandler: Boolean;         // assigned by the user: not freed when the server stops
+    FMaxRequestSize: Int64;          // MaxRequestSize parameter, read when the server starts
+    function IsRequestTooLarge(const AHeaders: TIdHeaderList): Boolean;
+    function GetSSLIOHandler: TIdServerIOHandlerSSLOpenSSL;
   protected
+    // The IOHandler for PortSSL: SSLIOHandlerFactory, else DefaultSSLIOHandlerFactory, else
+    // Indy's TIdServerIOHandlerSSLOpenSSL (configured with the Indy.SSL.* parameters)
+    function CreateSSLIOHandler: TIdServerIOHandlerSSLBase; virtual;
+    procedure SetupSSLIOHandler; virtual;
+    procedure SetupThreadPooling(const APoolSize: Integer);
+    function DoQuerySSLPort(APort: TIdPort): Boolean; override;
     procedure Startup; override;
+    procedure Shutdown; override;
+    procedure DoException(AContext: TIdContext; AException: Exception); override;
+    // MaxRequestSize: a request declaring a larger body gets 413 before the body is read; a body
+    // without Content-Length (chunked) is read into a stream that refuses to grow past the limit
+    function DoHeadersAvailable(ASender: TIdContext; const AUri: string;
+      AHeaders: TIdHeaderList): Boolean; override;
+    procedure DoHeadersBlocked(ASender: TIdContext; AHeaders: TIdHeaderList;
+      var VResponseNo: Integer; var VResponseText, VContentText: string); override;
+    procedure CreatePostStream(ASender: TIdContext; AHeaders: TIdHeaderList;
+      var VPostStream: TStream); override;
     procedure DoCommandGet(AContext: TIdContext;
       ARequestInfo: TIdHTTPRequestInfo; AResponseInfo: TIdHTTPResponseInfo); override;
     procedure DoCommandOther(AContext: TIdContext;
@@ -136,14 +169,48 @@ type
     destructor Destroy; override;
 
     property Engine: IMARSEngine read FEngine;
+    property StartedAt: TDateTime read FStartedAt;
+    property StoppedAt: TDateTime read FStoppedAt;
+    // Indy's OpenSSL IOHandler (created on first use); raises when another SSL IOHandler is in use
+    property SSLIOHandler: TIdServerIOHandlerSSLOpenSSL read GetSSLIOHandler;
+    // the SSL IOHandler of this server; when not assigned, DefaultSSLIOHandlerFactory
+    property SSLIOHandlerFactory: TMARSNativeSSLIOHandlerFactory read FSSLIOHandlerFactory write FSSLIOHandlerFactory;
+    // the SSL IOHandler of every server without SSLIOHandlerFactory; when not assigned, Indy's OpenSSL IOHandler
+    class var DefaultSSLIOHandlerFactory: TMARSNativeSSLIOHandlerFactory;
+    property QuerySSLPortFunc: TFunc<UInt16, Boolean> read FQuerySSLPortFunc write FQuerySSLPortFunc;
   end;
 
 implementation
 
 uses
-  IdGlobalProtocols, IdCookie
-, MARS.Core.Utils, MARS.Core.URL
+  System.TypInfo
+, IdGlobalProtocols, IdCookie, IdSchedulerOfThreadPool
+, MARS.Core.Utils, MARS.Core.URL, MARS.Core.Exceptions, MARS.Utils.Parameters
 ;
+
+type
+  // the body of a request: refuses to grow past the limit. Indy sets the size of the stream before
+  // reading each block into it, so SetSize is the only way in (as in MARS.http.Server.Indy)
+  TMARSLimitedMemoryStream = class(TMemoryStream)
+  private
+    FMaxSize: Int64;
+  public
+    constructor Create(const AMaxSize: Int64);
+    procedure SetSize(const NewSize: Int64); override;
+  end;
+
+constructor TMARSLimitedMemoryStream.Create(const AMaxSize: Int64);
+begin
+  inherited Create;
+  FMaxSize := AMaxSize;
+end;
+
+procedure TMARSLimitedMemoryStream.SetSize(const NewSize: Int64);
+begin
+  if NewSize > FMaxSize then
+    raise EMARSException.CreateFmt('Request larger than %d bytes (%s)', [FMaxSize, MARS_MAX_REQUEST_SIZE_PARAM]);
+  inherited;
+end;
 
 { TMARSIdRequest }
 
@@ -380,7 +447,10 @@ end;
 
 function TMARSIdRequest.GetIsSecure: Boolean;
 begin
-  Result := False; // shortcut: no SSL
+  // TLS: an SSL IOHandler not in pass-through mode (as TMARSIdHTTPAppRequest.IsSecure)
+  Result := Assigned(FContext) and Assigned(FContext.Connection)
+    and (FContext.Connection.IOHandler is TIdSSLIOHandlerSocketBase)
+    and not TIdSSLIOHandlerSocketBase(FContext.Connection.IOHandler).PassThrough;
 end;
 
 function TMARSIdRequest.GetMethod: string;
@@ -610,11 +680,164 @@ begin
   DoCommandGet(AContext, ARequestInfo, AResponseInfo);
 end;
 
+function TMARShttpServerIndyNative.IsRequestTooLarge(const AHeaders: TIdHeaderList): Boolean;
+begin
+  Result := (FMaxRequestSize > 0)
+    and (StrToInt64Def(Trim(AHeaders.Values['Content-Length']), 0) > FMaxRequestSize);
+end;
+
+function TMARShttpServerIndyNative.DoHeadersAvailable(ASender: TIdContext; const AUri: string;
+  AHeaders: TIdHeaderList): Boolean;
+begin
+  Result := inherited DoHeadersAvailable(ASender, AUri, AHeaders) and not IsRequestTooLarge(AHeaders);
+end;
+
+procedure TMARShttpServerIndyNative.DoHeadersBlocked(ASender: TIdContext; AHeaders: TIdHeaderList;
+  var VResponseNo: Integer; var VResponseText, VContentText: string);
+begin
+  inherited;
+  if IsRequestTooLarge(AHeaders) then
+  begin
+    VResponseNo := 413;
+    VResponseText := 'Payload Too Large';
+    VContentText := Format('Request larger than %d bytes', [FMaxRequestSize]);
+  end;
+end;
+
+procedure TMARShttpServerIndyNative.CreatePostStream(ASender: TIdContext; AHeaders: TIdHeaderList;
+  var VPostStream: TStream);
+begin
+  inherited;
+  if (VPostStream = nil) and (FMaxRequestSize > 0) then
+    VPostStream := TMARSLimitedMemoryStream.Create(FMaxRequestSize);
+end;
+
+procedure TMARShttpServerIndyNative.DoException(AContext: TIdContext; AException: Exception);
+begin
+  inherited;
+  if Assigned(FEngine) and Assigned(FEngine.OnException) then
+    FEngine.OnException(AException);
+end;
+
+function TMARShttpServerIndyNative.DoQuerySSLPort(APort: TIdPort): Boolean;
+begin
+  if Assigned(QuerySSLPortFunc) then
+    Result := QuerySSLPortFunc(APort)
+  else
+    Result := Assigned(FEngine) and (APort = FEngine.PortSSL);
+end;
+
+function TMARShttpServerIndyNative.GetSSLIOHandler: TIdServerIOHandlerSSLOpenSSL;
+begin
+  if not Assigned(IOHandler) then
+  begin
+    IOHandler := TIdServerIOHandlerSSLOpenSSL.Create(Self);
+    FIOHandlerByMARS := True;
+    FIOHandlerFromFactory := False;
+  end;
+  if not (IOHandler is TIdServerIOHandlerSSLOpenSSL) then
+    raise EMARSException.CreateFmt('SSLIOHandler: the IOHandler of the server is a %s, not Indy''s '
+      + 'TIdServerIOHandlerSSLOpenSSL; use the IOHandler property', [IOHandler.ClassName]);
+  Result := TIdServerIOHandlerSSLOpenSSL(IOHandler);
+end;
+
+function TMARShttpServerIndyNative.CreateSSLIOHandler: TIdServerIOHandlerSSLBase;
+var
+  LFactory: TMARSNativeSSLIOHandlerFactory;
+begin
+  LFactory := FSSLIOHandlerFactory;
+  if not Assigned(LFactory) then
+    LFactory := DefaultSSLIOHandlerFactory;
+
+  FIOHandlerFromFactory := Assigned(LFactory);
+  if FIOHandlerFromFactory then
+  begin
+    Result := LFactory(Self);
+    if not Assigned(Result) then
+      raise EMARSException.Create('The SSL IOHandler factory of the Indy server returned nil');
+  end
+  else
+    Result := TIdServerIOHandlerSSLOpenSSL.Create(Self);
+end;
+
+procedure TMARShttpServerIndyNative.SetupSSLIOHandler;
+var
+  LParams: TMARSParameters;
+begin
+  LParams := FEngine.Parameters;
+  SSLIOHandler.SSLOptions.RootCertFile := LParams.ByNameText('Indy.SSL.RootCertFile', 'localhost.pem').AsString;
+  SSLIOHandler.SSLOptions.CertFile := LParams.ByNameText('Indy.SSL.CertFile', 'localhost.crt').AsString;
+  SSLIOHandler.SSLOptions.KeyFile := LParams.ByNameText('Indy.SSL.KeyFile', 'localhost.key').AsString;
+  SSLIOHandler.SSLOptions.Method := TIdSSLVersion(GetEnumValue(TypeInfo(TIdSSLVersion)
+    , LParams.ByNameText('Indy.SSL.Version', 'sslvTLSv1_2').AsString));
+  SSLIOHandler.SSLOptions.Mode := TIdSSLMode(GetEnumValue(TypeInfo(TIdSSLMode)
+    , LParams.ByNameText('Indy.SSL.Mode', 'sslmServer').AsString));
+end;
+
+procedure TMARShttpServerIndyNative.SetupThreadPooling(const APoolSize: Integer);
+var
+  LScheduler: TIdSchedulerOfThreadPool;
+begin
+  if Assigned(Scheduler) then
+  begin
+    Scheduler.Free;
+    Scheduler := nil;
+  end;
+  LScheduler := TIdSchedulerOfThreadPool.Create(Self);
+  LScheduler.PoolSize := APoolSize;
+  Scheduler := LScheduler;
+  MaxConnections := LScheduler.PoolSize;
+end;
+
+procedure TMARShttpServerIndyNative.Shutdown;
+begin
+  inherited;
+  Bindings.Clear;
+  // the IOHandler created by MARS or by Indy; one assigned by the user stays (and is the user's)
+  if Assigned(IOHandler) and not FKeepIOHandler then
+  begin
+    IOHandler.Free;
+    IOHandler := nil;
+  end;
+  FIOHandlerByMARS := False;
+  FIOHandlerFromFactory := False;
+  FStoppedAt := Now;
+end;
+
 procedure TMARShttpServerIndyNative.Startup;
 begin
+  // an IOHandler assigned before starting, not by MARS, is the user's
+  FKeepIOHandler := Assigned(IOHandler) and not FIOHandlerByMARS;
+
   Bindings.Clear;
   if FEngine.Port <> 0 then
     Bindings.Add.Port := FEngine.Port;
+
+  if FEngine.PortSSL <> 0 then
+  begin
+    if not Assigned(IOHandler) then
+    begin
+      IOHandler := CreateSSLIOHandler;
+      FIOHandlerByMARS := True;
+    end;
+    // Indy's OpenSSL IOHandler created by MARS: the Indy.SSL.* parameters (a factory or the user
+    // configure their own IOHandler)
+    if FIOHandlerByMARS and not FIOHandlerFromFactory and (IOHandler is TIdServerIOHandlerSSLOpenSSL) then
+      SetupSSLIOHandler;
+    Bindings.Add.Port := FEngine.PortSSL;
+  end;
+
+  AutoStartSession := False;
+  SessionState := False;
+  // Indy.KeepAlive parameter (default: the KeepAlive property, False): HTTP keep-alive. Each open
+  // connection holds a thread of the pool (ThreadPoolSize is also the maximum of connections)
+  KeepAlive := FEngine.Parameters.ByName('Indy.KeepAlive', KeepAlive).AsBoolean;
+  SetupThreadPooling(FEngine.ThreadPoolSize);
+  FMaxRequestSize := StrToInt64Def(FEngine.Parameters.ByName(MARS_MAX_REQUEST_SIZE_PARAM
+    , MARS_MAX_REQUEST_SIZE_DEFAULT).ToString, MARS_MAX_REQUEST_SIZE_DEFAULT);
+  FStartedAt := Now;
+  FStoppedAt := 0;
+
   inherited;
 end;
 

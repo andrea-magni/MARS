@@ -600,7 +600,19 @@ begin
 end;
 
 class function TMARSURL.URLDecode(const AString: string): string;
+{$IFDEF FPC}
+var
+  LIndex: Integer;
+{$ENDIF}
 begin
+  {$IFDEF FPC}
+  // the decoder of FPC keeps a % not followed by two hex digits: refuse it, as Delphi does (400 by the engine)
+  for LIndex := 1 to Length(AString) do
+    if (AString[LIndex] = '%') and ((LIndex + 2 > Length(AString))
+      or not CharInSet(AString[LIndex + 1], ['0'..'9', 'A'..'F', 'a'..'f'])
+      or not CharInSet(AString[LIndex + 2], ['0'..'9', 'A'..'F', 'a'..'f'])) then
+      raise EConvertError.CreateFmt('Malformed URL encoding: %s', [AString]);
+  {$ENDIF}
   Result := TNetEncoding.URL.Decode(AString);
   //Result := TIdURI.URLDecode(AString);
 end;

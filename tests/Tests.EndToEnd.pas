@@ -7,6 +7,7 @@ interface
 uses
   System.Classes, System.SysUtils
 , DUnitX.TestFramework
+, IdCustomHTTPServer
 , MARS.Core.Engine.Interfaces
 ;
 
@@ -20,10 +21,13 @@ type
   TMARSEndToEndTest = class
   private
     FEngine: IMARSEngine;
-    FServer: TObject;
+    FServer: TIdCustomHTTPServer;
     function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
       const AContentType: string = ''; const AHeaders: TArray<string> = nil): string;
     function Login(const AUserName: string): string;
+  protected
+    // the Indy server of MARS (FPC: the native one)
+    function CreateServer: TIdCustomHTTPServer; virtual;
   public
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
@@ -42,14 +46,22 @@ type
     [Test] procedure RolesAllowedWithTheRole;
   end;
 
+{$IFNDEF FPC}
+  // the same tests on MARS.http.Server.Indy.Native (no WebBroker), the server FPC uses
+  [TestFixture('End to end, native Indy server')]
+  TMARSEndToEndNativeTest = class(TMARSEndToEndTest)
+  protected
+    function CreateServer: TIdCustomHTTPServer; override;
+  end;
+{$ENDIF}
+
 implementation
 
 uses
   System.JSON, System.Rtti, System.Generics.Collections
 , IdHTTP
-{$IFDEF FPC}
 , MARS.http.Server.Indy.Native
-{$ELSE}
+{$IFNDEF FPC}
 , MARS.http.Server.Indy
 {$ENDIF}
 , MARS.Core.Engine, MARS.Core.Application.Interfaces, MARS.Core.Activation.Interfaces
@@ -63,7 +75,7 @@ uses
 ;
 
 const
-  PORT = 18188;
+  PORT = 18190;
   CYRILLIC = #$041F#$0440#$0438#$0432#$0435#$0442;
   SECRET = 'end-to-end-test-secret-0123456789-0123456789-0123456789';
 
@@ -231,9 +243,19 @@ end;
 
 { TMARSEndToEndTest }
 
+function TMARSEndToEndTest.CreateServer: TIdCustomHTTPServer;
+begin
+  Result := TIndyServer.Create(FEngine);
+end;
+
+{$IFNDEF FPC}
+function TMARSEndToEndNativeTest.CreateServer: TIdCustomHTTPServer;
+begin
+  Result := TMARShttpServerIndyNative.Create(FEngine);
+end;
+{$ENDIF}
+
 procedure TMARSEndToEndTest.SetupFixture;
-var
-  LServer: TIndyServer;
 begin
   FEngine := TMARSEngine.Create('EndToEndTestEngine');
   FEngine.Port := PORT;
@@ -246,10 +268,9 @@ begin
     Values['JWT.AuthenticationFailedStatus'] := 401;
   end;
 
-  LServer := TIndyServer.Create(FEngine);
-  LServer.DefaultPort := PORT;
-  LServer.Active := True;
-  FServer := LServer;
+  FServer := CreateServer;
+  FServer.DefaultPort := PORT;
+  FServer.Active := True;
 end;
 
 procedure TMARSEndToEndTest.TearDownFixture;
@@ -477,6 +498,7 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TMARSEndToEndTest);
+  {$IFNDEF FPC}TDUnitX.RegisterTestFixture(TMARSEndToEndNativeTest);{$ENDIF}
   MARSRegister(TE2EResource);
   MARSRegister(TE2ETokenResource);
 

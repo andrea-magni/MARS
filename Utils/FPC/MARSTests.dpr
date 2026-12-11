@@ -34,6 +34,7 @@ uses
 , Tests.Client.Log
 , Tests.Cookies
 , Tests.EndToEnd
+, Tests.IndyIOHandler
 ;
 
 begin

@@ -1,12 +1,16 @@
 unit Tests.IndyIOHandler;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 , MARS.Core.Engine.Interfaces
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   // a pluggable SSL IOHandler for the Indy server (i.e. the one of an OpenSSL 3 library for Indy)
@@ -39,7 +43,11 @@ uses
 , IdIOHandlerStack, IdHTTP, IdTCPClient
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
 , MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
+{$IFDEF FPC}
+, MARS.http.Server.Indy.Native
+{$ELSE}
 , MARS.http.Server.Indy
+{$ENDIF}
 ;
 
 const
@@ -75,7 +83,9 @@ type
     function BodySize: string;
   end;
 
-  TMARShttpServerIndyAccess = class(TMARShttpServerIndy);
+  // FPC: the native server (no WebBroker), with the same SSL and MaxRequestSize API
+  TIndyServer = {$IFDEF FPC}TMARShttpServerIndyNative{$ELSE}TMARShttpServerIndy{$ENDIF};
+  TMARShttpServerIndyAccess = class(TIndyServer);
 
 { TFakeSSLServerIOHandler }
 
@@ -145,7 +155,7 @@ end;
 
 procedure TMARSIndyIOHandlerTest.HostHeaderWithAPathIs400;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
 
   // the status line of the response
   function Request(const APath, AHost: string): string;
@@ -173,7 +183,7 @@ var
 
 begin
   FEngine.PortSSL := 0;
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.Active := True;
     Assert.Contains(Request('/rest/default/iohandler', 'localhost'), ' 200 ');
@@ -189,13 +199,13 @@ end;
 
 procedure TMARSIndyIOHandlerTest.MalformedURLIs400;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LClient: TIdHTTP;
   LStatus: Integer;
   LContent: string;
 begin
   FEngine.PortSSL := 0;
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.Active := True;
     LStatus := 0;
@@ -223,7 +233,7 @@ end;
 
 procedure TMARSIndyIOHandlerTest.RequestTooLarge;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LClient: TIdHTTP;
   LBody: TStream;
   LStatus: Integer;
@@ -270,7 +280,7 @@ var
 begin
   FEngine.PortSSL := 0;
   FEngine.Parameters['MaxRequestSize'] := 1000;
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.Active := True;
     Assert.AreEqual('1000', Post(1000), 'a body of the maximum size');
@@ -308,12 +318,12 @@ begin
   FEngine.Port := HTTP_PORT;
   FEngine.PortSSL := SSL_PORT;
   FEngine.AddApplication('DefaultApp', '/default', ['Tests.IndyIOHandler.TIOHandlerResource']);
-  TMARShttpServerIndy.DefaultSSLIOHandlerFactory := nil;
+  TIndyServer.DefaultSSLIOHandlerFactory := nil;
 end;
 
 procedure TMARSIndyIOHandlerTest.Teardown;
 begin
-  TMARShttpServerIndy.DefaultSSLIOHandlerFactory := nil;
+  TIndyServer.DefaultSSLIOHandlerFactory := nil;
   FEngine := nil;
 end;
 
@@ -331,14 +341,14 @@ end;
 
 procedure TMARSIndyIOHandlerTest.ServerFactory;
 var
-  LServer: TMARShttpServerIndy;
-  LFactoryServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
+  LFactoryServer: TIndyServer;
 begin
   LFactoryServer := nil;
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.SSLIOHandlerFactory :=
-      function (const AServer: TMARShttpServerIndy): TIdServerIOHandlerSSLBase
+      function (const AServer: TIndyServer): TIdServerIOHandlerSSLBase
       begin
         LFactoryServer := AServer;
         Result := TFakeSSLServerIOHandler.Create(AServer);
@@ -366,15 +376,15 @@ end;
 
 procedure TMARSIndyIOHandlerTest.DefaultFactory;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
 begin
-  TMARShttpServerIndy.DefaultSSLIOHandlerFactory :=
-    function (const AServer: TMARShttpServerIndy): TIdServerIOHandlerSSLBase
+  TIndyServer.DefaultSSLIOHandlerFactory :=
+    function (const AServer: TIndyServer): TIdServerIOHandlerSSLBase
     begin
       Result := TFakeSSLServerIOHandler.Create(AServer);
     end;
 
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.Active := True;
     Assert.IsTrue(LServer.IOHandler is TFakeSSLServerIOHandler, 'DefaultSSLIOHandlerFactory');
@@ -388,12 +398,12 @@ end;
 
 procedure TMARSIndyIOHandlerTest.UserAssignedIOHandlerSurvivesRestart;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LHandler: TFakeSSLServerIOHandler;
 begin
   LHandler := TFakeSSLServerIOHandler.Create(nil);
   try
-    LServer := TMARShttpServerIndy.Create(FEngine);
+    LServer := TIndyServer.Create(FEngine);
     try
       LServer.IOHandler := LHandler;
       LServer.Active := True;
@@ -418,12 +428,12 @@ end;
 
 procedure TMARSIndyIOHandlerTest.FactoryReturningNilRaises;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
 begin
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.SSLIOHandlerFactory :=
-      function (const AServer: TMARShttpServerIndy): TIdServerIOHandlerSSLBase
+      function (const AServer: TIndyServer): TIdServerIOHandlerSSLBase
       begin
         Result := nil;
       end;
@@ -436,11 +446,11 @@ end;
 
 procedure TMARSIndyIOHandlerTest.WithoutFactoryIndyOpenSSL;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LHandler: TIdServerIOHandlerSSLBase;
 begin
   // no factory: Indy's OpenSSL IOHandler, as before (not started: OpenSSL 1.0.2 is not needed)
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LHandler := TMARShttpServerIndyAccess(LServer).CreateSSLIOHandler;
     try
