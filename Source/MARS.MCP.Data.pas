@@ -5,11 +5,11 @@
 
   MCP support for dataset-returning tools: a tool method of a TMCPDataResource
   descendant can return any TDataSet (i.e. a TFDQuery obtained through
-  [Context] FD: TMARSFireDAC) and the rows are serialized into the tool result
+  [Context] FD: TMARSFireDAC, or a TSQLQuery of TMARSSQLdb with Free Pascal) and the rows are serialized into the tool result
   (text content + structuredContent: { rowCount, rows }).
 
   Note: dataset results are NOT freed by the dispatcher. Return context-owned
-  datasets (the default for TMARSFireDAC.Query/CreateQuery) or manage their
+  datasets (the default for TMARSFireDAC.Query/CreateQuery and TMARSSQLdb.Query) or manage their
   lifetime in the resource.
 *)
 unit MARS.MCP.Data;

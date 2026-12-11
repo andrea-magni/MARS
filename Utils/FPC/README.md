@@ -12,7 +12,7 @@ What works today (x86_64, Windows and Linux):
 - the client components, on Indy or on fphttpclient (`TMARSFPHttpClient`, HTTPS through the OpenSSL 1.1 or 3 of the
   system), and `TMARSClientResourceSSE` (server-sent events: `MARS.Client.HttpSse.FPHttp`);
 - MCP: `TMCPDispatcher`, `TMCPResource` (HTTP, both protocol eras), OAuth (`MARS.MCP.OAuth`), MCP Apps and the
-  stdio transport (not `MARS.MCP.Data`: FireDAC);
+  stdio transport and `MARS.MCP.Data` (datasets as tool results and resources, i.e. the queries of SQLdb);
 - JWT through mORMot 2 (`MARS.mORMotJWT.Token`);
 - data access with SQLdb (`MARS.Data.SQLdb`, FPC only: see "Data access with SQLdb"), datasets as plain JSON
   (any `TDataSet`) and in the native format `application/json-sqldb`.
@@ -145,8 +145,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`, and `Tests.MCP` but its FireDAC
-fixture, and `Tests.SQLdb`): 518 tests, 517 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`, and `Tests.MCP` (its data fixture on `TBufDataset`), and `Tests.SQLdb`): 522 tests, 521 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
@@ -241,14 +240,16 @@ procedure component (SQLdb has neither). `MARS.Data.SQLdb.ReadersAndWriters` wri
 (`TSQLQuery`, `TBufDataset`) as `application/json-sqldb` (Base64 of the zipped binary packet of `TBufDataset`, one
 member per dataset), `application/octet-stream` and `application/xml`, and reads `TArray<TBufDataset>`.
 `Tests.SQLdb` runs on SQLite: set `MARS_SQLITE_LIBRARY` to the path of the library when it is not on the path
-(without it the tests pass with a message). `MARS.MCP.Data` (FireDAC) has no SQLdb counterpart yet.
+(without it the tests pass with a message). `MARS.MCP.Data` takes any `TDataSet`: a `TMCPDataResource` with
+`[Context] FD: TMARSSQLdb` returns its queries from tools and resources (`Tests.SQLdb` has one); the arguments of a
+tool are not values of the request, so set them in the `AOnBeforeOpen` of `Query`.
 
 ## What is left
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
 1. **Tests under FPC:** done for what FPC can build: twenty-seven test units (see "Tests"). Not under FPC: the FireDAC,
-   Data and DCS units (item 5), the FireDAC fixture of `Tests.MCP`, `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
+   Data and DCS units (item 5), `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi). Not covered yet: the
    injection of `IMARSResponse`, `[FormParams]` records, `[EngineParam]` and `[ConfigParam]`.
@@ -273,7 +274,7 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
 5. **Missing pieces:** in the client components (the Indy client
    builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
-   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested); `MARS.MCP.Data` on SQLdb; the data tests
+   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested); the data tests
    (`Tests.Data`...) still on FireDAC. Done: data access with SQLdb (see above); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
    HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of

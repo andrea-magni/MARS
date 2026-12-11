@@ -38,6 +38,7 @@ type
     [Test] procedure InTransactionRollsBack;
     [Test] procedure NativeFormatRoundTrip;
     [Test] procedure UnknownConnectionDefinition;
+    [Test] procedure MCPToolAndResource;
   end;
 
 implementation
@@ -48,6 +49,7 @@ uses
 , MARS.Core.Engine, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON, MARS.Utils.Parameters
 , MARS.Data.MessageBodyWriters
 , MARS.Data.SQLdb, MARS.Data.SQLdb.Utils, MARS.Data.SQLdb.ReadersAndWriters
+, MARS.MCP.Attributes, MARS.MCP.Data
 ;
 
 const
@@ -75,6 +77,40 @@ type
     [GET, Path('unknown'), Connection('NO_SUCH_DB'), Produces(TMediaType.APPLICATION_JSON)]
     function Unknown: TDataSet;
   end;
+
+  // MCP tools and resources returning SQLdb queries (MARS.MCP.Data): the arguments of a tool are not
+  // values of the request, the query takes them in AOnBeforeOpen
+  [Path('mcpsqldb'), Connection('TEST_DB'), MCPServerInfo('SQLdb MCP Test Server', '1.0.0')]
+  TSQLdbMCPResource = class(TMCPDataResource)
+  protected
+    [Context] FD: TMARSSQLdb;
+  public
+    [MCPTool('find_items', 'Items whose name contains the given text')]
+    function FindItems([MCPParam('nameContains', 'Text to search for')] const AText: string): TSQLQuery;
+
+    [MCPResource('items://{id}', 'item', 'An item by id')]
+    function ItemResource([MCPParam('id', 'Item id')] const AId: Integer): TSQLQuery;
+  end;
+
+{ TSQLdbMCPResource }
+
+function TSQLdbMCPResource.FindItems(const AText: string): TSQLQuery;
+begin
+  Result := FD.Query('select id, name from items where name like :pattern order by id', nil, True,
+    procedure (AQuery: TSQLQuery)
+    begin
+      AQuery.ParamByName('pattern').AsString := '%' + AText + '%';
+    end);
+end;
+
+function TSQLdbMCPResource.ItemResource(const AId: Integer): TSQLQuery;
+begin
+  Result := FD.Query('select id, name from items where id = :id', nil, True,
+    procedure (AQuery: TSQLQuery)
+    begin
+      AQuery.ParamByName('id').AsInteger := AId;
+    end);
+end;
 
 { TSQLdbResource }
 
@@ -193,7 +229,7 @@ begin
   FEngine := TMARSEngine.Create('SQLdbTestEngine');
   FEngine.Port := PORT;
   FEngine.PortSSL := 0;
-  FEngine.AddApplication('DefaultApp', '/default', ['Tests.SQLdb.TSQLdbResource']);
+  FEngine.AddApplication('DefaultApp', '/default', ['Tests.SQLdb.TSQLdbResource', 'Tests.SQLdb.TSQLdbMCPResource']);
   FServer := TMARShttpServerIndyNative.Create(FEngine);
   FServer.DefaultPort := PORT;
   FServer.Active := True;
@@ -341,8 +377,45 @@ begin
   Assert.AreEqual(500, LStatus, LContent);
 end;
 
+procedure TMARSSQLdbTest.MCPToolAndResource;
+var
+  LStatus: Integer;
+  LContent: string;
+  LJSON: TJSONObject;
+  LValue: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('POST', 'mcpsqldb', LStatus
+    , '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"find_items","arguments":{"nameContains":"irs"}}}'
+    , TMediaType.APPLICATION_JSON, TMediaType.APPLICATION_JSON);
+  Assert.AreEqual(200, LStatus, LContent);
+  LJSON := TJSONObject.ParseJSONValue(LContent) as TJSONObject;
+  try
+    Assert.IsNotNull(LJSON, LContent);
+    Assert.AreEqual(1, LJSON.GetValue<Integer>('result.structuredContent.rowCount'), LContent);
+    Assert.AreEqual('first', LJSON.GetValue<string>('result.structuredContent.rows[0].name'), LContent);
+  finally
+    LJSON.Free;
+  end;
+
+  LContent := Call('POST', 'mcpsqldb', LStatus
+    , '{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"items://2"}}'
+    , TMediaType.APPLICATION_JSON, TMediaType.APPLICATION_JSON);
+  Assert.AreEqual(200, LStatus, LContent);
+  LJSON := TJSONObject.ParseJSONValue(LContent) as TJSONObject;
+  try
+    Assert.IsNotNull(LJSON, LContent);
+    LValue := LJSON.GetValue<string>('result.contents[0].text');
+    Assert.AreEqual(CYRILLIC, JSONName(LValue, 0), LValue);
+  finally
+    LJSON.Free;
+  end;
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TMARSSQLdbTest);
   MARSRegister(TSQLdbResource);
+  MARSRegister(TSQLdbMCPResource);
 
 end.

@@ -9,7 +9,9 @@ uses
 , DUnitX.TestFramework
 {$IFDEF MARS_FIREDAC}
 , Data.DB, FireDAC.Comp.Client, MARS.MCP.Data
-{$ENDIF}
+{$ELSE}{$IFDEF FPC}
+, Data.DB, Data.BufDataset, MARS.MCP.Data
+{$ENDIF}{$ENDIF}
 , System.JSON, MARS.Core.JSON
 , MARS.Core.Engine.Interfaces
 , MARS.Core.RequestAndResponse.Interfaces
@@ -204,7 +206,10 @@ type
     [Test] procedure Legacy_ResultsUnchanged;
   end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
+  // an in-memory dataset: FireDAC with Delphi, TBufDataset (fcl-db) with FPC
+  TFDMemTable = {$IFDEF MARS_FIREDAC}FireDAC.Comp.Client.TFDMemTable{$ELSE}TBufDataset{$ENDIF};
+
   // host for TMCPDataDispatcher tests: owns the dataset returned by the tool
   TDataToolHost = class
   private
@@ -1657,7 +1662,7 @@ begin
   end;
 end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
 { TDataToolHost }
 
 destructor TDataToolHost.Destroy;
@@ -3344,7 +3349,7 @@ initialization
   TDUnitX.RegisterTestFixture(TMCPStdioFixture);
   TDUnitX.RegisterTestFixture(TMCPDispatcherFixture);
   TDUnitX.RegisterTestFixture(TMCPResourcesPromptsFixture);
-{$IFDEF MARS_FIREDAC}
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
   TDUnitX.RegisterTestFixture(TMCPDataDispatcherFixture);
 {$ENDIF}
   TDUnitX.RegisterTestFixture(TMCPResourceFixture);
