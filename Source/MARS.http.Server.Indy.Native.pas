@@ -19,14 +19,23 @@ uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
 ;
 
 type
+  TMARSIdRequestFile = record
+    FieldName: string;
+    FileName: string;
+    ContentType: string;
+    Bytes: TBytes;
+  end;
+
   TMARSIdRequest = class(TInterfacedObject, IMARSRequest)
   private
     FContext: TIdContext;
     FRequestInfo: TIdHTTPRequestInfo;
     FRawContent: TBytes;
     FQueryFields: TStringList;    // name=value, decoded
-    FContentFields: TStringList;  // name=value, decoded (application/x-www-form-urlencoded)
+    FContentFields: TStringList;  // name=value, decoded (url-encoded form, text parts of multipart)
+    FFiles: TArray<TMARSIdRequestFile>; // the parts of multipart/form-data with a filename
     class procedure ParseFields(const AText: string; const AFields: TStrings);
+    procedure ParseMultipart(const ABoundary: string);
   public
     constructor Create(AContext: TIdContext; ARequestInfo: TIdHTTPRequestInfo);
     destructor Destroy; override;
@@ -84,6 +93,7 @@ type
     // -------------------------------------------------------------------------
 
     property RequestInfo: TIdHTTPRequestInfo read FRequestInfo;
+    property Context: TIdContext read FContext;
   end;
 
   TMARSIdResponse = class(TInterfacedObject, IMARSResponse)
@@ -125,8 +135,8 @@ type
   TMARSNativeSSLIOHandlerFactory = reference to function (const AServer: TMARShttpServerIndyNative): TIdServerIOHandlerSSLBase;
 
   // SSL, MaxRequestSize, Indy.KeepAlive and the thread pool as TMARShttpServerIndy (MARS.http.Server.Indy).
-  // shortcut: no server-sent events, no multipart/form-data uploads, no BeforeCommandGet and no UpTime
-  // (all in MARS.http.Server.Indy): add them when this host needs them
+  // Server-sent events: MARS.Core.ServerSideEvents.MessageBodyWriters. Multipart/form-data: TMARSIdRequest.
+  // shortcut: no BeforeCommandGet and no UpTime (in MARS.http.Server.Indy), add them when this host needs them
   TMARShttpServerIndyNative = class(TIdCustomHTTPServer)
   private
     FEngine: IMARSEngine;
@@ -243,7 +253,79 @@ begin
   ParseFields(ARequestInfo.QueryParams, FQueryFields);
   FContentFields := TStringList.Create;
   if SameText(ExtractHeaderItem(ARequestInfo.ContentType), 'application/x-www-form-urlencoded') then
-    ParseFields(TEncoding.UTF8.GetString(FRawContent), FContentFields);
+    ParseFields(TEncoding.UTF8.GetString(FRawContent), FContentFields)
+  else if SameText(ExtractHeaderItem(ARequestInfo.ContentType), 'multipart/form-data') then
+    ParseMultipart(ExtractHeaderSubItem(ARequestInfo.ContentType, 'boundary', QuoteHTTP));
+end;
+
+// the index of APattern in AData from AFrom on, -1 when not found
+function IndexOfBytes(const APattern, AData: TBytes; const AFrom: Integer): Integer;
+var
+  LIndex, LMatch: Integer;
+begin
+  for LIndex := AFrom to Length(AData) - Length(APattern) do
+  begin
+    LMatch := 0;
+    while (LMatch < Length(APattern)) and (AData[LIndex + LMatch] = APattern[LMatch]) do
+      Inc(LMatch);
+    if LMatch = Length(APattern) then
+      Exit(LIndex);
+  end;
+  Result := -1;
+end;
+
+// RFC 7578: --boundary CRLF headers CRLF CRLF content CRLF --boundary ... --boundary--
+// A malformed body ends the parsing: what was read stays
+procedure TMARSIdRequest.ParseMultipart(const ABoundary: string);
+var
+  LDelimiter, LHeaderEnd: TBytes;
+  LPos, LBodyStart, LNext: Integer;
+  LHeaders: TStringList;
+  LDisposition, LName: string;
+  LFile: TMARSIdRequestFile;
+begin
+  if ABoundary = '' then
+    Exit;
+  LDelimiter := TEncoding.ASCII.GetBytes(#13#10'--' + ABoundary);
+  LHeaderEnd := TEncoding.ASCII.GetBytes(#13#10#13#10);
+  // the first delimiter may open the body, without the CRLF before it
+  LPos := IndexOfBytes(Copy(LDelimiter, 2, Length(LDelimiter)), FRawContent, 0);
+  if LPos < 0 then
+    Exit;
+  LPos := LPos + Length(LDelimiter) - 2;
+  LHeaders := TStringList.Create;
+  try
+    LHeaders.NameValueSeparator := ':';
+    // each part: after the delimiter, CRLF (or '--': the end)
+    while (LPos + 2 <= Length(FRawContent)) and (FRawContent[LPos] = 13) and (FRawContent[LPos + 1] = 10) do
+    begin
+      LBodyStart := IndexOfBytes(LHeaderEnd, FRawContent, LPos);
+      if LBodyStart < 0 then
+        Break;
+      LHeaders.Text := TEncoding.UTF8.GetString(FRawContent, LPos + 2, LBodyStart - LPos - 2);
+      LBodyStart := LBodyStart + Length(LHeaderEnd);
+      LNext := IndexOfBytes(LDelimiter, FRawContent, LBodyStart);
+      if LNext < 0 then
+        Break;
+
+      LDisposition := Trim(LHeaders.Values['Content-Disposition']);
+      LName := ExtractHeaderSubItem(LDisposition, 'name', QuoteHTTP);
+      if Pos('filename=', LowerCase(LDisposition)) > 0 then
+      begin
+        LFile.FieldName := LName;
+        LFile.FileName := ExtractHeaderSubItem(LDisposition, 'filename', QuoteHTTP);
+        LFile.ContentType := Trim(LHeaders.Values['Content-Type']);
+        LFile.Bytes := Copy(FRawContent, LBodyStart, LNext - LBodyStart);
+        FFiles := FFiles + [LFile];
+      end
+      else
+        FContentFields.Add(LName + '=' + TEncoding.UTF8.GetString(FRawContent, LBodyStart, LNext - LBodyStart));
+
+      LPos := LNext + Length(LDelimiter);
+    end;
+  finally
+    LHeaders.Free;
+  end;
 end;
 
 destructor TMARSIdRequest.Destroy;
@@ -359,18 +441,30 @@ end;
 
 function TMARSIdRequest.GetFilesCount: Integer;
 begin
-  Result := 0; // shortcut: no multipart/form-data
+  Result := Length(FFiles);
 end;
 
 function TMARSIdRequest.GetFormFileParam(const AIndex: Integer; out AFieldName,
   AFileName: string; out ABytes: TBytes; out AContentType: string): Boolean;
 begin
-  Result := False; // shortcut: no multipart/form-data
+  Result := (AIndex >= 0) and (AIndex < Length(FFiles));
+  if Result then
+  begin
+    AFieldName := FFiles[AIndex].FieldName;
+    AFileName := FFiles[AIndex].FileName;
+    ABytes := FFiles[AIndex].Bytes;
+    AContentType := FFiles[AIndex].ContentType;
+  end;
 end;
 
 function TMARSIdRequest.GetFormFileParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
 begin
-  Result := -1; // shortcut: no multipart/form-data
+  for LIndex := 0 to Length(FFiles) - 1 do
+    if SameText(FFiles[LIndex].FieldName, AName) then
+      Exit(LIndex);
+  Result := -1;
 end;
 
 function TMARSIdRequest.GetFormParamCount: Integer;

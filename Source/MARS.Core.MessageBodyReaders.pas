@@ -557,7 +557,8 @@ begin
       LResult := LResult + [TFormParam.CreateFromRequest(LRequest, LIndex)];
   end;
 
-  Result := TValue.From<TArray<TFormParam>>(LResult);
+  // the type of the destination: FPC has one TArray<TFormParam> per unit that names it
+  TValue.Make(@LResult, ADestination.GetRttiType.Handle, Result);
 end;
 
 

@@ -40,10 +40,14 @@ type
     [Test] procedure StreamResult;
     [Test] procedure PathQueryHeaderAndCookieParams;
     [Test] procedure FormParams;
+    [Test] procedure MultipartFormData;
     [Test] procedure ContextInjection;
     [Test] procedure RolesAllowedWithoutToken;
     [Test] procedure RolesAllowedWithAnotherRole;
     [Test] procedure RolesAllowedWithTheRole;
+    {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+    [Test] procedure ServerSentEvents;
+    {$IFEND}
   end;
 
 {$IFNDEF FPC}
@@ -59,14 +63,18 @@ implementation
 
 uses
   System.JSON, System.Rtti, System.Generics.Collections
-, IdHTTP
+, IdHTTP, IdMultipartFormData
 , MARS.http.Server.Indy.Native
 {$IFNDEF FPC}
 , MARS.http.Server.Indy
 {$ENDIF}
 , MARS.Core.Engine, MARS.Core.Application.Interfaces, MARS.Core.Activation.Interfaces
-, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry, MARS.Core.URL, MARS.Core.JSON
+, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry, MARS.Core.URL, MARS.Core.JSON, MARS.Core.Utils
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Token, MARS.Core.Token.Resource
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+, MARS.Core.ServerSideEvents
+{$IFNDEF FPC}, Web.HTTPApp{$ENDIF} // TWebResponseStream (FPC: MARS.Core.ServerSideEvents)
+{$IFEND}
 {$IF Defined(MSWINDOWS) or Defined(LINUX)}
 , MARS.mORMotJWT.Token
 {$ELSE}
@@ -129,10 +137,16 @@ type
       [CookieParam('c')] ACookie: string): string;
     [POST, Path('form'), Consumes(TMediaType.APPLICATION_FORM_URLENCODED_TYPE), Produces(TMediaType.TEXT_PLAIN)]
     function Form([FormParam('a')] const A: string; [FormParam('b')] const B: Integer): string;
+    [POST, Path('upload'), Consumes(TMediaType.MULTIPART_FORM_DATA), Produces(TMediaType.TEXT_PLAIN)]
+    function Upload([FormParams] const AParams: TArray<TFormParam>): string;
     [GET, Path('context'), Produces(TMediaType.TEXT_PLAIN)]
     function Context: string;
     [GET, Path('admin'), RolesAllowed('admin'), Produces(TMediaType.TEXT_PLAIN)]
     function Admin: string;
+    {$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+    [GET, Path('events'), Produces(TMediaType.TEXT_EVENT_STREAM)]
+    function Events: TMARSServerSideEvent;
+    {$IFEND}
   end;
 
   [Path('token')]
@@ -151,6 +165,12 @@ begin
   SetLength(Result, Length(BYTES_CONTENT));
   for LIndex := 0 to High(BYTES_CONTENT) do
     Result[LIndex] := BYTES_CONTENT[LIndex];
+end;
+
+// a file with CRLF and "--" inside, the separators of multipart
+function UploadContent: TBytes;
+begin
+  Result := BytesContent + TEncoding.ASCII.GetBytes(#13#10'--x'#13#10) + BytesContent;
 end;
 
 { TE2EPerson }
@@ -197,6 +217,49 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('answer', TJSONNumber.Create(42));
   Result.AddPair('text', CYRILLIC);
+end;
+
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+function EventsWorker: TMARSWorkerProc;
+begin
+  Result :=
+    procedure (AStream: TWebResponseStream)
+    var
+      LIndex: Integer;
+    begin
+      for LIndex := 1 to 3 do
+      begin
+        AStream.WriteEvent('tick');
+        AStream.WriteData(IntToStr(LIndex));
+        AStream.EndEvent;
+      end;
+      AStream.Write('7', CYRILLIC); // the helper of MARS, UTF-8
+      AStream.EndEvent;
+    end;
+end;
+
+function TE2EResource.Events: TMARSServerSideEvent;
+begin
+  Result := TMARSServerSideEvent.Create(EventsWorker());
+end;
+{$IFEND}
+
+function TE2EResource.Upload(const AParams: TArray<TFormParam>): string;
+var
+  LParam: TFormParam;
+  LFile: TFormParamFile;
+begin
+  Result := '';
+  for LParam in AParams do
+    if LParam.IsFile then
+    begin
+      LFile := LParam.AsFile;
+      Result := Result + Format('%s:%s:%s:%s|', [LParam.FieldName, LFile.FileName, LFile.ContentType
+        , BoolToStr((Length(LFile.Bytes) = Length(UploadContent))
+          and CompareMem(@LFile.Bytes[0], @UploadContent[0], Length(LFile.Bytes)), True)]);
+    end
+    else
+      Result := Result + LParam.FieldName + '=' + LParam.Value.ToString + '|';
 end;
 
 function TE2EResource.Stream: TStream;
@@ -412,6 +475,49 @@ begin
     Assert.AreEqual(CYRILLIC, (LJSON as TJSONObject).ReadStringValue('text'));
   finally
     LJSON.Free;
+  end;
+end;
+
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
+procedure TMARSEndToEndTest.ServerSentEvents;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual(
+      'event: tick' + sLineBreak + 'data: 1' + sLineBreak + sLineBreak
+    + 'event: tick' + sLineBreak + 'data: 2' + sLineBreak + sLineBreak
+    + 'event: tick' + sLineBreak + 'data: 3' + sLineBreak + sLineBreak
+    + 'id: 7' + sLineBreak + 'data: ' + CYRILLIC + sLineBreak + sLineBreak
+    , Call('GET', 'e2e/events', LStatus));
+  Assert.AreEqual(200, LStatus);
+  Call('GET', 'e2e/context', LStatus);
+  Assert.AreEqual(200, LStatus, 'the server still answers');
+end;
+{$IFEND}
+
+procedure TMARSEndToEndTest.MultipartFormData;
+var
+  LClient: TIdHTTP;
+  LForm: TIdMultiPartFormDataStream;
+  LFile: TBytesStream;
+  LResponse: TStringStream;
+begin
+  LClient := TIdHTTP.Create(nil);
+  LForm := TIdMultiPartFormDataStream.Create;
+  LFile := TBytesStream.Create(UploadContent);
+  LResponse := TStringStream.Create('', TEncoding.UTF8);
+  try
+    LForm.AddFormField('name', CYRILLIC, 'utf-8').ContentTransfer := '8bit';
+    LForm.AddFormField('doc', 'application/octet-stream', '', LFile, 'a b.bin');
+    LClient.HTTPOptions := LClient.HTTPOptions + [hoNoProtocolErrorException, hoWantProtocolErrorContent];
+    LClient.Post(Format('http://localhost:%d/rest/default/e2e/upload', [PORT]), LForm, LResponse);
+    Assert.AreEqual(200, LClient.ResponseCode, LResponse.DataString);
+    Assert.AreEqual('name=' + CYRILLIC + '|doc:a b.bin:application/octet-stream:True|', LResponse.DataString);
+  finally
+    LResponse.Free;
+    LFile.Free;
+    LForm.Free;
+    LClient.Free;
   end;
 end;
 

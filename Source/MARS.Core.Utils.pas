@@ -793,7 +793,7 @@ end;
 
 constructor TFormParamFile.CreateFromRequest(const ARequest: IMARSRequest; const AFieldName: string);
 begin
-  CreateFromRequest(ARequest, ARequest.GetFormFileParamIndex(AFieldName));
+  Self := TFormParamFile.CreateFromRequest(ARequest, ARequest.GetFormFileParamIndex(AFieldName));
 end;
 
 constructor TFormParamFile.Create(const AFieldName, AFileName: string;
@@ -812,7 +812,7 @@ var
   LBytes: TBytes;
 begin
   if ARequest.GetFormFileParam(AFileIndex, LFieldName, LFileName, LBytes, LContentType) then
-    Create(LFieldName, LFileName, LBytes, LContentType)
+    Self := TFormParamFile.Create(LFieldName, LFileName, LBytes, LContentType) // FPC: Create alone makes a temporary
   else
     raise Exception.CreateFmt('Unable to extract data for file form param index %d', [AFileIndex]);
 end;
@@ -845,7 +845,7 @@ end;
 constructor TFormParam.CreateFile(const AFieldName, AFileName: string;
   const ABytes: TBytes; const AContentType: string);
 begin
-  Create(AFieldName
+  Self := TFormParam.Create(AFieldName
   , TValue.From<TFormParamFile>(
       TFormParamFile.Create(AFieldName, AFileName, ABytes, AContentType)
     )

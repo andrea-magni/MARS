@@ -123,14 +123,15 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 372 tests, 371 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`): 374 tests, 373 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only.
 `Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only.
 `Tests.EndToEnd` calls resources over HTTP on both compilers: record, array and object bodies, records, arrays,
 object lists, JSON objects and streams returned, path, query, header, cookie and form parameters, the `[Context]`
-injections, an application parameter, `[RolesAllowed]` with tokens of the token resource (401, 403, 200); under
+injections, an application parameter, `[RolesAllowed]` with tokens of the token resource (401, 403, 200),
+multipart/form-data uploads and server-sent events; under
 Delphi it runs on both Indy servers. `Tests.IndyIOHandler` runs on the native server under FPC (SSL IOHandler
 factory, MaxRequestSize, malformed URLs). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
 `{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
@@ -181,6 +182,10 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 - Turning inline variables into variables of the routine makes them live longer: a record or interface held in
   one (a response holding a file open) is released at the end of the routine, not of its block. Release it where
   the block ended (`LMock := Default(TRequestAndResponse)`).
+- A record constructor calling another one (`Create(...)`) fills a temporary, not `Self`: write
+  `Self := TRecord.Create(...)`.
+- Each unit naming `TArray<T>` has its own type info: `Invoke` refuses an argument made with another unit's
+  (`TValue.From<TArray<T>>`): make it with the type of the destination (`TValue.Make`).
 - `WinApi.Windows` of FPC is the ANSI API: call the `W` functions by name (`GetShortPathNameW`).
 - No multiline strings (`'''`: write lines joined with `sLineBreak`); `TStreamWriter` is in `Fcl.Streams.Extra`; a generic in the interface cannot call
   a routine declared in the implementation only.
@@ -217,8 +222,11 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    - The shortcuts of the client (item 5) and of the native server (item 4) belong to those items.
 4. **The host:** `MARS.http.Server.Indy.Native` has SSL (`SSLIOHandlerFactory`, `DefaultSSLIOHandlerFactory`,
    Indy's OpenSSL IOHandler with the `Indy.SSL.*` parameters), `MaxRequestSize`, `Indy.KeepAlive` and the thread
-   pool, as `TMARShttpServerIndy` (the name stays). Left: server-sent events, multipart/form-data uploads,
-   `BeforeCommandGet`, `UpTime`; SSL with a real OpenSSL (the tests use a plain IOHandler).
+   pool, as `TMARShttpServerIndy` (the name stays); multipart/form-data uploads (`TMARSIdRequest`) and server-sent
+   events (`TMARSIdEventsStream` in `MARS.Core.ServerSideEvents.MessageBodyWriters`, chunked; under FPC
+   `MARS.Core.ServerSideEvents` declares the `TWebResponseStream` of WebBroker). Delphi gets them on this server
+   too. Left: `BeforeCommandGet`, `UpTime`, the `:keepalive` of an idle event stream; SSL with a real OpenSSL
+   (the tests use a plain IOHandler).
 5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP; in the client components
    (the Indy client builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of
    `TMARSClientResourceJSON` (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not
