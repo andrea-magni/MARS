@@ -121,9 +121,10 @@ inline variables.
 
 So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, `Tests.DefaultEngine.Definition`,
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
-`Tests.MARSParameters` and `Tests.DefaultEngine`: 295 tests, 293 passing, 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
+`Tests.MARSParameters`, `Tests.DefaultEngine` and `Tests.Activation`: 297 tests, 295 passing, 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`:
 no JOSE). What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
-`{$IFNDEF FPC}`. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
+`{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
+FPC. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
 uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 
 ## Writing code that builds with both
@@ -179,8 +180,7 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs twelve test units (see "Tests"). Next: `Tests.Activation` (Delphi.Mocks), then the units
-   using `Tests.Client.TestServer` (WebBroker host, FireDAC resources). To understand:
+1. **Tests under FPC.** `MARSTests.dpr` runs thirteen test units (see "Tests"). Next: the units using `Tests.Client.TestServer` (WebBroker host, FireDAC resources). To understand:
    - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
      `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,

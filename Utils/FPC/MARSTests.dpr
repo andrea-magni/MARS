@@ -23,6 +23,7 @@ uses
 , Tests.JSONFloat
 , Tests.MARSParameters
 , Tests.DefaultEngine
+, Tests.Activation
 ;
 
 begin
