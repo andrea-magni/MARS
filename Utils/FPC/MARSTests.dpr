@@ -32,6 +32,7 @@ uses
 , Tests.Client
 , Tests.Client.Async
 , Tests.Client.Log
+, Tests.Cookies
 ;
 
 begin

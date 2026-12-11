@@ -1,12 +1,16 @@
 unit Tests.Cookies;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, StrUtils, DateUtils
+  System.Classes, System.SysUtils, System.StrUtils, System.DateUtils
 , DUnitX.TestFramework
 , MARS.Core.Engine.Interfaces
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   // Set-Cookie written by the WebBroker hosts (ISAPI, Apache, FastCGI), the Indy and the DCS servers
@@ -15,25 +19,27 @@ type
   private
     FEngine: IMARSEngine;
     function IndyGet(const APath: string; out ASetCookie: string): string;
+    {$IFNDEF FPC} // FPC: no DCS, no WebBroker (the Indy tests run on MARS.http.Server.Indy.Native)
     function DCSGet(const APath: string; out ASetCookie: string): string;
+    {$ENDIF}
     function IndyLogin(out ASetCookie: string): string;
   public
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
 
-    [Test] procedure WebBrokerCookieIsHttpOnly;
+    {$IFNDEF FPC}[Test] procedure WebBrokerCookieIsHttpOnly;{$ENDIF}
     [Test] procedure IndyServerCookieIsHttpOnly;
-    [Test] procedure WebBrokerHostCookieExpiresInGMT;
-    [Test] procedure IndyCookieExpiresInLocalTime;
+    {$IFNDEF FPC}[Test] procedure WebBrokerHostCookieExpiresInGMT;{$ENDIF}
+    {$IFNDEF FPC}[Test] procedure IndyCookieExpiresInLocalTime;{$ENDIF}
     [Test] procedure SetCookieHeaderValueWithExpiration;
     [Test] procedure SetCookieHeaderValueDeletes;
     [Test] procedure SetCookieHeaderValueSession;
     [Test] procedure SetCookieHeaderValueRejectsInvalidCharacters;
-    [Test] procedure DCSServerDeletesTheCookie;
+    {$IFNDEF FPC}[Test] procedure DCSServerDeletesTheCookie;{$ENDIF}
     [Test] procedure SetCookieHeaderValueSameSite;
-    [Test] procedure WebBrokerCookieSameSite;
+    {$IFNDEF FPC}[Test] procedure WebBrokerCookieSameSite;{$ENDIF}
     [Test] procedure IndyServerCookieSameSite;
-    [Test] procedure DCSServerCookieSameSite;
+    {$IFNDEF FPC}[Test] procedure DCSServerCookieSameSite;{$ENDIF}
     [Test] procedure TokenCookieIsLaxByDefault;
     [Test] procedure TokenCookieSameSiteNone;
     [Test] procedure CookieSameSiteFromStringRejectsInvalidValues;
@@ -46,7 +52,12 @@ type
 implementation
 
 uses
+{$IFDEF FPC}
+  IdHTTP, MARS.http.Server.Indy.Native
+{$ELSE}
   Web.HTTPApp, IdHTTP, IdCustomHTTPServer, IdHTTPWebBrokerBridge
+, MARS.http.Server.Indy, MARS.http.Server.DCS
+{$ENDIF}
 , MARS.Core.Token.Resource, MARS.Core.Token
 {$IF Defined(MSWINDOWS) or Defined(LINUX)}
 , MARS.mORMotJWT.Token
@@ -55,9 +66,11 @@ uses
 {$IFEND}
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
 , MARS.Core.RequestAndResponse.Interfaces
-, MARS.http.Server.Indy, MARS.http.Server.DCS
 , MARS.Core.Utils, MARS.Utils.Parameters
 ;
+
+type
+  TIndyServer = {$IFDEF FPC}TMARShttpServerIndyNative{$ELSE}TMARShttpServerIndy{$ENDIF};
 
 const
   INDY_PORT = 18186;
@@ -117,6 +130,7 @@ begin
   Result := 'expired';
 end;
 
+{$IFNDEF FPC}
 type
   // a WebBroker response as the ISAPI, Apache and FastCGI hosts have (not an Indy one)
   TTestWebResponse = class(TWebResponse)
@@ -152,6 +166,7 @@ function TTestWebResponse.GetLogMessage: string; begin Result := ''; end;
 procedure TTestWebResponse.SetLogMessage(const Value: string); begin end;
 procedure TTestWebResponse.SendResponse; begin end;
 procedure TTestWebResponse.SendRedirect(const URI: string); begin end;
+{$ENDIF}
 
 { TMARSCookiesTest }
 
@@ -172,10 +187,10 @@ end;
 
 function TMARSCookiesTest.IndyGet(const APath: string; out ASetCookie: string): string;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LClient: TIdHTTP;
 begin
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.DefaultPort := INDY_PORT;
     LServer.Active := True;
@@ -191,6 +206,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 function TMARSCookiesTest.DCSGet(const APath: string; out ASetCookie: string): string;
 var
   LServer: TMARShttpServerDCS;
@@ -212,14 +228,15 @@ begin
     LServer.Free;
   end;
 end;
+{$ENDIF}
 
 function TMARSCookiesTest.IndyLogin(out ASetCookie: string): string;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LClient: TIdHTTP;
   LForm: TStringList;
 begin
-  LServer := TMARShttpServerIndy.Create(FEngine);
+  LServer := TIndyServer.Create(FEngine);
   try
     LServer.DefaultPort := INDY_PORT;
     LServer.Active := True;
@@ -241,7 +258,7 @@ end;
 
 procedure TMARSCookiesTest.LoginStartsFromNoClaims;
 var
-  LServer: TMARShttpServerIndy;
+  LServer: TIndyServer;
   LClient: TIdHTTP;
   LForm: TStringList;
   LParameters: TMARSParameters;
@@ -256,7 +273,7 @@ begin
     LOld.Claims['tenant'] := 'acme';
     LOld.Build('cookies-test-secret-0123456789-0123456789-0123456789');
 
-    LServer := TMARShttpServerIndy.Create(FEngine);
+    LServer := TIndyServer.Create(FEngine);
     LClient := TIdHTTP.Create(nil);
     LForm := TStringList.Create;
     try
@@ -309,10 +326,10 @@ const
   end;
 
 var
-  LIndy: TMARShttpServerIndy;
-  LDCS: TMARShttpServerDCS;
+  LIndy: TIndyServer;
+  {$IFNDEF FPC}LDCS: TMARShttpServerDCS;{$ENDIF}
 begin
-  LIndy := TMARShttpServerIndy.Create(FEngine);
+  LIndy := TIndyServer.Create(FEngine);
   try
     LIndy.DefaultPort := INDY_PORT;
     LIndy.Active := True;
@@ -320,6 +337,7 @@ begin
   finally
     LIndy.Free;
   end;
+  {$IFNDEF FPC}
   LDCS := TMARShttpServerDCS.Create(FEngine);
   try
     LDCS.DefaultPort := DCS_PORT;
@@ -329,8 +347,10 @@ begin
   finally
     LDCS.Free;
   end;
+  {$ENDIF}
 end;
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.WebBrokerCookieIsHttpOnly;
 var
   LRequestInfo: TIdHTTPRequestInfo;
@@ -361,6 +381,7 @@ begin
     LRequestInfo.Free;
   end;
 end;
+{$ENDIF}
 
 procedure TMARSCookiesTest.IndyServerCookieIsHttpOnly;
 var
@@ -371,6 +392,7 @@ begin
   Assert.Contains(LSetCookie, 'HttpOnly', True);
 end;
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.WebBrokerHostCookieExpiresInGMT;
 var
   LRequestInfo: TIdHTTPRequestInfo;
@@ -400,7 +422,9 @@ begin
     LRequestInfo.Free;
   end;
 end;
+{$ENDIF}
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.IndyCookieExpiresInLocalTime;
 var
   LRequestInfo: TIdHTTPRequestInfo;
@@ -428,10 +452,13 @@ begin
     LRequestInfo.Free;
   end;
 end;
+{$ENDIF}
 
 procedure TMARSCookiesTest.SetCookieHeaderValueWithExpiration;
+var
+  LValue: string;
 begin
-  var LValue := SetCookieHeaderValue('probe', 'value', 'example.com', '/rest/default', Now + 1, True, True);
+  LValue := SetCookieHeaderValue('probe', 'value', 'example.com', '/rest/default', Now + 1, True, True);
   Assert.StartsWith('probe=value; Path=/rest/default; Domain=example.com; Expires=', LValue);
   Assert.Contains(LValue, ' GMT; Max-Age=86');
   Assert.IsFalse(LValue.Contains('Max-Age=0'));
@@ -439,8 +466,10 @@ begin
 end;
 
 procedure TMARSCookiesTest.SetCookieHeaderValueDeletes;
+var
+  LValue: string;
 begin
-  var LValue := SetCookieHeaderValue('probe', 'dummy', '', '/rest/default', Now - 1, False, True);
+  LValue := SetCookieHeaderValue('probe', 'dummy', '', '/rest/default', Now - 1, False, True);
   Assert.Contains(LValue, '; Max-Age=0', 'a past expiration deletes the cookie');
   Assert.IsFalse(LValue.Contains('Secure'));
 end;
@@ -459,6 +488,7 @@ begin
   Assert.WillRaise(procedure begin SetCookieHeaderValue('probe', 'v', 'a;b', '/', 0, False, True); end, EArgumentException, 'domain');
 end;
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.DCSServerDeletesTheCookie;
 var
   LSetCookie: string;
@@ -471,6 +501,7 @@ begin
   Assert.AreEqual('expired', DCSGet('cookies/expire', LSetCookie));
   Assert.Contains(LSetCookie, 'Max-Age=0', 'deleted, not kept for a day');
 end;
+{$ENDIF}
 
 procedure TMARSCookiesTest.SetCookieHeaderValueSameSite;
 begin
@@ -482,6 +513,7 @@ begin
   Assert.IsFalse(SetCookieHeaderValue('probe', 'value', '', '/', 0, False, True).Contains('SameSite'), 'Unspecified');
 end;
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.WebBrokerCookieSameSite;
 var
   LRequestInfo: TIdHTTPRequestInfo;
@@ -509,6 +541,7 @@ begin
     LRequestInfo.Free;
   end;
 end;
+{$ENDIF}
 
 procedure TMARSCookiesTest.IndyServerCookieSameSite;
 var
@@ -523,6 +556,7 @@ begin
   Assert.Contains(LSetCookie, 'Secure');
 end;
 
+{$IFNDEF FPC}
 procedure TMARSCookiesTest.DCSServerCookieSameSite;
 var
   LSetCookie: string;
@@ -533,6 +567,7 @@ begin
   Assert.AreEqual('none', DCSGet('cookies/none', LSetCookie));
   Assert.EndsWith('; Secure; SameSite=None', LSetCookie);
 end;
+{$ENDIF}
 
 procedure TMARSCookiesTest.TokenCookieIsLaxByDefault;
 var

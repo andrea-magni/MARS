@@ -29,4 +29,9 @@ uses
   // TMonitor of FPC needs an implementation installed: without it TMonitor.Enter calls nil
   System.MonitorSupport;
 
+initialization
+  // AnsiString in UTF-8, as mORMot (the JWT of MARS) and Lazarus set it: parts of the FPC RTL go through
+  // AnsiString (GetValue<string> of System.JSON), which in the Windows code page would lose non-ASCII text
+  SetMultiByteConversionCodePage(CP_UTF8);
+
 end.

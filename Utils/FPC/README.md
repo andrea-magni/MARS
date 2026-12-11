@@ -123,10 +123,11 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-and the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`): 338 tests, 336 passing,
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, and `Tests.Cookies`): 350 tests, 348 passing,
 2 ignored under FPC (`EmptyDictionaryKey`: see the shortcuts; `AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
-client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only. What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
+client only: FPC has no `System.Net.HttpClient`, so the Net and Http clients and the SSE client are Delphi only.
+`Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only. What needs FireDAC or YAML is under `{$IFDEF MARS_FIREDAC}` / `{$IFDEF MARS_YAML}`, JOSE under
 `{$IFNDEF FPC}`. `Tests.Activation` uses a fake `IMARSActivation` instead of Delphi.Mocks (built on `TVirtualInterface`) under
 FPC. Type names are compared through `DelphiTypeName` of `Tests.Utils`. `Assert.WillRaiseWithMessageRegex`
 uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
@@ -185,16 +186,19 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
   `MARS.Core.Activation` picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
   with the 32-bit `StrToInt` (a `{$IF SIZEOF(Char)=2}` that is never true): `JSONNumberAsInt64` of
   `MARS.Core.JSON`. `THTMLEncoding` copies its UTF-16 entities as bytes (`&` becomes `& a m`): `HTMLEncode` of
-  `MARS.Core.Utils`.
+  `MARS.Core.Utils`. `GetValue<string>` of `System.JSON` goes through an `AnsiString` (`CreateTValue` takes a
+  `String` of the AnsiString kind) and the `UnicodeString` overload of `ParseJSONValue` parses its UTF-8 bytes
+  without `IsUTF8`: non-ASCII text survives only with the AnsiString code page set to UTF-8, which
+  `MARS.FPC.Compat` does at startup (as mORMot does).
 
 ## What is left
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC.** `MARSTests.dpr` runs twenty-one test units (see "Tests"). Left out: the FireDAC, Data, DCS,
-   Cookies, IndyIOHandler and MCP units, `Tests.Client.FireDAC` and the Net/Http/SSE fixtures (Delphi only). To understand:
-   - Cyrillic text through the FPC JSON parser (`MBW_JSONValue.WritesRawUTF8WhenNotEscaping`) passes only with
-     `Tests.Routes` in the program: a unit it brings changes the string conversions (to understand).
+1. **Tests under FPC:** done for what FPC can build: twenty-two test units (see "Tests"). Not under FPC: the FireDAC,
+   Data, DCS and MCP units (item 5), `Tests.Client.FireDAC`, the Net/Http/SSE client fixtures and the WebBroker
+   and DCS tests of `Tests.Cookies` (Delphi only), `Tests.IndyIOHandler` (item 4: it tests the SSL IOHandler
+   factory and `MaxRequestSize`, which the native server lacks).
 2. **Resources beyond the sample:** a POST body read into records and objects, objects and arrays returned,
    `[RolesAllowed]` with the mORMot JWT end to end, every kind of injection, the other message body readers and
    writers.
@@ -202,7 +206,8 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    documented (no `TRttiContext.FindType`); among dictionaries only `TObjectDictionary<string, T>` is serialized
    (the FPC collections have no RTTI for their methods); on Linux, `prepare.py` leaves out the SHA512 and CRC32C
    static objects of mORMot.
-4. **The host:** a final name for `MARS.http.Server.Indy.Native`, then SSL, SSE and multipart.
+4. **The host:** a final name for `MARS.http.Server.Indy.Native`, then SSL (the IOHandler factory of
+   `MARS.http.Server.Indy`), `MaxRequestSize`, SSE and multipart; then `Tests.IndyIOHandler` on it.
 5. **Missing pieces:** XML readers and writers (no `Xml.XMLIntf`), ZLib and Zip, MCP; in the client components
    (the Indy client builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of
    `TMARSClientResourceJSON` (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested), an HTTP client not
