@@ -91,7 +91,7 @@ implementation
 
 uses
   System.Rtti, System.StrUtils, System.DateUtils, System.JSON, System.Generics.Collections
-  {$IFDEF FPC}, Data.FMTBcd{$ELSE}, FMTBcd, Data.SqlTimSt{$ENDIF}
+  {$IFDEF FPC}, Data.FMTBcd, Data.BufDataset{$ELSE}, FMTBcd, Data.SqlTimSt{$ENDIF}
 , MARS.Rtti.Utils, MARS.Core.Utils, MARS.Utils.FloatText;
 
 type
@@ -684,6 +684,14 @@ var
   LContext: TRttiContext;
   LMethod: TRttiMethod;
 begin
+  {$IFDEF FPC}
+  // no RTTI for the methods of fcl-db: TBufDataset (TSQLQuery...) by its class
+  if ADataSet is TCustomBufDataset then
+  begin
+    TCustomBufDataset(ADataSet).CreateDataset;
+    Exit;
+  end;
+  {$ENDIF}
   LMethod := LContext.GetType(ADataSet.ClassType).GetMethod('CreateDataSet');
   if Assigned(LMethod) and (Length(LMethod.GetParameters) = 0) then
     LMethod.Invoke(ADataSet, [])

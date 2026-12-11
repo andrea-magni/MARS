@@ -37,6 +37,8 @@ uses
 , Tests.IndyIOHandler
 , Tests.MCP
 , Tests.SQLdb
+, Tests.Data
+, Tests.Data.JSONArray
 ;
 
 begin
