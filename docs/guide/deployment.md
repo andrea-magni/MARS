@@ -1,5 +1,5 @@
 ---
-description: "Deploy a MARS-Curiosity REST server built with Delphi - Windows service, Linux with systemd, Docker, nginx or IIS reverse proxy, HTTPS, IIS ISAPI, Apache and FastCGI, production checklist."
+description: "Deploy a MARS-Curiosity REST server built with Delphi - Windows service, Linux with systemd, Docker, Floo, nginx or IIS reverse proxy, HTTPS, IIS ISAPI, Apache and FastCGI, production checklist."
 ---
 
 # Deployment
@@ -12,6 +12,7 @@ A MARS server is one core (`Server.Ignition.pas` plus your resource units) that 
 | VCL / FMX application | `...ServerApplication`, `...ServerFMXApplication` | development, desktop tools |
 | Windows service | `...ServerService` | production on Windows |
 | Linux daemon | `...ServerDaemon` (`...ServerDCSDaemon`) | production on Linux, Docker |
+| Floo | `...ServerDaemon` (`...ServerDCSDaemon`), containerized | production on Linux, managed hosting |
 | ISAPI (IIS) | `...ServerISAPI` | inside IIS |
 | Apache module | `...ServerApacheModule` | inside Apache httpd |
 | FastCGI | `...ServerFCGI` | behind nginx |
@@ -163,6 +164,22 @@ docker logs -f myproject
 `docker stop` sends `SIGTERM` and the server stops cleanly. Use a base image close to the Linux SDK you build with (the RAD Studio Linux SDKs are Ubuntu based); `ldd ./MyProjectServerDCSDaemon` lists the libraries the binary needs. Keep secrets such as `JWT.Secret` out of the image: refer to environment variables in the `.ini` file (`DefaultApp.JWT.Secret=${JWT_SECRET}`, see [Environment variables and `.env`](/reference/parameters#environment-variables-and-env)) and pass them to the container (`docker run -e JWT_SECRET=...`, or `environment:` in `docker-compose.yml`, which reads them from a `.env` file next to it), or read them from secret files (`DefaultApp.JWT.Secret=${file:/run/secrets/jwt_secret}`, with `secrets:` in `docker-compose.yml`, see [Secret files](/reference/parameters#secret-files)), or mount the `.ini` file holding them (`-v /etc/myproject/Server.ini:/app/Server.ini:ro`).
 
 The [DockerDemo](/demos/#dockerdemo) is a complete example: a project from the template with its `Dockerfile` (non-root user), `docker-compose.yml` and `.dockerignore`. The daemons of Delphi 13 need only `libc`, `libm`, `libgcc_s` and `libz`, all in the `ubuntu:24.04` base image. Delphi builds x86-64 binaries: on Apple Silicon, Docker Desktop runs the `linux/amd64` image through emulation (verified on an M1 with a daemon built on Windows).
+
+## Floo
+
+[Floo](https://getfloo.com) is a managed hosting platform that runs web applications in production, with managed Postgres, sign-in, scheduled jobs, file storage, secrets and logs, all managed by an agent through its [MCP server](https://getfloo.com/docs/guides/mcp) and API. A MARS server fits the same shape as the Docker deployment above: the Linux64 daemon, in foreground, as the main process of a container, listening on plain HTTP while the platform terminates HTTPS in front of it.
+
+Use the container from the [Docker](#docker) section unchanged: the `Dockerfile` next to the Linux build output (`bin`), copying the daemon, its `.ini`, `Server.ini` and `www`, exposing port 8080 and starting the daemon with `--foreground`, so its logs go to standard output and `SIGTERM` stops it cleanly. Build the daemon for Linux64 first (on Windows, `docker-build.bat` does that and copies Swagger UI to `bin\www`), then have your agent deploy that container as a Floo application, with the application's public HTTPS address routed to port 8080 of the container. To connect the agent, add Floo's remote MCP server (`https://api.getfloo.com/mcp`, Streamable HTTP) to its configuration, authenticated with OAuth or with your Floo API key as a bearer token (`Authorization: Bearer <key>`, conventionally kept in the `FLOO_KEY` environment variable).
+
+Keep secrets out of the image, exactly as with Docker: refer to environment variables in `Server.ini` and set their values as secrets on the Floo application, so they reach the container as environment variables at run time and never enter the image or the repository:
+
+```ini
+DefaultApp.JWT.Secret=${JWT_SECRET}
+```
+
+Set at least `JWT_SECRET` (a RELEASE build refuses to issue tokens without a strong secret, see the [production checklist](#production-checklist)); database connection strings and any other credential your resources read follow the same pattern (see [Environment variables and `.env`](/reference/parameters#environment-variables-and-env)). If the server uses a database, Floo's managed Postgres can hold it: pass its connection string to the container as a secret environment variable the same way.
+
+Two settings from the reverse-proxy section apply here too, because Floo sits in front of the container like a proxy: enable the `CORS.*` [parameters](/reference/parameters#engine-parameters) if browsers call the API from another origin, and set `RateLimit.ClientIPHeader` alongside `RateLimit.Requests` and `RateLimit.Window` if you rate-limit (see [Engine ▸ Rate limiting](/server/engine#rate-limiting)). For the [MCP](/features/mcp) OAuth metadata, set `TMCPOAuthMetadata.PublicBaseURL` to the application's public `https` address, so the metadata publish that address whatever forwarded headers arrive. No certificate or OpenSSL setup is needed in the container: HTTPS terminates at Floo, and the daemon only serves plain HTTP on port 8080.
 
 ## Behind a reverse proxy
 
