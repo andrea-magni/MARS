@@ -13,6 +13,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - Server-sent events: `WriteData('a')`, a single character, wrote `{}` (it was taken as a record) ([#389](https://github.com/andrea-magni/MARS/issues/389))
 - Demos and templates: the Win64 builds (and Debug Win64 of the services) failed on an icon file that is not there; projects created by MARSCmd from the templates had the same problem ([#391](https://github.com/andrea-magni/MARS/issues/391))
 - MARSTemplateDCS: the FMX server did not build for Win64 (unit `Windows` not found), and Win64 was not among its target platforms ([#392](https://github.com/andrea-magni/MARS/issues/392))
+- Templates: the test projects (`MARSTemplateTests`) did not build for Win64: no Win64 platform, unit scope names and unit search path ([#393](https://github.com/andrea-magni/MARS/issues/393))
 
 **Added**
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
