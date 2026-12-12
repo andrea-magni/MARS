@@ -31,6 +31,12 @@ type
     procedure POSTAsyncTwice;
     [Test]
     procedure NotSynchronized;
+    // calls on one resource completing together: each copies its status back onto the resource (#386)
+    [Test]
+    procedure ConcurrentNotSynchronized;
+    // synchronized: the status is copied on the main thread, before the completion handler (#386)
+    [Test]
+    procedure SynchronizedStatusBeforeHandler;
     // a form resource: its parameters copied by the copy of the asynchronous call, the caller's own
     [Test]
     procedure FormPOSTAsyncTwice;
@@ -67,7 +73,7 @@ type
 implementation
 
 uses
-  System.JSON, System.Diagnostics
+  System.JSON, System.Diagnostics, System.SyncObjs
 , IdIOHandler, IdHTTP
 , MARS.Core.JSON, MARS.Core.MediaType
 , Tests.Client.Resources
@@ -171,6 +177,63 @@ begin
     );
   FRequest.GET;
   Assert.IsTrue(FRequest.Response is TJSONObject);
+end;
+
+procedure TAsyncClientTestBase<C>.ConcurrentNotSynchronized;
+const
+  CALLS = 16;
+var
+  LIndex: Integer;
+  LCompleted: Integer;
+  LWatch: TStopwatch;
+begin
+  FRequest.Resource := 'test/requestDump';
+  FError := '';
+  LCompleted := 0;
+  for LIndex := 1 to CALLS do
+    FRequest.GETAsync(nil
+      , procedure (AResource: TMARSClientCustomResource)
+        begin
+          TInterlocked.Increment(LCompleted);
+        end
+      , procedure (AException: Exception)
+        begin
+          FError := AException.ClassName + ': ' + AException.Message;
+          TInterlocked.Increment(LCompleted);
+        end
+      , False);
+  LWatch := TStopwatch.StartNew;
+  while (TInterlocked.CompareExchange(LCompleted, 0, 0) < CALLS) and (LWatch.ElapsedMilliseconds < 20000) do
+    Sleep(10);
+  Assert.AreEqual(CALLS, TInterlocked.CompareExchange(LCompleted, 0, 0), 'completed');
+  Assert.AreEqual('', FError);
+  Assert.IsTrue(FRequest.Response is TJSONObject);
+end;
+
+procedure TAsyncClientTestBase<C>.SynchronizedStatusBeforeHandler;
+var
+  LOnMainThread: Boolean;
+  LSameStatus: Boolean;
+begin
+  FRequest.Resource := 'test/requestDump';
+  LOnMainThread := False;
+  LSameStatus := False;
+  Wait(
+    procedure
+    begin
+      FRequest.GETAsync(nil
+        , procedure (AResource: TMARSClientCustomResource)
+          begin
+            LOnMainThread := TThread.CurrentThread.ThreadID = MainThreadID;
+            LSameStatus := Assigned(FRequest.Response)
+              and (FRequest.Response.ToJSON = (AResource as TMARSClientResourceJSON).Response.ToJSON);
+            FDone := True;
+          end
+        , Failed());
+    end
+  );
+  Assert.IsTrue(LOnMainThread, 'the handler on the main thread');
+  Assert.IsTrue(LSameStatus, 'the status copied before the handler');
 end;
 
 procedure TAsyncClientTestBase<C>.FormPOSTAsyncTwice;
