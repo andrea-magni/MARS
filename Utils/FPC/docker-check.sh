@@ -1,0 +1,42 @@
+#!/bin/sh
+# MARS with Free Pascal from a clean clone, in Docker (see README.md): clones the repository, builds the two images
+# of Dockerfile (the sample and the test suite), runs the test suite and calls the sample over HTTP.
+#
+#   sh docker-check.sh [branch] [repository]
+#
+# Needs git, docker and curl. The first build takes a while (FPC trunk is compiled twice). Exit code 0: all passed.
+set -eu
+BRANCH=${1:-feature/fpc}
+REPO=${2:-https://github.com/andrea-magni/MARS.git}
+PORT=18080
+WORK=$(mktemp -d)
+trap 'docker rm -f mars-fpc-check >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+
+git clone --quiet --depth 1 --branch "$BRANCH" "$REPO" "$WORK/MARS"
+cd "$WORK/MARS"
+echo "== $(git log --oneline -1)"
+
+docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
+docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
+
+echo "== test suite"
+docker run --rm mars-fpc-tests
+
+echo "== sample server"
+docker run -d --name mars-fpc-check -p 127.0.0.1:$PORT:8080 mars-fpc-hello >/dev/null
+BASE=http://127.0.0.1:$PORT/rest/default
+i=0
+until curl -s -o /dev/null "$BASE/ping"; do
+  i=$((i + 1))
+  [ $i -lt 30 ] || { echo "the sample server does not answer"; docker logs mars-fpc-check; exit 1; }
+  sleep 1
+done
+FAILED=0
+for P in ping 'hello/Ada?tag=x' helloworld helloworld/compiler openapi docs www/index.html; do
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/$P")
+  echo "$CODE /rest/default/$P"
+  [ "$CODE" = 200 ] || FAILED=1
+done
+[ "$(curl -s "$BASE/ping")" = pong ] || { echo "ping: not pong"; FAILED=1; }
+[ $FAILED = 0 ] && echo "== all passed" || echo "== FAILED"
+exit $FAILED

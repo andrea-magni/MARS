@@ -1,0 +1,81 @@
+---
+description: "MARS-Curiosity built with Free Pascal (experimental): what works, trying it on Linux with Docker, building it on Windows, the differences from Delphi and how to write code that builds with both compilers."
+---
+
+# Free Pascal (experimental)
+
+MARS is a Delphi library. It also builds with Free Pascal, **next to** Delphi and not instead of it: the same sources, the same tests. This is experimental and not part of a release yet; the work is tracked in [#379](https://github.com/andrea-magni/MARS/issues/379), and [`Utils/FPC/README.md`](https://github.com/andrea-magni/MARS/blob/develop/Utils/FPC/README.md) has every detail.
+
+It needs FPC trunk with its Unicode RTL (`string = UnicodeString`, `System.SysUtils`, `System.Rtti`, `System.JSON`, as in Delphi): no released FPC has it yet.
+
+## What works
+
+On x86_64, Windows and Linux:
+
+- [resources](/server/resources) and [routes](/server/routes), JSON through the usual message body readers and writers, [parameters and injection](/server/injection);
+- the [OpenAPI document](/features/openapi), Swagger UI and the documentation page of Stoplight Elements;
+- the HTTP server `TMARShttpServerIndyNative` (`MARS.http.Server.Indy.Native`): Indy without WebBroker, with SSL, [server-sent events](/features/sse), multipart/form-data, `MaxRequestSize` and the thread pool;
+- the client components on Indy or on fphttpclient (`TMARSFPHttpClient`), and the SSE client;
+- [MCP servers](/features/mcp): tools, resources, prompts, OAuth, MCP Apps, HTTP and stdio;
+- [JWT](/features/authentication) through mORMot 2 (`MARS.mORMotJWT.Token`);
+- data access with SQLdb (`MARS.Data.SQLdb`): datasets as plain JSON, in a native format, and as MCP tool results.
+
+The test suite of MARS runs with both compilers: more than 530 tests pass under FPC, on Windows and on Linux (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
+
+## Differences from Delphi
+
+| | Delphi | Free Pascal |
+| --- | --- | --- |
+| HTTP server | `TMARShttpServerIndy` (WebBroker), `TMARShttpServerIndyNative`, DCS | `TMARShttpServerIndyNative` |
+| ISAPI, Apache, FastCGI | yes (WebBroker) | no |
+| Data access | [FireDAC](/features/firedac), [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac) | SQLdb |
+| JWT | mORMot 2 or JOSE | mORMot 2 |
+| HTTP client | Indy, `System.Net` (Net, Http) | Indy, fphttpclient |
+| YAML | `MARS_YAML` | no |
+
+Both Indy servers derive from `TMARSCustomHttpServerIndy` (`MARS.http.Server.Indy.Base`) and have the same properties: a Delphi server can move to `TMARShttpServerIndyNative` today.
+
+## Try it on Linux with Docker
+
+`Utils/FPC/Dockerfile` builds everything from the sources (FPC trunk included, so the first build takes a while) and runs a sample with routes, resources, the OpenAPI document, Swagger UI and the documentation page. From the root of the repository:
+
+```sh
+docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
+docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
+```
+
+Then `http://localhost:8080/rest/default/ping`, `/rest/default/helloworld`, `/rest/default/docs` and `/rest/default/www/`.
+
+The test suite is the target `tests` of the same Dockerfile (the arguments of `docker run` are a filter of the tests):
+
+```sh
+docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
+docker run --rm mars-fpc-tests
+```
+
+`Utils/FPC/docker-check.sh` does all of it from a clean clone of the repository: it builds both images, runs the test suite and calls the sample over HTTP.
+
+## Build it on Windows
+
+You need FPC trunk with the Unicode RTL built from the sources, the sources of Indy and of mORMot 2, and Python 3: the [README](https://github.com/andrea-magni/MARS/blob/develop/Utils/FPC/README.md#what-you-need) lists the commits and the steps. Then:
+
+```bat
+cd Utils\FPC
+python prepare.py --fpc-src C:\src\fpc --mormot C:\src\mORMot2 --indy C:\src\Indy\Lib
+python build.py --fpc C:\FPC\trunk RoutesHello.dpr
+out\RoutesHello.exe 8080
+```
+
+`prepare.py` copies Indy and mORMot next to the scripts and adapts the copies (full RTL unit names in the uses clauses, a few small patches); `build.py` builds a program, `MARSTests.dpr` for the test suite.
+
+FPC trunk needs five small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
+
+## Code that builds with both compilers
+
+The [README](https://github.com/andrea-magni/MARS/blob/develop/Utils/FPC/README.md#writing-code-that-builds-with-both) has the full list. The rules you meet first:
+
+- write the RTL unit names in full in the uses clauses (`System.Rtti`, not `Rtti`); on Linux with the case of the FPC unit files (`Data.Db`);
+- include `{$I MARS.FPC.RTTI.inc}` after the uses clause of a unit whose resources or fields MARS reads through RTTI;
+- no inline variables or constants;
+- on Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString`;
+- `TValue` is stricter: `TValue.Empty.AsString` raises (give `ByName` a default), and `IsType<TBaseClass>` is False for a descendant class.

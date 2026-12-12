@@ -36,6 +36,9 @@ docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
 docker run --rm mars-fpc-tests
 ```
 
+`docker-check.sh` does both from a clean clone (a branch and a repository as arguments, `feature/fpc` of GitHub by
+default): it builds the two images, runs the test suite and calls the sample over HTTP; exit code 0 when all passed.
+
 ## What you need
 
 - **FPC trunk (3.3.1) with the namespaced Unicode RTL**: `string = UnicodeString`, `System.SysUtils`,
