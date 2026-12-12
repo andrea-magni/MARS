@@ -265,7 +265,7 @@ begin
   Result :=
     procedure (AStream: TWebResponseStream)
     begin
-      AStream.WriteData('first'); // not 'a': a Char goes to WriteData<R> of the helper
+      AStream.WriteData('a'); // a single character: data, not a record
       AStream.EndEvent;
       Sleep(400);
       AStream.WriteData('second');
@@ -585,7 +585,7 @@ var
 begin
   LContent := Call('GET', 'e2e/events/idle', LStatus);
   Assert.AreEqual(200, LStatus);
-  Assert.StartsWith('data: first' + sLineBreak + sLineBreak + ':keepalive' + sLineBreak + sLineBreak, LContent
+  Assert.StartsWith('data: a' + sLineBreak + sLineBreak + ':keepalive' + sLineBreak + sLineBreak, LContent
     , 'a :keepalive after 100 ms without events');
   Assert.EndsWith(sLineBreak + sLineBreak + 'data: second' + sLineBreak + sLineBreak, LContent);
 end;

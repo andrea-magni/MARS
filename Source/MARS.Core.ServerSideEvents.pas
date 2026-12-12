@@ -59,6 +59,8 @@ type
 
     // JSON values for Data
     procedure WriteData(const AValue: TJSONValue); overload;
+    // a single character as Data (WriteData<R> would take it as a record and write {})
+    procedure WriteData(const AData: Char); overload;
 
     // Record->JSON values for Data
     procedure WriteData<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
@@ -273,6 +275,11 @@ end;
 procedure TMARSWebResponseStream.WriteData(const AValue: TJSONValue);
 begin
   WriteData(AValue.ToJSON);
+end;
+
+procedure TMARSWebResponseStream.WriteData(const AData: Char);
+begin
+  WriteData(string(AData));
 end;
 
 end.
