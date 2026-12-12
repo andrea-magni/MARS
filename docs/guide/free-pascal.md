@@ -24,6 +24,8 @@ The test suite of MARS runs with both compilers: more than 530 tests pass under 
 
 ## Differences from Delphi
 
+![MARS with Delphi and with Free Pascal: the shared core and what each compiler adds](/mars-architecture.svg)
+
 | | Delphi | Free Pascal |
 | --- | --- | --- |
 | HTTP server | `TMARShttpServerIndy` (WebBroker), `TMARShttpServerIndyNative`, DCS | `TMARShttpServerIndyNative` |
