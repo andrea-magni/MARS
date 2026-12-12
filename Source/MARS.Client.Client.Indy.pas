@@ -265,10 +265,14 @@ begin
 end;
 
 
+type
+  TIdFormDataFieldAccess = class(TIdFormDataField);
+
 function TMARSIndyClient.CreateMultipartFormData(
   AFormData: TArray<TFormParam>): TIdMultiPartFormDataStream;
 var
   LFormParam: TFormParam;
+  LField: TIdFormDataField;
 begin
   Result := TIdMultiPartFormDataStream.Create;
   try
@@ -276,8 +280,14 @@ begin
     begin
       if not LFormParam.IsFile then
         Result.AddFormField(LFormParam.FieldName, LFormParam.Value.ToString)
+      else if Length(LFormParam.AsFile.Bytes) = 0 then // no bytes: the file on disk
+        Result.AddFile(LFormParam.FieldName, LFormParam.AsFile.FileName, LFormParam.AsFile.ContentType)
       else
-        Result.AddFile(LFormParam.FieldName, LFormParam.AsFile.FileName, LFormParam.AsFile.ContentType);
+      begin
+        LField := Result.AddFormField(LFormParam.FieldName, LFormParam.AsFile.ContentType, ''
+          , TBytesStream.Create(LFormParam.AsFile.Bytes), LFormParam.AsFile.FileName);
+        TIdFormDataFieldAccess(LField).FCanFreeFieldStream := True; // the field frees its stream
+      end;
     end;
   except
     Result.Free;

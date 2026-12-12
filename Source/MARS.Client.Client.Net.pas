@@ -276,11 +276,11 @@ begin
     begin
       if not LFormParam.IsFile then
         Result.AddField(LFormParam.FieldName, LFormParam.Value.ToString)
+      else if Length(LFormParam.AsFile.Bytes) = 0 then // no bytes: the file on disk
+        Result.AddFile(LFormParam.AsFile.FieldName, LFormParam.AsFile.FileName, LFormParam.AsFile.ContentType)
       else
-      begin
-        //TODO AM: save bytes to file and use TempFileName
-        Result.AddFile(LFormParam.AsFile.FieldName, LFormParam.AsFile.FileName);
-      end;
+        Result.AddBytes(LFormParam.AsFile.FieldName, LFormParam.AsFile.Bytes
+          , ExtractFileName(LFormParam.AsFile.FileName), LFormParam.AsFile.ContentType);
     end;
   except
     Result.Free;

@@ -17,7 +17,7 @@ uses
 
 , MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http, MARS.Client.Utils
 , MARS.Client.Application
-, MARS.Client.CustomResource, MARS.Client.Resource.JSON, MARS.Client.Resource
+, MARS.Client.CustomResource, MARS.Client.Resource.JSON, MARS.Client.Resource, MARS.Client.Resource.FormData
 , MARS.Core.MediaType
 ;
 
@@ -64,6 +64,9 @@ type
     procedure TestQuery;
     [Test]
     procedure EmptyCustomHeaderRemovesIt;
+    // multipart/form-data: the bytes of a file parameter, or the file on disk when it has none
+    [Test]
+    procedure UploadFileParams;
   end;
 
   [TestFixture('Client')]
@@ -99,7 +102,7 @@ function ProbeHeader(const AResponse: string): string;
 implementation
 
 uses
-  System.JSON, System.DateUtils, MARS.Client.Token;
+  System.JSON, System.DateUtils, System.IOUtils, MARS.Client.Token;
 
 procedure TMARSClientTokenTest.IsExpiredInUTC;
 var
@@ -236,6 +239,31 @@ begin
     Assert.AreEqual('(absent)', ProbeHeader(FRequest.GETAsString), 'removed');
   finally
     LHeaders.Free;
+  end;
+end;
+
+procedure TSimpleClientTestBase<C>.UploadFileParams;
+var
+  LResource: TMARSClientResourceFormData;
+  LFileName: string;
+begin
+  LFileName := IncludeTrailingPathDelimiter(TPath.GetTempPath) + 'mars-upload-' + C.ClassName + '.txt';
+  TFile.WriteAllText(LFileName, 'from disk');
+  LResource := TMARSClientResourceFormData.Create(nil);
+  try
+    LResource.Application := FApplication;
+    LResource.Resource := 'test/upload';
+    LResource.SpecificAccept := TMediaType.TEXT_PLAIN;
+    LResource.POST([
+      TFormParam.Create('name', 'Ann')
+    , TFormParam.CreateFile('memory', 'hello.txt', TEncoding.UTF8.GetBytes('from memory'), 'text/plain')
+    , TFormParam.CreateFile('disk', LFileName, nil, 'text/plain')
+    ]);
+    Assert.AreEqual('name=Ann|memory:hello.txt:text/plain:from memory|disk:' + ExtractFileName(LFileName)
+      + ':text/plain:from disk|', LResource.ResponseAsString);
+  finally
+    LResource.Free;
+    System.SysUtils.DeleteFile(LFileName);
   end;
 end;
 
