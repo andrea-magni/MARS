@@ -185,20 +185,32 @@ uses
 ;
 
 {$IFDEF FPC}
+// the key and the value in variables: FPC on aarch64 passed an empty value along with an empty key when
+// both TValue were made in the arguments of the call
 procedure EnumerateDictionaryOf<V>(const ADictionary: TObject; const ADoSomething: TProc<TValue, TValue>);
 var
   LPair: TPair<string, V>;
+  LKey, LValue: TValue;
 begin
   for LPair in TDictionary<string, V>(ADictionary) do
-    ADoSomething(LPair.Key, TValue.From<V>(LPair.Value));
+  begin
+    LKey := TValue.From<string>(LPair.Key);
+    LValue := TValue.From<V>(LPair.Value);
+    ADoSomething(LKey, LValue);
+  end;
 end;
 
 procedure EnumerateListOfPairOf<V>(const AList: TObject; const ADoSomething: TProc<TValue, TValue>);
 var
   LPair: TPair<string, V>;
+  LKey, LValue: TValue;
 begin
   for LPair in TList<TPair<string, V>>(AList) do
-    ADoSomething(LPair.Key, TValue.From<V>(LPair.Value));
+  begin
+    LKey := TValue.From<string>(LPair.Key);
+    LValue := TValue.From<V>(LPair.Value);
+    ADoSomething(LKey, LValue);
+  end;
 end;
 
 procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);

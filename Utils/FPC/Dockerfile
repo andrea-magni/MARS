@@ -12,6 +12,10 @@
 #   docker run --rm mars-fpc-tests
 #
 # The first build takes a while (FPC is compiled twice); the source commits are the ones tested.
+#
+# x86_64 or aarch64 (ARM64), the platform of the build: e.g. an image for an ARM NAS, built on an Apple Silicon Mac
+#
+#   docker buildx build --platform linux/arm64 -f Utils/FPC/Dockerfile -t mars-fpc-hello:arm64 --load .
 
 FROM ubuntu:24.04 AS build
 ARG FPC_COMMIT=aab69ba36123c86fc65cd05c726733fb042f48c7
@@ -40,7 +44,7 @@ COPY Utils/FPC/fpc-unicodertl.patch /src/
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends patch \
     && rm -rf /var/lib/apt/lists/* \
     && cd fpc && sed 's/\r$//' /src/fpc-unicodertl.patch | patch -p1
-RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64) \
+RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64 /opt/fpc/lib/fpc/*/ppca64 2>/dev/null | head -1) \
  && U="SUB_TARGET=unicodertl FPC_DOTTEDUNITS=1 PP=$PP INSTALL_PREFIX=/opt/fpc" \
  && (make -C rtl clean all $U && make -C rtl install $U \
      && make -C packages all $U OPT=-dUSEWIDESTRING && make -C packages install $U) > /src/unicodertl-build.log 2>&1 \
@@ -66,11 +70,12 @@ COPY tests tests
 RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG
 
 FROM ubuntu:24.04 AS tests
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tests-build /mars/Utils/FPC/out/MARSTests /app/MARSTests
 # Tests.SQLdb: the SQLite of Ubuntu (libsqlite3.so, the default name of SQLdb, comes only with libsqlite3-dev)
 ENV MARS_SQLITE_LIBRARY=libsqlite3.so.0
+# Tests.SQLdb on MariaDB or MySQL: docker run -e MARS_MARIADB_HOST=... (see Tests.SQLdb.pas), else skipped
 WORKDIR /app
 ENTRYPOINT ["/app/MARSTests"]
 

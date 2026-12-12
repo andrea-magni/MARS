@@ -108,8 +108,14 @@ thread ends (`rtl/unix/tthread.inc`): each wait costs up to 100 ms. Stopping an 
 its pool, one by one: 75 threads (the default `ThreadPoolSize`) took 7.5 s at every stop on Linux. `ThreadFunc` now
 sets `SynchronizeTimeoutEvent` once the thread is finished. Windows waits on the thread handle, not affected. To
 report to FPC.
+On aarch64, `ffi.manager` (`packages/libffi`, the `TRttiMethod.Invoke` of Linux) passes a `const` record by
+reference when it is managed and larger than 8 bytes, while the compiler passes it by reference only above 16 bytes
+(not an HFA), managed or not (`push_addr_param` of `aarch64/cpupara.pas`): a record of an `Integer` and a `string`
+travels as a pointer where the method expects two registers, and every argument after it is shifted (garbage
+values, 500 from resources with a record body). `ConstRecordIsIndirect` now follows the compiler on aarch64. x86_64
+not affected. To report to FPC.
 These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
-`fpc-unicodertl.patch` has the five fixes, against the FPC commit of the Dockerfile: `patch -p1 <
+`fpc-unicodertl.patch` has the six fixes, against the FPC commit of the Dockerfile: `patch -p1 <
 fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL packages (the Dockerfile does).
 
 ## Building MARS
@@ -308,7 +314,10 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it. XML:
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
-6. **Platforms:** only x86_64 Windows and Linux so far; macOS and Linux on ARM are untested.
+6. **Platforms:** x86_64 Windows and Linux; Linux ARM64 (Docker on an Apple Silicon Mac, Dec 12 2026: the suite and
+   the sample pass, SQLdb on MariaDB too). FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float
+   literal in `TValue.From` (internal error 2006111510, `MARS.mORMotJWT.Token`), the `TValue` of a call built in
+   variables, not in its arguments (`EnumerateDictionaryOf`: an empty key lost its value). macOS untested.
 7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
    `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
    (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a

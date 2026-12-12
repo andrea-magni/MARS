@@ -72,6 +72,12 @@ MORMOT_PATCHES = [
  # needs none on Linux, its code is PIC): the Pascal code instead. Use mormot2static to get them back
  ('src/crypt/mormot.crypt.core.pas', "  {$ifdef OSLINUX}\n    {$define CRC32C_X64}     // external crc32_iscsi_01.o for win64/lin64\n"
     "    {$define SHA512_X64}     // external sha512_sse4.o for win64/lin64\n  {$endif OSLINUX}\n", ""),
+ # shortcut: the aarch64-linux objects (ARMv8 CRC32C, AES, SHA-256) are not in ThirdParty\mORMot2\static either:
+ # the Pascal code, as mORMot does on the other aarch64 systems. Use mormot2static to get them back
+ ('src/core/mormot.core.os.posix.inc', "{$undef ARMV8STATIC}\n{$ifdef CPUAARCH64}\n{$ifdef OSLINUXANDROID}\n",
+  "{$undef ARMV8STATIC}\n{$ifdef CPUAARCH64}\n{$ifdef MARS_ARMV8STATIC}\n"),
+ ('src/crypt/mormot.crypt.core.pas', "{$ifdef CPUAARCH64}\n  {$ifdef OSLINUXANDROID}\n    {$define USEARMCRYPTO}",
+  "{$ifdef CPUAARCH64}\n  {$ifdef MARS_ARMV8STATIC}\n    {$define USEARMCRYPTO}"),
  # the Linux unit of the Unicode RTL is LinuxApi
  ('src/core/mormot.core.os.posix.inc', "  RedirectCode(@Linux.clock_gettime, @clock_gettime_c);",
   "  RedirectCode(@{$ifdef UNICODERTL}LinuxApi{$else}Linux{$endif}.clock_gettime, @clock_gettime_c);"),

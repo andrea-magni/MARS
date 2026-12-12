@@ -622,7 +622,9 @@ var
           LMethod.Invoke(AFixture, []);
       end;
     except
-      on E: ETestPass do ;
+      on E: ETestPass do // passed, with a reason worth seeing (i.e. what was not tested)
+        if E.Message <> '' then
+          Writeln('NOTE  ' + AName + ': ' + E.Message);
       on E: ETestFailure do
       begin
         Inc(LFailed);

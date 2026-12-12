@@ -5,6 +5,8 @@
 #   sh docker-check.sh [branch] [repository]
 #   sh docker-check.sh --here      (the repository the current folder is the root of: the CI, .github/workflows/fpc.yml)
 #
+# The SQLdb tests on MariaDB too: set MARS_MARIADB_HOST, _PORT, _DATABASE, _USER, _PASSWORD (see tests/Tests.SQLdb.pas)
+# and, for a database in a container, MARS_TESTS_NETWORK (its Docker network) or host.docker.internal as the host.
 # Needs git, docker and curl. The first build takes a while (FPC trunk is compiled twice). Exit code 0: all passed.
 set -eu
 PORT=18080
@@ -23,7 +25,8 @@ docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
 docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
 
 echo "== test suite"
-docker run --rm mars-fpc-tests
+docker run --rm ${MARS_TESTS_NETWORK:+--network "$MARS_TESTS_NETWORK"} -e MARS_MARIADB_HOST -e MARS_MARIADB_PORT \
+  -e MARS_MARIADB_DATABASE -e MARS_MARIADB_USER -e MARS_MARIADB_PASSWORD mars-fpc-tests
 
 echo "== sample server"
 docker run -d --name mars-fpc-check -p 127.0.0.1:$PORT:8080 mars-fpc-hello >/dev/null

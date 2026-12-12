@@ -6,13 +6,17 @@ unit Tests.SQLdb;
 // test, called over HTTP (MARS.http.Server.Indy.Native). The SQLite library: the one named by the
 // environment variable MARS_SQLITE_LIBRARY, else the default name of SQLdb (sqlite3.dll,
 // libsqlite3.so); without it the tests pass with a message.
+// The same tests on MariaDB or MySQL (fixture "SQLdb MariaDB", connector MySQL 8.0: the client library
+// libmysqlclient.so.21), when the environment variables MARS_MARIADB_HOST, MARS_MARIADB_PORT (default
+// 3306), MARS_MARIADB_DATABASE, MARS_MARIADB_USER and MARS_MARIADB_PASSWORD are set: the table items is
+// dropped and created again there.
 
 interface
 
 uses MARS.FPC.Compat,
   System.Classes, System.SysUtils
 , DUnitX.TestFramework
-, MARS.Core.Engine.Interfaces, MARS.http.Server.Indy.Native
+, MARS.Core.Engine.Interfaces, MARS.http.Server.Indy.Native, MARS.Utils.Parameters
 ;
 
 {$I MARS.FPC.RTTI.inc}
@@ -28,6 +32,12 @@ type
     function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
       const AContentType: string = ''; const AAccept: string = ''): string;
     function CheckAvailable: Boolean;
+  protected
+    // the port of the test server, the definition of the connection TEST_DB (the reason why the tests
+    // cannot run, '' when they can), the table items
+    function Port: Integer; virtual;
+    function DefineConnection(const AParameters: TMARSParameters): string; virtual;
+    function CreateTableSQL: string; virtual;
   public
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
@@ -41,19 +51,28 @@ type
     [Test] procedure MCPToolAndResource;
   end;
 
+  [TestFixture('SQLdb MariaDB')]
+  TMARSSQLdbMariaDBTest = class(TMARSSQLdbTest)
+  protected
+    function Port: Integer; override;
+    function DefineConnection(const AParameters: TMARSParameters): string; override;
+    function CreateTableSQL: string; override;
+  end;
+
 implementation
 
 uses
-  System.JSON, Data.DB, Data.Sqldb, Data.BufDataset, Data.SqlDb.Sqlite3, Api.Sqlite3dyn
+  System.JSON, Data.DB, Data.Sqldb, Data.BufDataset, Data.SqlDb.Sqlite3, Api.Sqlite3dyn, Data.SqlDb.Mysql80
 , IdHTTP
-, MARS.Core.Engine, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON, MARS.Utils.Parameters
+, MARS.Core.Engine, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON
 , MARS.Data.MessageBodyWriters
 , MARS.Data.SQLdb, MARS.Data.SQLdb.Utils, MARS.Data.SQLdb.ReadersAndWriters
 , MARS.MCP.Attributes, MARS.MCP.Data
 ;
 
 const
-  PORT = 18192;
+  SQLITE_PORT = 18192;
+  MARIADB_PORT = 18193;
   CYRILLIC = #$041F#$0440#$0438#$0432#$0435#$0442;
 
 type
@@ -187,28 +206,42 @@ begin
     Assert.Pass('SQLdb tests skipped: ' + FAvailable);
 end;
 
+function TMARSSQLdbTest.Port: Integer;
+begin
+  Result := SQLITE_PORT;
+end;
+
+function TMARSSQLdbTest.DefineConnection(const AParameters: TMARSParameters): string;
+begin
+  if GetEnvironmentVariable('MARS_SQLITE_LIBRARY') <> '' then
+    SQLiteDefaultLibrary := GetEnvironmentVariable('MARS_SQLITE_LIBRARY');
+  Result := '';
+  try
+    InitializeSqlite;
+  except
+    on E: Exception do
+      Result := 'no SQLite library (' + E.Message + '): set MARS_SQLITE_LIBRARY';
+  end;
+
+  FDatabase := IncludeTrailingPathDelimiter(GetTempDir) + 'MARSTestsSQLdb.sqlite';
+  DeleteFile(FDatabase);
+  AParameters.Values['SQLdb.TEST_DB.ConnectorType'] := 'SQLite3';
+  AParameters.Values['SQLdb.TEST_DB.DatabaseName'] := FDatabase;
+end;
+
+function TMARSSQLdbTest.CreateTableSQL: string;
+begin
+  Result := 'create table items (id integer primary key autoincrement, name varchar(50))';
+end;
+
 procedure TMARSSQLdbTest.SetupFixture;
 var
   LParameters: TMARSParameters;
   LSQLdb: TMARSSQLdb;
 begin
-  if GetEnvironmentVariable('MARS_SQLITE_LIBRARY') <> '' then
-    SQLiteDefaultLibrary := GetEnvironmentVariable('MARS_SQLITE_LIBRARY');
-  FAvailable := '';
-  try
-    InitializeSqlite;
-  except
-    on E: Exception do
-      FAvailable := 'no SQLite library (' + E.Message + '): set MARS_SQLITE_LIBRARY';
-  end;
-
-  FDatabase := IncludeTrailingPathDelimiter(GetTempDir) + 'MARSTestsSQLdb.sqlite';
-  DeleteFile(FDatabase);
-
   LParameters := TMARSParameters.Create('');
   try
-    LParameters.Values['SQLdb.TEST_DB.ConnectorType'] := 'SQLite3';
-    LParameters.Values['SQLdb.TEST_DB.DatabaseName'] := FDatabase;
+    FAvailable := DefineConnection(LParameters);
     TMARSSQLdb.LoadConnectionDefs(LParameters, 'SQLdb');
   finally
     LParameters.Free;
@@ -218,7 +251,8 @@ begin
   begin
     LSQLdb := TMARSSQLdb.Create('TEST_DB');
     try
-      LSQLdb.ExecuteSQL('create table items (id integer primary key autoincrement, name varchar(50))');
+      LSQLdb.ExecuteSQL('drop table if exists items');
+      LSQLdb.ExecuteSQL(CreateTableSQL);
       LSQLdb.ExecuteSQL('insert into items (name) values (''first'')');
       LSQLdb.ExecuteSQL('insert into items (name) values (''' + CYRILLIC + ''')');
     finally
@@ -227,11 +261,11 @@ begin
   end;
 
   FEngine := TMARSEngine.Create('SQLdbTestEngine');
-  FEngine.Port := PORT;
+  FEngine.Port := Port;
   FEngine.PortSSL := 0;
   FEngine.AddApplication('DefaultApp', '/default', ['Tests.SQLdb.TSQLdbResource', 'Tests.SQLdb.TSQLdbMCPResource']);
   FServer := TMARShttpServerIndyNative.Create(FEngine);
-  FServer.DefaultPort := PORT;
+  FServer.DefaultPort := Port;
   FServer.Active := True;
 end;
 
@@ -240,7 +274,49 @@ begin
   FreeAndNil(FServer);
   FEngine := nil;
   TMARSSQLdb.CloseConnectionDefs(['TEST_DB']);
-  DeleteFile(FDatabase);
+  if FDatabase <> '' then
+    DeleteFile(FDatabase);
+end;
+
+{ TMARSSQLdbMariaDBTest }
+
+function TMARSSQLdbMariaDBTest.Port: Integer;
+begin
+  Result := MARIADB_PORT;
+end;
+
+function TMARSSQLdbMariaDBTest.DefineConnection(const AParameters: TMARSParameters): string;
+var
+  LSQLdb: TMARSSQLdb;
+begin
+  Result := '';
+  if GetEnvironmentVariable('MARS_MARIADB_HOST') = '' then
+    Exit('no MariaDB: set MARS_MARIADB_HOST, MARS_MARIADB_DATABASE, MARS_MARIADB_USER, MARS_MARIADB_PASSWORD');
+  AParameters.Values['SQLdb.TEST_DB.ConnectorType'] := 'MySQL 8.0';
+  AParameters.Values['SQLdb.TEST_DB.HostName'] := GetEnvironmentVariable('MARS_MARIADB_HOST');
+  AParameters.Values['SQLdb.TEST_DB.Port'] := GetEnvironmentVariable('MARS_MARIADB_PORT');
+  AParameters.Values['SQLdb.TEST_DB.DatabaseName'] := GetEnvironmentVariable('MARS_MARIADB_DATABASE');
+  AParameters.Values['SQLdb.TEST_DB.UserName'] := GetEnvironmentVariable('MARS_MARIADB_USER');
+  AParameters.Values['SQLdb.TEST_DB.Password'] := GetEnvironmentVariable('MARS_MARIADB_PASSWORD');
+  AParameters.Values['SQLdb.TEST_DB.CharSet'] := 'utf8mb4';
+  // the library and the server, now: their errors are the reason why the tests cannot run
+  TMARSSQLdb.LoadConnectionDefs(AParameters, 'SQLdb');
+  try
+    LSQLdb := TMARSSQLdb.Create('TEST_DB');
+    try
+      LSQLdb.Connection.Connected := True;
+    finally
+      LSQLdb.Free;
+    end;
+  except
+    on E: Exception do
+      Result := 'MariaDB not reachable: ' + E.ClassName + ': ' + E.Message;
+  end;
+end;
+
+function TMARSSQLdbMariaDBTest.CreateTableSQL: string;
+begin
+  Result := 'create table items (id integer primary key auto_increment, name varchar(50)) character set utf8mb4';
 end;
 
 function TMARSSQLdbTest.Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string;
@@ -250,7 +326,7 @@ var
   LBody, LResponse: TStringStream;
   LURL: string;
 begin
-  LURL := Format('http://localhost:%d/rest/default/%s', [PORT, APath]);
+  LURL := Format('http://localhost:%d/rest/default/%s', [Port, APath]);
   LClient := TIdHTTP.Create(nil);
   LBody := TStringStream.Create(ABody, TEncoding.UTF8);
   LResponse := TStringStream.Create('', TEncoding.UTF8);
@@ -415,6 +491,7 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TMARSSQLdbTest);
+  TDUnitX.RegisterTestFixture(TMARSSQLdbMariaDBTest);
   MARSRegister(TSQLdbResource);
   MARSRegister(TSQLdbMCPResource);
 

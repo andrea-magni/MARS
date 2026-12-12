@@ -10,7 +10,7 @@ It needs FPC trunk with its Unicode RTL (`string = UnicodeString`, `System.SysUt
 
 ## What works
 
-On x86_64, Windows and Linux:
+On x86_64, Windows and Linux, and on Linux ARM64 (aarch64):
 
 - [resources](/server/resources) and [routes](/server/routes), JSON through the usual message body readers and writers, [parameters and injection](/server/injection);
 - the [OpenAPI document](/features/openapi), Swagger UI and the documentation page of Stoplight Elements;
@@ -57,6 +57,10 @@ docker run --rm mars-fpc-tests
 
 `Utils/FPC/docker-check.sh` does all of it from a clean clone of the repository: it builds both images, runs the test suite and calls the sample over HTTP.
 
+Docker builds for the platform it runs on: on an Apple Silicon Mac or an ARM board the images are Linux ARM64, a way to build a MARS server for an ARM NAS or a Raspberry Pi (`docker buildx build --platform linux/arm64` builds them elsewhere, emulated and much slower). On ARM64 the parts of mORMot that use the precompiled objects of ARMv8 (AES, SHA-256, CRC32C in hardware) run their Pascal code: the objects are not in the repository.
+
+The SQLdb tests also run on MariaDB or MySQL when `MARS_MARIADB_HOST`, `MARS_MARIADB_PORT`, `MARS_MARIADB_DATABASE`, `MARS_MARIADB_USER` and `MARS_MARIADB_PASSWORD` are set (`docker-check.sh` passes them on; `MARS_TESTS_NETWORK` names the Docker network of a database in a container). They drop and create the table `items` of that database.
+
 ## Build it on Windows
 
 You need FPC trunk with the Unicode RTL built from the sources, the sources of Indy and of mORMot 2, and Python 3: the [README](https://github.com/andrea-magni/MARS/blob/develop/Utils/FPC/README.md#what-you-need) lists the commits and the steps. Then:
@@ -70,7 +74,7 @@ out\RoutesHello.exe 8080
 
 `prepare.py` copies Indy and mORMot next to the scripts and adapts the copies (full RTL unit names in the uses clauses, a few small patches); `build.py` builds a program, `MARSTests.dpr` for the test suite.
 
-FPC trunk needs five small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
+FPC trunk needs six small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix, record arguments of `TRttiMethod.Invoke` on ARM64): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
 
 ## Code that builds with both compilers
 

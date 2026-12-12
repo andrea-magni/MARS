@@ -1,4 +1,4 @@
-# Compiles a MARS program (or unit) with FPC trunk and its Unicode RTL, x86_64 (experimental, see README.md).
+# Compiles a MARS program (or unit) with FPC trunk and its Unicode RTL, x86_64 or aarch64 (experimental, see README.md).
 #
 #   python build.py --fpc <FPC install folder> [--target win64|linux] <program.dpr> [more fpc options, e.g. -dDEBUG -g -gl]
 #
@@ -6,7 +6,7 @@
 # this script, always rebuilt from scratch (FPC trunk may crash recompiling over existing ppu files).
 # The target defaults to the host. From Windows, --target linux only checks that everything compiles (-s: no
 # assembler nor linker, see README.md); build on Linux to get a program.
-import argparse, glob, os, shutil, subprocess, sys
+import argparse, glob, os, platform, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARS = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -19,21 +19,24 @@ def find(fpc, patterns, what):
     sys.exit('%s not found in %s (see README.md)' % (what, fpc))
 
 def main():
-    a = argparse.ArgumentParser(description='Builds a MARS program with FPC trunk (Unicode RTL, x86_64)')
+    a = argparse.ArgumentParser(description='Builds a MARS program with FPC trunk (Unicode RTL, x86_64 or aarch64)')
     a.add_argument('--fpc', required=True, help='FPC trunk install folder')
     a.add_argument('--target', choices=['win64', 'linux'], default='win64' if os.name == 'nt' else 'linux')
     a.add_argument('--lib', default=os.path.join(HERE, 'lib'), help='the folder prepared by prepare.py')
     a.add_argument('--out', default=os.path.join(HERE, 'out'))
     a.add_argument('source')
     o, extra = a.parse_known_args()
+    # the CPU of this machine: aarch64 only on Linux (an ARM NAS, a Mac with Docker), never cross compiled
+    arm = platform.machine().lower() in ('aarch64', 'arm64') and o.target == 'linux'
+    cpu, compiler = ('aarch64', 'ppca64') if arm else ('x86_64', 'ppcx64')
 
     check_only = os.name == 'nt' and o.target == 'linux'
     # Windows layout: bin\x86_64-win64, units; Linux layout (make install): lib/fpc/<version>/...
     # ppcx64-x80: a Windows compiler built with -dFPC_SOFT_FPUX80, needed for Linux (80-bit Extended)
     ppc = find(o.fpc, [os.path.join('bin', 'x86_64-win64', 'ppcx64-x80.exe')] if check_only else
-                      [os.path.join('bin', 'x86_64-win64', 'ppcx64.exe'), os.path.join('lib', 'fpc', '*', 'ppcx64')],
+                      [os.path.join('bin', 'x86_64-win64', 'ppcx64.exe'), os.path.join('lib', 'fpc', '*', compiler)],
                'the compiler')
-    units = find(o.fpc, [os.path.join(p, 'units', 'x86_64-%s-unicodertl' % o.target) for p in ('', 'lib/fpc/*')],
+    units = find(o.fpc, [os.path.join(p, 'units', '%s-%s-unicodertl' % (cpu, o.target)) for p in ('', 'lib/fpc/*')],
                  'the Unicode RTL for ' + o.target)
     mormot = os.path.join(o.lib, 'mormot', 'src')
     for p in (os.path.join(o.lib, 'indy'), mormot):

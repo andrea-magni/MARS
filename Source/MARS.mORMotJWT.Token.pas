@@ -105,6 +105,7 @@ var
   LArray: TTVarRecDynArray;
   LClaim: TPair<string, TValue>;
   LClaimValue: TValue;
+  LNoDate: TDateTime;
 //  LContext: TRttiContext;
 //  LClaimValueRttiType: TRttiType;
 begin
@@ -123,13 +124,16 @@ begin
       LClaimsValues.AddItem(TValueAsVariant(LClaimValue));
     end;
     LClaimsValues.ToArrayOfConst(LArray);
+    // a variable, not the literal 0: FPC on aarch64 cannot take the address of a float constant
+    // (internal error 2006111510)
+    LNoDate := 0;
 
     LToken := LJWT.Compute(
       LArray
     , StringToUTF8( AClaims.ByName(JWT_ISSUER_CLAIM, '').AsString )
     , StringToUTF8( AClaims.ByName(JWT_SUBJECT_CLAIM, '').AsString )
     , StringToUTF8( AClaims.ByName(JWT_AUDIENCE_CLAIM, '').AsString )
-    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, TValue.From<TDateTime>(0)).AsType<TDateTime>
+    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, TValue.From<TDateTime>(LNoDate)).AsType<TDateTime>
     );
 
     Result := UTF8ToString(LToken);

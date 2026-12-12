@@ -198,3 +198,18 @@ index 2e5ab0ee..768cb251 100644
    if LFreeOnTerminate then
      begin
        { threads in WaitFor join this thread and free the object }
+diff --git a/packages/libffi/src/ffi.manager.pp b/packages/libffi/src/ffi.manager.pp
+--- a/packages/libffi/src/ffi.manager.pp
++++ b/packages/libffi/src/ffi.manager.pp
+@@ -375,6 +375,11 @@ function ConstRecordIsIndirect(aTypeInfo: PTypeInfo; aManaged: Boolean): Boolean
+ begin
+ {$IF DEFINED(CPUX86_64)}
+   Result := (aTypeInfo^.Kind = tkObject) or (GetTypeData(aTypeInfo)^.RecSize > 16);
++{$ELSEIF DEFINED(CPUAARCH64)}
++  { as the compiler does (push_addr_param): a record by reference only above 16 bytes and not an HFA,
++    managed or not, which libffi does by itself from the record type; objects always; on Windows, every
++    const record }
++  Result := (aTypeInfo^.Kind = tkObject){$IFDEF WINDOWS} or True{$ENDIF};
+ {$ELSE}
+   Result := aManaged and (GetTypeData(aTypeInfo)^.RecSize > SizeOf(Pointer));
+ {$ENDIF}
