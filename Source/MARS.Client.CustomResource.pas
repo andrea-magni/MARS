@@ -141,6 +141,8 @@ type
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
 
     procedure DoApplicationChanged; virtual;
+    procedure CompleteAsync(const AResource: TMARSClientCustomResource;
+      const ACompletionHandler: TProc<TMARSClientCustomResource>; const ASynchronize: Boolean);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -234,7 +236,8 @@ implementation
 
 uses
   {$IFNDEF FPC}System.Threading,{$ENDIF}
-  MARS.Core.URL, MARS.Core.Utils, MARS.Client.Token
+  System.SyncObjs
+, MARS.Core.URL, MARS.Core.Utils, MARS.Client.Token
 , MARS.Client.Resource, MARS.Core.MediaType
 ;
 
@@ -249,6 +252,11 @@ begin
         AAfterExecute(AStream);
     end;
 end;
+
+var
+  // CloneStatus of the asynchronous calls: two calls on one component completing together must not
+  // replace (and free) its status at the same time (#386)
+  GAsyncStatusLock: System.SyncObjs.TCriticalSection;
 
 { TMARSClientCustomResource }
 
@@ -350,6 +358,39 @@ begin
     Exit;
 
   Assign(ASource);
+end;
+
+// an asynchronous call completed: its status (AResource) copied back onto this component, then the
+// completion handler. Synchronized, both run on the main thread, so the copy does not race with the
+// reads of the main thread either; not synchronized, they run on the thread of the call (read the
+// status from the resource passed to the handler, not from this component)
+procedure TMARSClientCustomResource.CompleteAsync(const AResource: TMARSClientCustomResource;
+  const ACompletionHandler: TProc<TMARSClientCustomResource>; const ASynchronize: Boolean);
+begin
+  if ASynchronize and Assigned(ACompletionHandler) then
+    TThread.Synchronize(nil
+      , procedure
+        begin
+          GAsyncStatusLock.Enter;
+          try
+            CloneStatus(AResource);
+          finally
+            GAsyncStatusLock.Leave;
+          end;
+          ACompletionHandler(AResource);
+        end
+    )
+  else
+  begin
+    GAsyncStatusLock.Enter;
+    try
+      CloneStatus(AResource);
+    finally
+      GAsyncStatusLock.Leave;
+    end;
+    if Assigned(ACompletionHandler) then
+      ACompletionHandler(AResource);
+  end;
 end;
 
 procedure TMARSClientCustomResource.CloneStatus(
@@ -549,20 +590,7 @@ begin
                   ABeforeExecute
                 , procedure (AStream: TStream)
                   begin
-                    CloneStatus(LResource);
-
-                    if Assigned(ACompletionHandler) then
-                    begin
-                      if ASynchronize then
-                        TThread.Synchronize(nil
-                          , procedure
-                            begin
-                              ACompletionHandler(LResource);
-                            end
-                        )
-                      else
-                        ACompletionHandler(LResource);
-                    end;
+                    CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                   end
                 , LOnException
                 );
@@ -732,20 +760,7 @@ begin
                   nil
                 , procedure (AStream: TStream)
                   begin
-                    CloneStatus(LResource);
-
-                    if Assigned(ACompletionHandler) then
-                    begin
-                      if ASynchronize then
-                        TThread.Synchronize(nil
-                          , procedure
-                            begin
-                              ACompletionHandler(LResource);
-                            end
-                        )
-                      else
-                        ACompletionHandler(LResource);
-                    end;
+                    CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                   end
                 , LOnException
                 );
@@ -947,20 +962,7 @@ begin
                 ABeforeExecute
               , procedure (AStream: TStream)
                 begin
-                  CloneStatus(LResource);
-
-                  if Assigned(ACompletionHandler) then
-                  begin
-                    if ASynchronize then
-                      TThread.Synchronize(nil
-                        , procedure
-                          begin
-                            ACompletionHandler(LResource);
-                          end
-                      )
-                    else
-                      ACompletionHandler(LResource);
-                  end;
+                  CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                 end
               , LOnException
               );
@@ -1035,20 +1037,7 @@ begin
                 ABeforeExecute
               , procedure (AStream: TStream)
                 begin
-                  CloneStatus(LResource);
-
-                  if Assigned(ACompletionHandler) then
-                  begin
-                    if ASynchronize then
-                      TThread.Synchronize(nil
-                        , procedure
-                          begin
-                            ACompletionHandler(LResource);
-                          end
-                      )
-                    else
-                      ACompletionHandler(LResource);
-                  end;
+                  CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                 end
               , LOnException
               );
@@ -1165,20 +1154,7 @@ begin
                 ABeforeExecute
               , procedure (AStream: TStream)
                 begin
-                  CloneStatus(LResource);
-
-                  if Assigned(ACompletionHandler) then
-                  begin
-                    if ASynchronize then
-                      TThread.Synchronize(nil
-                        , procedure
-                          begin
-                            ACompletionHandler(LResource);
-                          end
-                      )
-                    else
-                      ACompletionHandler(LResource);
-                  end;
+                  CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                 end
               , LOnException
               );
@@ -1295,20 +1271,7 @@ begin
                 ABeforeExecute
               , procedure (AStream: TStream)
                 begin
-                  CloneStatus(LResource);
-
-                  if Assigned(ACompletionHandler) then
-                  begin
-                    if ASynchronize then
-                      TThread.Synchronize(nil
-                        , procedure
-                          begin
-                            ACompletionHandler(LResource);
-                          end
-                      )
-                    else
-                      ACompletionHandler(LResource);
-                  end;
+                  CompleteAsync(LResource, ACompletionHandler, ASynchronize);
                 end
               , LOnException
               );
@@ -1435,5 +1398,10 @@ end;
 
 {$ENDREGION}
 
-end.
+initialization
+  GAsyncStatusLock := System.SyncObjs.TCriticalSection.Create;
 
+finalization
+  GAsyncStatusLock.Free;
+
+end.
