@@ -234,8 +234,9 @@ var
   LSSL: TIdSSLIOHandlerSocketOpenSSL;
   LCertFile, LKeyFile: string;
 begin
-  if not LoadOpenSSLLibrary then
-    Assert.Pass('TLS not tested: no OpenSSL 1.0.2 for Indy (libeay32 and ssleay32 next to the program)');
+  // Indy speaks OpenSSL 1.0.x only: another library it may find (i.e. in /usr/lib on macOS) crashes the test
+  if not LoadOpenSSLLibrary or not OpenSSLVersion.StartsWith('OpenSSL 1.0.') then
+    Assert.Pass('TLS not tested: no OpenSSL 1.0.2 for Indy (libeay32 and ssleay32 next to the program), found: ' + OpenSSLVersion);
 
   LCertFile := ExtractFilePath(ParamStr(0)) + 'mars-test-localhost.crt';
   LKeyFile := ExtractFilePath(ParamStr(0)) + 'mars-test-localhost.key';
