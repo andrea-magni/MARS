@@ -9,6 +9,8 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - OpenAPI: a route or a resource method with a type not declared in the interface section of a unit (i.e. a record of the `.dpr`) broke the document with "Invalid pointer operation". Errors while reading the metadata are no longer hidden by a double free either ([#381](https://github.com/andrea-magni/MARS/issues/381))
 - Rate limiter: `Retry-After` and the reset seconds could be one second too long where the computation is in Double (64-bit platforms): with 3 requests per 60 seconds, 21 instead of 20 ([#383](https://github.com/andrea-magni/MARS/issues/383))
 - `UnzipStream` returned nothing when the source stream was not at position 0, e.g. right after `ZipStream` wrote it ([#387](https://github.com/andrea-magni/MARS/issues/387))
+- Client components: a file form parameter (`TFormParam.CreateFile`) was always read from disk by `FileName` with the Http, Net and Indy clients, ignoring its bytes; now the bytes are sent, and the file on disk only when there are none ([#388](https://github.com/andrea-magni/MARS/issues/388))
+- Server-sent events: `WriteData('a')`, a single character, wrote `{}` (it was taken as a record) ([#389](https://github.com/andrea-magni/MARS/issues/389))
 
 **Added**
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
