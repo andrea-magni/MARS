@@ -309,5 +309,7 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
 6. **Platforms:** only x86_64 Windows and Linux so far; macOS and Linux on ARM are untested.
-7. **Delivery:** the Docker build from a clean clone, CI, when `feature/fpc` goes into `develop`, a page in the
-   documentation site, and following FPC trunk until a release ships the Unicode RTL.
+7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
+   `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
+   (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a
+   release ships the Unicode RTL.

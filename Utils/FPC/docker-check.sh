@@ -3,17 +3,20 @@
 # of Dockerfile (the sample and the test suite), runs the test suite and calls the sample over HTTP.
 #
 #   sh docker-check.sh [branch] [repository]
+#   sh docker-check.sh --here      (the repository the current folder is the root of: the CI, .github/workflows/fpc.yml)
 #
 # Needs git, docker and curl. The first build takes a while (FPC trunk is compiled twice). Exit code 0: all passed.
 set -eu
-BRANCH=${1:-feature/fpc}
-REPO=${2:-https://github.com/andrea-magni/MARS.git}
 PORT=18080
 WORK=$(mktemp -d)
 trap 'docker rm -f mars-fpc-check >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
-git clone --quiet --depth 1 --branch "$BRANCH" "$REPO" "$WORK/MARS"
-cd "$WORK/MARS"
+if [ "${1:-}" != --here ]; then
+  BRANCH=${1:-feature/fpc}
+  REPO=${2:-https://github.com/andrea-magni/MARS.git}
+  git clone --quiet --depth 1 --branch "$BRANCH" "$REPO" "$WORK/MARS"
+  cd "$WORK/MARS"
+fi
 echo "== $(git log --oneline -1)"
 
 docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
