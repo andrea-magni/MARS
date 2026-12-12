@@ -10,7 +10,7 @@ uses
 , MARS.OpenAPI.Elements, MARS.Metadata.Attributes
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL
 , MARS.Core.JSON, MARS.Core.Response
-, MARS.Core.RequestAndResponse.Interfaces
+, MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Utils
 //, MARS.Core.Token
 ;
 
@@ -70,6 +70,9 @@ type
     function PostForm([FormParam('name')] const AName: string): string;
     [PUT, Path('form'), Consumes(TMediaType.APPLICATION_FORM_URLENCODED_TYPE), Produces(TMediaType.TEXT_PLAIN)]
     function PutForm([FormParam('name')] const AName: string; [FormParam('city')] const ACity: string): string;
+    // field=value| for each field, field:file name:content type:content| for each file
+    [POST, Path('upload'), Consumes(TMediaType.MULTIPART_FORM_DATA), Produces(TMediaType.TEXT_PLAIN)]
+    function Upload([FormParams] const AParams: TArray<TFormParam>): string;
 
     // the same record, its date as UTC or as a local time (#111)
     [GET, Path('dates/utc'), JSONDateIsUTC, Produces(TMediaType.APPLICATION_JSON)]
@@ -168,6 +171,25 @@ end;
 function TTestResource.PutForm(const AName, ACity: string): string;
 begin
   Result := 'put: ' + AName + ', ' + ACity;
+end;
+
+function TTestResource.Upload(const AParams: TArray<TFormParam>): string;
+var
+  LParam: TFormParam;
+  LFile: TFormParamFile;
+begin
+  Result := '';
+  for LParam in AParams do
+    if LParam.IsFile then
+    begin
+      LFile := LParam.AsFile;
+      // the media type alone: Indy adds a charset to text/*
+      Result := Result + Format('%s:%s:%s:%s|', [LParam.FieldName, LFile.FileName
+        , Trim(Copy(LFile.ContentType + ';', 1, Pos(';', LFile.ContentType + ';') - 1))
+        , TEncoding.UTF8.GetString(LFile.Bytes)]);
+    end
+    else
+      Result := Result + LParam.FieldName + '=' + LParam.Value.ToString + '|';
 end;
 
 function TTestResource.GetDateUTC: TDatedRecord;

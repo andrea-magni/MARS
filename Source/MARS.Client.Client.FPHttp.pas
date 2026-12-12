@@ -18,7 +18,7 @@ unit MARS.Client.Client.FPHttp;
 interface
 
 uses MARS.FPC.Compat,
-  System.SysUtils, System.Classes
+  System.SysUtils, System.Classes, System.IOUtils
 , FpWeb.Http.Client, FpWeb.Http.Defs, System.Net.Opensslsockets
 , MARS.Core.Utils, MARS.Client.Utils, MARS.Client.Client, MARS.Utils.Parameters, MARS.Client.Log
 ;
@@ -287,8 +287,10 @@ begin
         LContentType := LFile.ContentType;
         if LContentType = '' then
           LContentType := 'application/octet-stream';
+        if Length(LFile.Bytes) = 0 then // no bytes: the file on disk
+          LFile.Bytes := TFile.ReadAllBytes(LFile.FileName);
         WriteText(Format('Content-Disposition: form-data; name="%s"; filename="%s"'#13#10
-          + 'Content-Type: %s'#13#10#13#10, [LParam.FieldName, LFile.FileName, LContentType]));
+          + 'Content-Type: %s'#13#10#13#10, [LParam.FieldName, ExtractFileName(LFile.FileName), LContentType]));
         if Length(LFile.Bytes) > 0 then
           Result.WriteBuffer(LFile.Bytes[0], Length(LFile.Bytes));
       end
