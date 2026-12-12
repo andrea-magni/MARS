@@ -11,6 +11,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - `UnzipStream` returned nothing when the source stream was not at position 0, e.g. right after `ZipStream` wrote it ([#387](https://github.com/andrea-magni/MARS/issues/387))
 - Client components: a file form parameter (`TFormParam.CreateFile`) was always read from disk by `FileName` with the Http, Net and Indy clients, ignoring its bytes; now the bytes are sent, and the file on disk only when there are none ([#388](https://github.com/andrea-magni/MARS/issues/388))
 - Server-sent events: `WriteData('a')`, a single character, wrote `{}` (it was taken as a record) ([#389](https://github.com/andrea-magni/MARS/issues/389))
+- Demos and templates: the Win64 builds (and Debug Win64 of the services) failed on an icon file that is not there; projects created by MARSCmd from the templates had the same problem ([#391](https://github.com/andrea-magni/MARS/issues/391))
 
 **Added**
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
