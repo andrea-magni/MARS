@@ -35,6 +35,8 @@ type
     // the Host header cannot replace the path of the request
     [Test] procedure HostHeaderWithAPathIs400;
     [Test] procedure BeforeCommandGetAndUpTime;
+    // stopped and started again on another port: the old one is not listening any more
+    [Test] procedure RestartOnAnotherPort;
     // TLS with Indy's OpenSSL IOHandler on the native server (needs OpenSSL 1.0.2: libeay32, ssleay32)
     [Test] procedure NativeServerWithOpenSSL;
   end;
@@ -47,7 +49,7 @@ uses
 , IdIOHandlerStack, IdHTTP, IdTCPClient
 , MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
 , MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
-, MARS.http.Server.Indy.Native
+, MARS.http.Server.Indy.Base, MARS.http.Server.Indy.Native
 {$IFNDEF FPC}
 , MARS.http.Server.Indy
 {$ENDIF}
@@ -308,6 +310,32 @@ begin
   finally
     LServer.Free;
   end;
+end;
+
+procedure TMARSIndyIOHandlerTest.RestartOnAnotherPort;
+
+  procedure Check(const AServer: TMARSCustomHttpServerIndy);
+  begin
+    try
+      AServer.Active := True;
+      Assert.AreEqual('ok', Get(HTTP_PORT), AServer.ClassName);
+      AServer.Active := False;
+      FEngine.Port := SSL_PORT; // a free port (PortSSL is 0)
+      AServer.Active := True;
+      Assert.AreEqual('ok', Get(SSL_PORT), AServer.ClassName + ', the new port');
+      Assert.WillRaiseDescendant(procedure begin Get(HTTP_PORT); end, Exception, AServer.ClassName + ', the old port');
+    finally
+      AServer.Free;
+      FEngine.Port := HTTP_PORT;
+    end;
+  end;
+
+begin
+  FEngine.PortSSL := 0;
+  Check(TIndyServer.Create(FEngine));
+{$IFNDEF FPC}
+  Check(TMARShttpServerIndyNative.Create(FEngine));
+{$ENDIF}
 end;
 
 procedure TMARSIndyIOHandlerTest.HostHeaderWithAPathIs400;

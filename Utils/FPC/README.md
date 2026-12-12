@@ -285,7 +285,8 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    - The shortcuts of the client (item 5) and of the native server (item 4) belong to those items.
 4. **The host:** `MARS.http.Server.Indy.Native` has SSL (`SSLIOHandlerFactory`, `DefaultSSLIOHandlerFactory`,
    Indy's OpenSSL IOHandler with the `Indy.SSL.*` parameters), `MaxRequestSize`, `Indy.KeepAlive` and the thread
-   pool, as `TMARShttpServerIndy` (the name stays); multipart/form-data uploads (`TMARSIdRequest`) and server-sent
+   pool, as `TMARShttpServerIndy` (the name stays): both derive from `TMARSCustomHttpServerIndy`
+   (`MARS.http.Server.Indy.Base`), which holds all of it; multipart/form-data uploads (`TMARSIdRequest`) and server-sent
    events (`TMARSIdEventsStream` in `MARS.Core.ServerSideEvents.MessageBodyWriters`, chunked; under FPC
    `MARS.Core.ServerSideEvents` declares the `TWebResponseStream` of WebBroker). Delphi gets them on this server
    too, with the `:keepalive` of an idle stream; `BeforeCommandGet` (its own `TMARSNativeBeforeCommandGetFunc`)
