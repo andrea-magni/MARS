@@ -756,6 +756,7 @@ var
   LPrivateKey, LPublicKey: string;
 var
   LAlgorithm: string;
+  LAlgorithms: TArray<string>;
   LParams: TMARSParameters;
   LOther: TMARSParameters;
   LHS256: TMARSParameters;
@@ -803,7 +804,9 @@ begin
     end;
 
     // the other asymmetric algorithms, same kind of key or not
-    for LAlgorithm in [JWT_ALGORITHM_RS256, JWT_ALGORITHM_PS256, JWT_ALGORITHM_ES256] do
+    // a typed array, not a literal: Delphi Linux64 fails in a generic method ("Global is external")
+    LAlgorithms := [JWT_ALGORITHM_RS256, JWT_ALGORITHM_PS256, JWT_ALGORITHM_ES256];
+    for LAlgorithm in LAlgorithms do
       if LAlgorithm <> AAlgorithm then
       begin
         LOtherAlgorithm := AsymmetricParams(LAlgorithm, 1, True, True);
@@ -892,6 +895,7 @@ end;
 procedure TMARSJWT<T>.AsymmetricConfigurationErrors;
 var
   LAlgorithm: string;
+  LAlgorithms: TArray<string>;
   LParams: TMARSParameters;
   LToken: T;
   LValid: TMARSParameters;
@@ -899,7 +903,9 @@ var
 begin
   LParams := TMARSParameters.Create('');
   try
-    for LAlgorithm in ['none', 'HS512', 'RS512', 'whatever'] do
+    // a typed array, not a literal: Delphi Linux64 fails in a generic method ("Global is external")
+    LAlgorithms := ['none', 'HS512', 'RS512', 'whatever'];
+    for LAlgorithm in LAlgorithms do
     begin
       LParams.Values[JWT_ALGORITHM_PARAM] := LAlgorithm;
       Assert.WillRaise(procedure begin TMARSToken.AlgorithmFromParameters(LParams); end, EMARSException, LAlgorithm);
