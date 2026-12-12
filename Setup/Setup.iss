@@ -194,7 +194,7 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl,.\InnoSetupSc
 Source: "..\{#LibraryPackagesFolder}\*"; Excludes: "{#CommonRADStudioFilesExcludes}"; DestDir: "{app}\{#LibraryPackagesFolder}"; Flags: recursesubdirs ignoreversion
 Source: "..\{#LibrarySourceFolder}\MARSSplash.res"; DestDir: "{app}\{#LibrarySourceFolder}"; Flags: ignoreversion
 Source: "..\*.rc"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
-Source: "..\*"; Excludes: "{#CommonRADStudioFilesExcludes},*.gitattributes,*.gitignore,*.gitmodules,\.github\*,\.history\*,\Documents\*,\Externals\*,\{#LibraryDCUFolder}\*,Logs\*,*.Logs.txt,Objects\*,\{#SetupFolder}\*,\{#LibraryPackagesFolder}\*,\Test"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\*"; Excludes: "{#CommonRADStudioFilesExcludes},*.gitattributes,*.gitignore,*.gitmodules,\.github\*,\.history\*,\Documents\*,\Externals\*,\{#LibraryDCUFolder}\*,Logs\*,*.Logs.txt,Objects\*,\{#SetupFolder}\*,\{#LibraryPackagesFolder}\*,\Test,\Utils\FPC\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "..\Utils\Bin\Win32\MARSCmd_VCL.exe"; DestDir: "{app}\Utils\Bin\Win32\"; Flags: ignoreversion
 Source: "..\Utils\Bin\Win32\MARScmd.exe"; DestDir: "{app}\Utils\Bin\Win32\"; Flags: ignoreversion
 Source: "..\Utils\Bin\Win32\MARSgen.exe"; DestDir: "{app}\Utils\Bin\Win32\"; Flags: ignoreversion
