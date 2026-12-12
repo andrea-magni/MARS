@@ -608,8 +608,10 @@ var
   var
     LMethod: TRttiMethod;
     LError: string;
+    LTestStart: TDateTime;
   begin
     LError := '';
+    LTestStart := Now;
     try
       try
         for LMethod in ASetup do
@@ -636,6 +638,9 @@ var
       Inc(LPassed)
     else
       Writeln(LError);
+    // tests over a second, to see where a slow run spends its time
+    if (Now - LTestStart) * SecsPerDay >= 1 then
+      Writeln(Format('SLOW  %s (%.1f s)', [AName, (Now - LTestStart) * SecsPerDay]));
   end;
 
 var
