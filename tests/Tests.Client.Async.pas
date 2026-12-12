@@ -16,10 +16,16 @@ uses
 ;
 
 type
+  // raised by the handlers of the tests (#384); in the interface: the generic methods use it
+  EHandlerBug = class(Exception);
+
   TAsyncClientTestBase<C: TMARSCustomClient> = class(TMARSResourceClientTest<C, TMARSClientResourceJSON>)
   private
     FDone: Boolean;
     FError: string;
+    FRaised: string;
+    // ApplicationHandleException: where Delphi sends the exceptions of the queued methods
+    procedure HandleQueuedException(Sender: TObject);
     // runs AStart, then waits for its completion handler (synchronized: CheckSynchronize)
     procedure Wait(const AStart: TProc);
     function Completed: TProc<TMARSClientCustomResource>;
@@ -37,6 +43,11 @@ type
     // synchronized: the status is copied on the main thread, before the completion handler (#386)
     [Test]
     procedure SynchronizedStatusBeforeHandler;
+    // an exception of the success handler is the caller's, not a failed request (#384)
+    [Test]
+    procedure SuccessHandlerErrorReachesCaller;
+    [Test]
+    procedure CompletionHandlerErrorOnMainThread;
     // a form resource: its parameters copied by the copy of the asynchronous call, the caller's own
     [Test]
     procedure FormPOSTAsyncTwice;
@@ -234,6 +245,73 @@ begin
   );
   Assert.IsTrue(LOnMainThread, 'the handler on the main thread');
   Assert.IsTrue(LSameStatus, 'the status copied before the handler');
+end;
+
+procedure TAsyncClientTestBase<C>.SuccessHandlerErrorReachesCaller;
+var
+  LFailed: Boolean;
+begin
+  FRequest.Resource := 'test/requestDump';
+  LFailed := False;
+  Assert.WillRaise(
+    procedure
+    begin
+      FRequest.GET(nil
+        , procedure (AStream: TStream)
+          begin
+            raise EHandlerBug.Create('handler bug');
+          end
+        , procedure (AException: Exception)
+          begin
+            LFailed := True;
+          end
+      );
+    end
+    , EHandlerBug);
+  Assert.IsFalse(LFailed, 'not reported as a failed request');
+end;
+
+procedure TAsyncClientTestBase<C>.HandleQueuedException(Sender: TObject);
+begin
+  if ExceptObject is EHandlerBug then
+    FRaised := EHandlerBug(ExceptObject).Message;
+end;
+
+procedure TAsyncClientTestBase<C>.CompletionHandlerErrorOnMainThread;
+var
+  LFailed: Boolean;
+  LWatch: TStopwatch;
+  LPrevious: procedure (Sender: TObject) of object;
+begin
+  FRequest.Resource := 'test/requestDump';
+  LFailed := False;
+  FRaised := '';
+  LPrevious := ApplicationHandleException;
+  ApplicationHandleException := HandleQueuedException;
+  try
+    FRequest.GETAsync(nil
+      , procedure (AResource: TMARSClientCustomResource)
+        begin
+          raise EHandlerBug.Create('handler bug');
+        end
+      , procedure (AException: Exception)
+        begin
+          LFailed := True;
+        end);
+    LWatch := TStopwatch.StartNew;
+    while (FRaised = '') and (LWatch.ElapsedMilliseconds < 10000) do
+      try
+        CheckSynchronize(10);
+      except
+        // FPC raises the exceptions of the queued methods from CheckSynchronize
+        on E: EHandlerBug do
+          FRaised := E.Message;
+      end;
+  finally
+    ApplicationHandleException := LPrevious;
+  end;
+  Assert.AreEqual('handler bug', FRaised, 'raised again on the main thread');
+  Assert.IsFalse(LFailed, 'not reported as a failed request');
 end;
 
 procedure TAsyncClientTestBase<C>.FormPOSTAsyncTwice;

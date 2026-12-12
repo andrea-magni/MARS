@@ -212,8 +212,10 @@ procedure TMARSClientResourceFormData.PUT(
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
 begin
+  LHandlerError := nil;
   // inherited (!)
 
   try
@@ -228,8 +230,7 @@ begin
 
       AfterPUT(LResponseStream);
 
-      if Assigned(AAfterExecute) then
-        AAfterExecute(LResponseStream);
+      LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
     finally
       LResponseStream.Free;
     end;
@@ -242,6 +243,9 @@ begin
         DoError(E, TMARSHttpVerb.Put, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientResourceFormData.POST(
@@ -249,8 +253,10 @@ procedure TMARSClientResourceFormData.POST(
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
 begin
+  LHandlerError := nil;
   // inherited (!)
 
   try
@@ -265,8 +271,7 @@ begin
 
       AfterPOST(LResponseStream);
 
-      if Assigned(AAfterExecute) then
-        AAfterExecute(LResponseStream);
+      LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
     finally
       LResponseStream.Free;
     end;
@@ -279,6 +284,9 @@ begin
         DoError(E, TMARSHttpVerb.Post, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 end.
