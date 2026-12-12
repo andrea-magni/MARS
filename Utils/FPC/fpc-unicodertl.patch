@@ -158,3 +158,43 @@ index 4a2bb7f5..660a7327 100644
    Result:=FToken;
  end;
  
+diff --git a/rtl/unix/sysutils.pp b/rtl/unix/sysutils.pp
+index a6031cd4..06d5ce43 100644
+--- a/rtl/unix/sysutils.pp
++++ b/rtl/unix/sysutils.pp
+@@ -2005,11 +2005,21 @@ function GetLocalTimeOffset(const DateTime: TDateTime; const InputIsUTC: Boolean
+   UnixTime:=UniversalToEpoch(Year, Month, Day, Hour, Minute, Second);
+   {$if declared(GetLocalTimezone)}
+   GetLocalTimeOffset:=GetLocalTimezone(UnixTime,InputIsUTC,lTZInfo);
+-  isDST:=lTZInfo.daylight;
+   if GetLocalTimeOffset then
++    begin
++    isDST:=lTZInfo.daylight;
+     Offset:=-lTZInfo.seconds div 60;
++    end
++  else
++    begin
++    { no time zone data (e.g. no /etc/localtime): UTC, as Now; the out parameters were left undefined }
++    isDST:=False;
++    Offset:=0;
++    end;
+   {$else}
+   GetLocalTimeOffset:=False;
++  isDST:=False;
++  Offset:=0;
+   {$endif}
+ end;
+ 
+diff --git a/rtl/unix/tthread.inc b/rtl/unix/tthread.inc
+index 2e5ab0ee..768cb251 100644
+--- a/rtl/unix/tthread.inc
++++ b/rtl/unix/tthread.inc
+@@ -137,6 +137,8 @@ function ThreadFunc(parameter: Pointer): ptrint;
+       exit;
+     end;
+   LThread.FFinished := True;
++  { wake up a WaitFor in the main thread, which otherwise polls every 100 ms }
++  RtlEventSetEvent(SynchronizeTimeoutEvent);
+   if LFreeOnTerminate then
+     begin
+       { threads in WaitFor join this thread and free the object }

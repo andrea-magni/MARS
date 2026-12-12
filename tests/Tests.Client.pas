@@ -299,8 +299,9 @@ begin
       );
     end;
 
-{$IFDEF LINUX}
-  // THTTPClient on Linux would send it without its body: refused (#376)
+{$IF Defined(LINUX) and not Defined(FPC)}
+  // THTTPClient on Linux would send it without its body: refused (#376); FPC has no THTTPClient, and Indy and
+  // fphttpclient send the body
   if not (TObject(Client) is TMARSIndyClient) then
   begin
     Assert.WillRaiseDescendant(LCall, EMARSClientException);

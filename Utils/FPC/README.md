@@ -96,8 +96,17 @@ statement fails with `near "B": syntax error` (the `BEGIN` of the transaction, r
 first: the SQL in `TSQLite3Cursor.Prepare`, `execsql` and `stringsquery`, the VFS and the password in
 `DoInternalConnect`, the names of `CreateCollation`, `CreateFunction` and `LoadExtension` (values and fields already
 travel as UTF-8). It affects every platform: rebuild `Data.SqlDb.Sqlite3` for Linux too. A bug of FPC to report.
+On Unix, `GetLocalTimeOffset` (`rtl/unix/sysutils.pp`) leaves its `Offset` and `IsDST` undefined when there are no
+time zone data (no `/etc/localtime`, as in the `ubuntu` image without `tzdata`): `TTimeZone.Local` then converts by
+a random offset (10:00 UTC became 15:00), while `Now` is UTC. Set them to UTC (0, False) when the call fails. A bug
+of FPC to report.
+On Unix, `TThread.WaitFor` called from the main thread polls `CheckSynchronize(100)` and nothing wakes it when the
+thread ends (`rtl/unix/tthread.inc`): each wait costs up to 100 ms. Stopping an Indy server waits for every thread of
+its pool, one by one: 75 threads (the default `ThreadPoolSize`) took 7.5 s at every stop on Linux. `ThreadFunc` now
+sets `SynchronizeTimeoutEvent` once the thread is finished. Windows waits on the thread handle, not affected. To
+report to FPC.
 These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
-`fpc-unicodertl.patch` has the three fixes, against the FPC commit of the Dockerfile: `patch -p1 <
+`fpc-unicodertl.patch` has the five fixes, against the FPC commit of the Dockerfile: `patch -p1 <
 fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL packages (the Dockerfile does).
 
 ## Building MARS
