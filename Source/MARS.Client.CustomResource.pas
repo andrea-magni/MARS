@@ -143,6 +143,10 @@ type
     procedure DoApplicationChanged; virtual;
     procedure CompleteAsync(const AResource: TMARSClientCustomResource;
       const ACompletionHandler: TProc<TMARSClientCustomResource>; const ASynchronize: Boolean);
+    // runs the success handler of a request: what it raises is returned (to be raised again after the
+    // error handling of the request), not taken for a failed request (#384)
+    class function RunSuccessHandler(const AAfterExecute: TMARSClientResponseProc;
+      const AResponse: TStream): TObject;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -258,6 +262,19 @@ var
   // replace (and free) its status at the same time (#386)
   GAsyncStatusLock: System.SyncObjs.TCriticalSection;
 
+// AError raised by the main thread, from its queue. A procedure, not an anonymous method in the
+// "except" block, which FPC cannot parse. Delphi hands it to ApplicationHandleException (the
+// application's error handling of VCL and FMX), FPC raises it from CheckSynchronize
+procedure RaiseOnMainThread(const AError: TObject);
+begin
+  TThread.Queue(nil
+    , procedure
+      begin
+        raise AError;
+      end
+  );
+end;
+
 { TMARSClientCustomResource }
 
 procedure TMARSClientCustomResource.AfterDELETE;
@@ -367,29 +384,47 @@ end;
 procedure TMARSClientCustomResource.CompleteAsync(const AResource: TMARSClientCustomResource;
   const ACompletionHandler: TProc<TMARSClientCustomResource>; const ASynchronize: Boolean);
 begin
-  if ASynchronize and Assigned(ACompletionHandler) then
-    TThread.Synchronize(nil
-      , procedure
-        begin
-          GAsyncStatusLock.Enter;
-          try
-            CloneStatus(AResource);
-          finally
-            GAsyncStatusLock.Leave;
-          end;
-          ACompletionHandler(AResource);
-        end
-    )
-  else
-  begin
-    GAsyncStatusLock.Enter;
-    try
-      CloneStatus(AResource);
-    finally
-      GAsyncStatusLock.Leave;
+  try
+    if ASynchronize and Assigned(ACompletionHandler) then
+      TThread.Synchronize(nil
+        , procedure
+          begin
+            GAsyncStatusLock.Enter;
+            try
+              CloneStatus(AResource);
+            finally
+              GAsyncStatusLock.Leave;
+            end;
+            ACompletionHandler(AResource);
+          end
+      )
+    else
+    begin
+      GAsyncStatusLock.Enter;
+      try
+        CloneStatus(AResource);
+      finally
+        GAsyncStatusLock.Leave;
+      end;
+      if Assigned(ACompletionHandler) then
+        ACompletionHandler(AResource);
     end;
-    if Assigned(ACompletionHandler) then
-      ACompletionHandler(AResource);
+  except
+    // the completion handler's exception (#384): not a failed request, and not lost in the task either:
+    // raised again on the main thread, as any other error of the application
+    RaiseOnMainThread(TObject(AcquireExceptionObject)); // a Pointer on FPC
+  end;
+end;
+
+class function TMARSClientCustomResource.RunSuccessHandler(const AAfterExecute: TMARSClientResponseProc;
+  const AResponse: TStream): TObject;
+begin
+  Result := nil;
+  if Assigned(AAfterExecute) then
+  try
+    AAfterExecute(AResponse);
+  except
+    Result := TObject(AcquireExceptionObject); // a Pointer on FPC
   end;
 end;
 
@@ -503,9 +538,11 @@ end;
 procedure TMARSClientCustomResource.DELETE(const ABeforeExecute: TProc<TMemoryStream>;
   const AAfterExecute: TMARSClientResponseProc; const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LContent: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     LContent := TMemoryStream.Create;
     try
@@ -520,8 +557,7 @@ begin
 
         AfterDELETE(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -537,6 +573,9 @@ begin
         DoError(E, TMARSHttpVerb.Delete, CallIfAssigned(AAfterExecute));
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.DELETEAsync(
@@ -644,8 +683,10 @@ procedure TMARSClientCustomResource.GET(const ABeforeExecute: TMARSCLientProc;
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     BeforeGET();
 
@@ -658,8 +699,7 @@ begin
 
       AfterGET(LResponseStream);
 
-      if Assigned(AAfterExecute) then
-        AAfterExecute(LResponseStream);
+      LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
     finally
       LResponseStream.Free;
     end;
@@ -672,6 +712,9 @@ begin
         DoError(E, TMARSHttpVerb.Get, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 
@@ -790,9 +833,11 @@ procedure TMARSClientCustomResource.PATCH(
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LContent: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     LContent := TMemoryStream.Create;
     try
@@ -807,8 +852,7 @@ begin
 
         AfterPATCH(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -824,6 +868,9 @@ begin
         DoError(E, TMARSHttpVerb.Patch, CallIfAssigned(AAfterExecute));
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.QUERY(
@@ -831,9 +878,11 @@ procedure TMARSClientCustomResource.QUERY(
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LContent: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     LContent := TMemoryStream.Create;
     try
@@ -848,8 +897,7 @@ begin
 
         AfterQUERY(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -865,16 +913,21 @@ begin
         DoError(E, TMARSHttpVerb.Query, CallIfAssigned(AAfterExecute));
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.POST(const ABody: TStream;
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LBody: TStream;
   LOwnsBody: Boolean;
 begin
+  LHandlerError := nil;
   try
     LOwnsBody := False;
     if Assigned(ABody) then
@@ -892,8 +945,7 @@ begin
 
         AfterPOST(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -910,6 +962,9 @@ begin
         DoError(E, TMARSHttpVerb.Post, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.PATCHAsync(
@@ -1067,9 +1122,11 @@ procedure TMARSClientCustomResource.POST(
   const AAfterExecute: TMARSClientResponseProc;
   const AOnException: TMARSClientExecptionProc);
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LContent: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     LContent := TMemoryStream.Create;
     try
@@ -1084,8 +1141,7 @@ begin
 
         AfterPOST(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -1101,6 +1157,9 @@ begin
         DoError(E, TMARSHttpVerb.Post, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.POSTAsync(
@@ -1184,9 +1243,11 @@ procedure TMARSClientCustomResource.PUT(const ABeforeExecute: TProc<TMemoryStrea
   const AOnException: TMARSClientExecptionProc = nil
 );
 var
+  LHandlerError: TObject;
   LResponseStream: TMemoryStream;
   LContent: TMemoryStream;
 begin
+  LHandlerError := nil;
   try
     LContent := TMemoryStream.Create;
     try
@@ -1201,8 +1262,7 @@ begin
 
         AfterPUT(LResponseStream);
 
-        if Assigned(AAfterExecute) then
-          AAfterExecute(LResponseStream);
+        LHandlerError := RunSuccessHandler(AAfterExecute, LResponseStream);
       finally
         LResponseStream.Free;
       end;
@@ -1218,6 +1278,9 @@ begin
         DoError(E, TMARSHttpVerb.Put, AAfterExecute);
     end;
   end;
+  // the success handler's exception: the caller's, not a failed request (#384)
+  if Assigned(LHandlerError) then
+    raise LHandlerError;
 end;
 
 procedure TMARSClientCustomResource.PUTAsync(
