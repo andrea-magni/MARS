@@ -58,6 +58,11 @@ type
     // client log tests
     [POST, Path('login'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
     function Login([BodyParam] const AData: TLoginData): TLoginResult;
+    // arrays of records (POST<R> and PUT<R> of TMARSClientResourceJSON with a TArray<R>)
+    [POST, Path('logins'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function Logins([BodyParam] const AData: TArray<TLoginData>): TArray<TLoginResult>;
+    [PUT, Path('logins'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function PutLogins([BodyParam] const AData: TArray<TLoginData>): TArray<TLoginResult>;
 
     [GET, Path('notfound'), Produces(TMediaType.TEXT_PLAIN)]
     function GetNotFound: string;
@@ -156,6 +161,20 @@ function TTestResource.Login(const AData: TLoginData): TLoginResult;
 begin
   Result.name := AData.username;
   Result.Token := 'server-issued-token';
+end;
+
+function TTestResource.Logins(const AData: TArray<TLoginData>): TArray<TLoginResult>;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(AData));
+  for LIndex := 0 to High(AData) do
+    Result[LIndex] := Login(AData[LIndex]);
+end;
+
+function TTestResource.PutLogins(const AData: TArray<TLoginData>): TArray<TLoginResult>;
+begin
+  Result := Logins(AData);
 end;
 
 function TTestResource.GetNotFound: string;

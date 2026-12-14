@@ -58,6 +58,9 @@ type
     // a form with every client, POST and PUT, values to encode
     [Test]
     procedure FormPOSTAndPUT;
+    // the overloads of POST<R> and PUT<R> for an array of records, synchronous and asynchronous
+    [Test]
+    procedure ArrayOfRecordsPOSTAndPUT;
   end;
 
   [TestFixture('Client Async')]
@@ -188,6 +191,42 @@ begin
   LData.username := 'sync';
   FRequest.POST<TLoginData>(LData);
   Assert.AreEqual('sync', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+end;
+
+procedure TAsyncClientTestBase<C>.ArrayOfRecordsPOSTAndPUT;
+var
+  LData: TArray<TLoginData>;
+  LResult: TArray<TLoginResult>;
+begin
+  FRequest.Resource := 'test/logins';
+  FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
+  FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
+  SetLength(LData, 2);
+  LData[0].username := 'first';
+  LData[1].username := 'second';
+
+  FRequest.POST<TLoginData>(LData);
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual('first', LResult[0].name);
+  Assert.AreEqual('second', LResult[1].name);
+
+  LData[1].username := 'put';
+  FRequest.PUT<TLoginData>(LData);
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual('put', LResult[1].name);
+
+  LData[0].username := 'async';
+  Wait(
+    procedure
+    begin
+      FRequest.POSTAsync<TLoginData>(LData, nil, Completed(), Failed());
+    end
+  );
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual('async', LResult[0].name);
 end;
 
 procedure TAsyncClientTestBase<C>.NotSynchronized;
