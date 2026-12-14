@@ -181,10 +181,12 @@ type
   function IsObjectListOfT(const AType: TRttiType): Boolean; overload;
   function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
 {$IFDEF FPC}
-  // Free Pascal: the pairs (key, value) of a TDictionary<string, V>, TObjectDictionary<string, V> or
-  // TList<TPair<string, V>>. The FPC collections have no RTTI for their methods: a typecast to the
-  // specialization of V, for V string, Integer, Int64, Double, Boolean or TObject (any class in a
-  // TObjectDictionary or a list of pairs); raises ENotSupportedException for the others
+  // Free Pascal: the pairs (key, value) of a TDictionary<K, V>, TObjectDictionary<K, V> or
+  // TList<TPair<K, V>>. The FPC collections have no RTTI for their methods: their items are read through
+  // the RTTI of their fields, which the unit specializing the collection has with {$I MARS.FPC.RTTI.inc}
+  // (any K and V). Without it, a typecast to the specialization: K string and V string, Integer, Int64,
+  // Double, Boolean or TObject (any class in a TObjectDictionary or a list of pairs); ENotSupportedException
+  // for the others
   procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
 {$ENDIF}
 
@@ -316,6 +318,69 @@ begin
   end;
 end;
 
+// the items of the collection through the RTTI of its fields: FItems (and FLength) of TList<TPair<K, V>>,
+// FItems of the open addressing of TDictionary<K, V> (an item is in use when the sign bit of its Hash is set).
+// False when the fields have no RTTI (the unit specializing the collection has no MARS.FPC.RTTI.inc)
+function EnumeratePairsByFields(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>): Boolean;
+var
+  LContext: TRttiContext;
+  LType, LItemType, LPairType: TRttiType;
+  LItemsField, LLengthField, LHashField, LPairField, LKeyField, LValueField: TRttiField;
+  LItems, LItem, LPair, LKey, LValue: TValue;
+  LIndex, LCount: Int64;
+begin
+  Result := False;
+  LContext := TRttiContext.Create;
+  LType := LContext.GetType(ACollection.ClassType);
+  LItemsField := LType.GetField('FItems');
+  if not Assigned(LItemsField) or not (LItemsField.FieldType is TRttiDynamicArrayType) then
+    Exit;
+  LItemType := TRttiDynamicArrayType(LItemsField.FieldType).ElementType;
+  if not Assigned(LItemType) then
+    Exit;
+  LLengthField := LType.GetField('FLength');
+  LHashField := nil;
+  LPairField := nil;
+  if Assigned(LLengthField) then // a list: its items are the pairs
+    LPairType := LItemType
+  else
+  begin
+    LHashField := LItemType.GetField('Hash');
+    LPairField := LItemType.GetField('Pair');
+    if not Assigned(LHashField) or not Assigned(LPairField) then
+      Exit;
+    LPairType := LPairField.FieldType;
+  end;
+  if not Assigned(LPairType) then
+    Exit;
+  LKeyField := LPairType.GetField('Key');
+  LValueField := LPairType.GetField('Value');
+  if not Assigned(LKeyField) or not Assigned(LValueField) then
+    Exit;
+
+  LItems := LItemsField.GetValue(ACollection);
+  if Assigned(LLengthField) then
+    LCount := LLengthField.GetValue(ACollection).AsOrdinal
+  else
+    LCount := LItems.GetArrayLength;
+  for LIndex := 0 to LCount - 1 do
+  begin
+    LItem := LItems.GetArrayElement(LIndex);
+    if Assigned(LPairField) then
+    begin
+      if LHashField.GetValue(LItem.GetReferenceToRawData).AsOrdinal and $80000000 = 0 then
+        Continue;
+      LPair := LPairField.GetValue(LItem.GetReferenceToRawData);
+    end
+    else
+      LPair := LItem;
+    LKey := LKeyField.GetValue(LPair.GetReferenceToRawData);
+    LValue := LValueField.GetValue(LPair.GetReferenceToRawData);
+    ADoSomething(LKey, LValue);
+  end;
+  Result := True;
+end;
+
 procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
 const
   STRING_KEY = 'System.UnicodeString,';
@@ -323,6 +388,9 @@ var
   LName, LValueType: string;
   LIsList: Boolean;
 begin
+  if EnumeratePairsByFields(ACollection, ADoSomething) then
+    Exit;
+
   LName := ACollection.ClassName;
   // TDictionary<System.UnicodeString,System.LongInt>, TList<Unit.TPair<System.UnicodeString,System.LongInt>>
   LIsList := LName.StartsWith('TList<');
@@ -344,13 +412,12 @@ begin
   else if LValueType = 'System.Boolean' then
     if LIsList then EnumerateListOfPairOf<Boolean>(ACollection, ADoSomething) else EnumerateDictionaryOf<Boolean>(ACollection, ADoSomething)
   else if (LValueType = 'System.TObject') or LIsList then
-    // shortcut: the values of a list of pairs of another type are read as objects (TSchema.properties of
-    // OpenAPI): a record there would be misread; a type of its own needs a specialization here
+    // without the RTTI of the fields, the values of a list of pairs of another type are read as objects
+    // (as the classes they usually are): a record there would be misread
     if LIsList then EnumerateListOfPairOf<TObject>(ACollection, ADoSomething) else EnumerateDictionaryOf<TObject>(ACollection, ADoSomething)
   else
-    // shortcut: a TDictionary of another value type (a record, or a class: use TObjectDictionary) needs a
-    // specialization of its own here
-    raise ENotSupportedException.Create('Free Pascal: the values of ' + LName + ' cannot be enumerated');
+    raise ENotSupportedException.Create('Free Pascal: the values of ' + LName + ' cannot be enumerated: '
+      + '{$I MARS.FPC.RTTI.inc} after the uses clause of the unit that names this collection type');
 end;
 {$ENDIF}
 

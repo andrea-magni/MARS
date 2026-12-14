@@ -13,6 +13,17 @@ uses
 {$I MARS.FPC.RTTI.inc}
 
 type
+  // values of dictionaries and lists of pairs (DictionaryAndPairsOfRecordsAndObjects)
+  TPairValueRecord = record
+    Name: string;
+    Count: Integer;
+  end;
+
+  TPairValueObject = class
+  public
+    Name: string;
+  end;
+
   [TestFixture('URL')]
   TMARSCoreTest = class(TObject)
   private
@@ -64,6 +75,7 @@ type
     [Test] procedure EmptyDictionaryKey;
     // dictionaries and lists of pairs keyed by strings, with scalar values (FPC: see EnumeratePairsOfString)
     [Test] procedure DictionaryAndPairsOfScalars;
+    [Test] procedure DictionaryAndPairsOfRecordsAndObjects;
     // #127: booleans read by their value, whatever the class of the TJSONBool
     [Test] procedure ReadBooleans;
   end;
@@ -667,6 +679,65 @@ begin
     LBooleans.Free;
     LDoubles.Free;
     LIntegers.Free;
+  end;
+end;
+
+procedure TMARSRecordToJSONTest.DictionaryAndPairsOfRecordsAndObjects;
+var
+  LRecords: TDictionary<string, TPairValueRecord>;
+  LObjects: TObjectDictionary<string, TPairValueObject>;
+  LPlainObjects: TDictionary<string, TPairValueObject>;
+  LRecordPairs: TList<TPair<string, TPairValueRecord>>;
+  LRecord: TPairValueRecord;
+  LObject: TPairValueObject;
+  LJSON: TJSONObject;
+begin
+  LRecords := TDictionary<string, TPairValueRecord>.Create;
+  LObjects := TObjectDictionary<string, TPairValueObject>.Create([doOwnsValues]);
+  LPlainObjects := TDictionary<string, TPairValueObject>.Create;
+  LRecordPairs := TList<TPair<string, TPairValueRecord>>.Create;
+  try
+    LRecord.Name := 'first';
+    LRecord.Count := 1;
+    LRecords.Add('a', LRecord);
+    LRecordPairs.Add(TPair<string, TPairValueRecord>.Create('a', LRecord));
+    LRecord.Name := 'second';
+    LRecord.Count := 2;
+    LRecordPairs.Add(TPair<string, TPairValueRecord>.Create('b', LRecord));
+    LObject := TPairValueObject.Create;
+    LObject.Name := 'object';
+    LObjects.Add('o', LObject);
+    LPlainObjects.Add('p', LObject);
+
+    LJSON := TJSONObject.DictionaryToJSON(LRecords);
+    try
+      Assert.AreEqual('{"a":{"Name":"first","Count":1}}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+    LJSON := TJSONObject.ObjectToJSON(LRecordPairs);
+    try
+      Assert.AreEqual('{"a":{"Name":"first","Count":1},"b":{"Name":"second","Count":2}}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+    LJSON := TJSONObject.DictionaryToJSON(LObjects);
+    try
+      Assert.AreEqual('{"o":{"Name":"object"}}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+    LJSON := TJSONObject.DictionaryToJSON(LPlainObjects);
+    try
+      Assert.AreEqual('{"p":{"Name":"object"}}', LJSON.ToJSON);
+    finally
+      LJSON.Free;
+    end;
+  finally
+    LRecordPairs.Free;
+    LPlainObjects.Free;
+    LObjects.Free;
+    LRecords.Free;
   end;
 end;
 

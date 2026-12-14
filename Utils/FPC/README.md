@@ -302,13 +302,15 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi), the injection of
    `IMARSResponse` (status, header, cookie), `[FormParams]` records (urlencoded, multipart with a `TFormParamFile`
    field), `[EngineParam]`, `[ApplicationParam]` and their `...ParamFunc` included.
-3. **The shortcuts in the code** (search for `shortcut:`): done but for two.
+3. **The shortcuts in the code** (search for `shortcut:`): done but for one.
    - Types named by string in metadata attributes: FPC has no `TRttiContext.FindType`; `RegisterMetaType` of
      `MARS.Metadata.Attributes` registers them (`TCredentials` of the token resource is), and helps Delphi
      too with the types the linker leaves out.
-   - Dictionaries and lists of pairs keyed by strings: `EnumeratePairsOfString` of `MARS.Rtti.Utils` reads
-     string, Integer, Int64, Double, Boolean and object values. Left: a `TDictionary` of records or of a class
-     (use `TObjectDictionary`), records in a list of pairs (read as objects).
+   - Dictionaries and lists of pairs (`TDictionary<K, V>`, `TObjectDictionary<K, V>`, `TList<TPair<K, V>>`):
+     `EnumeratePairsOfString` of `MARS.Rtti.Utils` reads their items through the RTTI of their fields, any key and
+     value type (records and classes included), when the unit naming the collection type has
+     `{$I MARS.FPC.RTTI.inc}` (FPC generates the specialization, and its RTTI, there). Without it: string keys and
+     string, Integer, Int64, Double, Boolean or object values only.
    - Left: on Linux, `prepare.py` leaves out the SHA-512 and CRC32C static objects of mORMot (the Pascal code
      instead: slower, not wrong); getting them back means downloading `mormot2static`.
    - The shortcuts of the client (item 5) and of the native server (item 4) belong to those items.
