@@ -58,6 +58,7 @@ begin
   inherited Create;
   FTypeTClass := AClass;
   FRttiType := TRttiContext.Create.GetType(FTypeTClass);
+  TRttiHelper.ResolveAttributes(FRttiType); // before concurrent requests read them (FPC)
   FMethods := FRttiType.GetMethods;
   FAttributes := FRttiType.GetAllAttributes(True);
   FPath := APath;

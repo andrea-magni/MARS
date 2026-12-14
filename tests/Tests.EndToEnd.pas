@@ -51,6 +51,9 @@ type
     [Test] procedure ServerSentEventsKeepAlive;
     [Test] procedure ServerSentEventsClient;
     {$IFEND}
+    // the first requests to a resource, all at the same time: the RTTI of its methods and of the
+    // record it returns is read by all of them at once (FPC resolves attributes without a lock)
+    [Test] procedure FirstRequestsAtTheSameTime;
   end;
 
 {$IFNDEF FPC}
@@ -124,6 +127,25 @@ type
 
   // the XML DOM: of fcl-xml under FPC (an object, freed by MARS), Xml.XMLIntf under Delphi
   TE2EXML = {$IFDEF FPC}TXMLDocument{$ELSE}IXMLDocument{$ENDIF};
+
+  TE2EColdItem = record
+    [JSONName('the_name')] Name: string;
+    Count: Integer;
+  end;
+
+  // called only by FirstRequestsAtTheSameTime: nothing reads its RTTI before
+  [Path('cold')]
+  TE2EColdResource = class
+  public
+    [GET, Path('m1'), Produces(TMediaType.TEXT_PLAIN)] function M1: string;
+    [GET, Path('m2'), Produces(TMediaType.TEXT_PLAIN)] function M2: string;
+    [GET, Path('m3'), Produces(TMediaType.TEXT_PLAIN)] function M3: string;
+    [GET, Path('m4'), Produces(TMediaType.TEXT_PLAIN)] function M4: string;
+    [GET, Path('m5'), Produces(TMediaType.TEXT_PLAIN)] function M5: string;
+    [GET, Path('m6'), Produces(TMediaType.TEXT_PLAIN)] function M6: string;
+    [GET, Path('item/{n}'), Produces(TMediaType.APPLICATION_JSON)]
+    function Item([PathParam('n')] const AN: Integer): TE2EColdItem;
+  end;
 
   [Path('e2e')]
   TE2EResource = class
@@ -357,7 +379,90 @@ begin
   end;
 end;
 
+{ TE2EColdResource }
+
+function TE2EColdResource.M1: string; begin Result := '1'; end;
+function TE2EColdResource.M2: string; begin Result := '2'; end;
+function TE2EColdResource.M3: string; begin Result := '3'; end;
+function TE2EColdResource.M4: string; begin Result := '4'; end;
+function TE2EColdResource.M5: string; begin Result := '5'; end;
+function TE2EColdResource.M6: string; begin Result := '6'; end;
+
+function TE2EColdResource.Item(const AN: Integer): TE2EColdItem;
+begin
+  Result.Name := 'item';
+  Result.Count := AN;
+end;
+
+type
+  // one request to cold/item, when Go turns True
+  TColdCaller = class(TThread)
+  private
+    FTest: TMARSEndToEndTest;
+    FIndex: Integer;
+    FResult: string;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const ATest: TMARSEndToEndTest; const AIndex: Integer);
+  end;
+
+var
+  Go: Boolean = False;
+  ColdCalled: Boolean = False;
+
+constructor TColdCaller.Create(const ATest: TMARSEndToEndTest; const AIndex: Integer);
+begin
+  FTest := ATest;
+  FIndex := AIndex;
+  inherited Create(False);
+end;
+
+procedure TColdCaller.Execute;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  while not Go do
+    TThread.Yield;
+  try
+    LContent := FTest.Call('GET', 'cold/item/' + IntToStr(FIndex), LStatus);
+    FResult := IntToStr(LStatus) + ' ' + LContent;
+  except
+    on E: Exception do
+      FResult := E.ClassName + ': ' + E.Message;
+  end;
+end;
+
 { TMARSEndToEndTest }
+
+procedure TMARSEndToEndTest.FirstRequestsAtTheSameTime;
+const
+  THREADS = 32;
+var
+  LThreads: array of TColdCaller;
+  LIndex: Integer;
+  LErrors: string;
+begin
+  if ColdCalled then // the native server under Delphi runs the fixture again: no more first requests
+    Exit;
+  ColdCalled := True;
+  Go := False;
+  SetLength(LThreads, THREADS);
+  for LIndex := 0 to THREADS - 1 do
+    LThreads[LIndex] := TColdCaller.Create(Self, LIndex);
+  Sleep(100); // every thread waiting
+  Go := True;
+  LErrors := '';
+  for LIndex := 0 to THREADS - 1 do
+  begin
+    LThreads[LIndex].WaitFor;
+    if LThreads[LIndex].FResult <> Format('200 {"the_name":"item","Count":%d}', [LIndex]) then
+      LErrors := LErrors + LThreads[LIndex].FResult + sLineBreak;
+    LThreads[LIndex].Free;
+  end;
+  Assert.AreEqual('', LErrors);
+end;
 
 function TMARSEndToEndTest.CreateServer: TIdCustomHTTPServer;
 begin
@@ -380,7 +485,7 @@ begin
   FEngine.Port := PORT;
   FEngine.PortSSL := 0;
   with FEngine.AddApplication('DefaultApp', '/default'
-    , ['Tests.EndToEnd.TE2EResource', 'Tests.EndToEnd.TE2ETokenResource']).Parameters do
+    , ['Tests.EndToEnd.TE2EResource', 'Tests.EndToEnd.TE2ETokenResource', 'Tests.EndToEnd.TE2EColdResource']).Parameters do
   begin
     Values['JWT.Secret'] := SECRET;
     Values['Greeting'] := 'hello';
@@ -757,5 +862,6 @@ initialization
   {$IFNDEF FPC}TDUnitX.RegisterTestFixture(TMARSEndToEndNativeTest);{$ENDIF}
   MARSRegister(TE2EResource);
   MARSRegister(TE2ETokenResource);
+  MARSRegister(TE2EColdResource);
 
 end.

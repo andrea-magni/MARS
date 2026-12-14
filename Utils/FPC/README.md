@@ -196,7 +196,8 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 - Write the RTL unit names in full in the uses clauses (`System.Rtti`, not `Rtti`).
   On Linux, with the case of the FPC unit files (`Data.Db`, not `Data.DB`).
 - Include `{$I MARS.FPC.RTTI.inc}` after the uses clause of a unit whose private fields are read through RTTI
-  (injection), and set `GlobalUsePublishedOnly := False` at startup.
+  (injection). `MARS.FPC.Compat` sets `GlobalUsePublishedOnly := False` in its initialization: before the units that
+  register resources, so that one RTTI pool serves both the registration and the requests.
 - On Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString` (threads and string
   conversions); FPC defines `UNIX`, not `POSIX`.
 - No inline variables or constants; no generic methods holding anonymous methods (use a method of a generic class).
@@ -242,7 +243,11 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 - `WinApi.Windows` of FPC is the ANSI API: call the `W` functions by name (`GetShortPathNameW`).
 - No multiline strings (`'''`: write lines joined with `sLineBreak`); `TStreamWriter` is in `Fcl.Streams.Extra`; a generic in the interface cannot call
   a routine declared in the implementation only.
-- Worked around in MARS, bugs of FPC to report: `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
+- Worked around in MARS, bugs of FPC to report: `TRttiInstanceMethod` and `TRttiField` mark their attributes
+  resolved before reading them, without a lock (`rtti.pp`): the first requests to a resource, at the same time,
+  found no `[GET]`/`[Path]` (404), lost `[JSONName]` or crashed. `TRttiHelper.ResolveAttributes` reads them under a
+  lock when a resource or a route is registered (the resource, its methods, the types they reach);
+  `Tests.EndToEnd.FirstRequestsAtTheSameTime` checks it. `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
   JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
   `MARS.Core.JSON` replaces it, so a unit calling it uses `MARS.Core.JSON`. `TRttiMethod.Invoke` does not dispatch
   a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `Dispatched` in

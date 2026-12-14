@@ -27,11 +27,16 @@ implementation
 
 uses
   // TMonitor of FPC needs an implementation installed: without it TMonitor.Enter calls nil
-  System.MonitorSupport;
+  System.MonitorSupport
+, System.Rtti;
 
 initialization
   // AnsiString in UTF-8, as mORMot (the JWT of MARS) and Lazarus set it: parts of the FPC RTL go through
   // AnsiString (GetValue<string> of System.JSON), which in the Windows code page would lose non-ASCII text
   SetMultiByteConversionCodePage(CP_UTF8);
+  // RTTI of public members too (injection, resources), before the initialization sections that register
+  // resources read it: FPC keeps one RTTI pool per value, and attributes resolved in one (at registration)
+  // stay unresolved in the other, which the requests would use
+  GlobalUsePublishedOnly := False;
 
 end.

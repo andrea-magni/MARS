@@ -114,6 +114,13 @@ type
     class function ForEachFieldWithAttribute<T: TCustomAttribute>(AInstance: TObject; const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer; overload;
     class function ForEachField(AInstance: TObject; const ADoSomething: TFunc<TRttiField, Boolean>): Integer;
 
+    // FPC resolves the attributes of methods and fields on first use without a lock (TRttiInstanceMethod
+    // and TRttiField mark them resolved before reading them): concurrent first requests saw none (404,
+    // [JSONName] lost) or crashed. Reads them once, under a lock, for the type, its methods and their
+    // parameters (AWithMethods) and, following the types of parameters, results, fields, properties and
+    // array elements, for what it reaches. Delphi: nothing to do
+    class procedure ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean = True);
+
     class function FindParameterLessConstructor(const AClass: TClass): TRttiMethod; overload;
     class function FindParameterLessConstructor(const AType: TRttiType): TRttiMethod; overload;
 
@@ -182,7 +189,75 @@ implementation
 uses
     System.StrUtils, System.DateUtils, System.Generics.Collections, System.Variants
   , MARS.Core.Utils
+{$IFDEF FPC}
+  , System.SyncObjs
+{$ENDIF}
 ;
+
+{$IFDEF FPC}
+var
+  ResolvedLock: TCriticalSection;
+  ResolvedTypes: TDictionary<PTypeInfo, Boolean>;
+
+procedure ResolveTypeAttributes(const AType: TRttiType; const AWithMethods: Boolean);
+var
+  LMethod: TRttiMethod;
+  LParameter: TRttiParameter;
+  LField: TRttiField;
+  LProperty: TRttiProperty;
+  LWithMethods: Boolean;
+begin
+  // the value: whether the methods were read too (a type reached as a field, then registered as a resource)
+  if not Assigned(AType)
+    or (ResolvedTypes.TryGetValue(AType.Handle, LWithMethods) and (LWithMethods or not AWithMethods)) then
+    Exit;
+  ResolvedTypes.AddOrSetValue(AType.Handle, AWithMethods);
+  try
+    AType.GetAttributes;
+    if AType is TRttiDynamicArrayType then
+      ResolveTypeAttributes(TRttiDynamicArrayType(AType).ElementType, False)
+    else if AType is TRttiArrayType then
+      ResolveTypeAttributes(TRttiArrayType(AType).ElementType, False);
+    if not (AType.IsRecord or AType.IsInstance) then
+      Exit;
+    if AWithMethods then
+      for LMethod in AType.GetMethods do
+      begin
+        LMethod.GetAttributes;
+        for LParameter in LMethod.GetParameters do
+        begin
+          LParameter.GetAttributes;
+          ResolveTypeAttributes(LParameter.ParamType, False);
+        end;
+        ResolveTypeAttributes(LMethod.ReturnType, False);
+      end;
+    for LField in AType.GetFields do
+    begin
+      LField.GetAttributes;
+      ResolveTypeAttributes(LField.FieldType, False);
+    end;
+    for LProperty in AType.GetProperties do
+    begin
+      LProperty.GetAttributes;
+      ResolveTypeAttributes(LProperty.PropertyType, False);
+    end;
+  except
+    // a type with incomplete RTTI: what could be read is read
+  end;
+end;
+{$ENDIF}
+
+class procedure TRttiHelper.ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean);
+begin
+{$IFDEF FPC}
+  ResolvedLock.Enter;
+  try
+    ResolveTypeAttributes(AType, AWithMethods);
+  finally
+    ResolvedLock.Leave;
+  end;
+{$ENDIF}
+end;
 
 {$IFDEF FPC}
 // the key and the value in variables: FPC on aarch64 passed an empty value along with an empty key when
@@ -1670,5 +1745,15 @@ begin
     end;
   end;
 end;
+
+{$IFDEF FPC}
+initialization
+  ResolvedLock := TCriticalSection.Create;
+  ResolvedTypes := TDictionary<PTypeInfo, Boolean>.Create;
+
+finalization
+  FreeAndNil(ResolvedTypes);
+  FreeAndNil(ResolvedLock);
+{$ENDIF}
 
 end.

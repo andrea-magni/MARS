@@ -901,6 +901,11 @@ begin
   FTemplate := CombineRoutePath(ARouter.FullPath, APath);
   FResultType := AResultType;
   FBodyType := ABodyType;
+  // the types serialized by the route, before concurrent requests read their RTTI (FPC)
+  if Assigned(AResultType) then
+    TRttiHelper.ResolveAttributes(TRttiContext.Create.GetType(AResultType), False);
+  if Assigned(ABodyType) then
+    TRttiHelper.ResolveAttributes(TRttiContext.Create.GetType(ABodyType), False);
   FBodyRequired := True;
   FInvoker := AInvoker;
   FName := FHttpMethod + ' ' + FTemplate;

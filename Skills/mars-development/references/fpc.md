@@ -28,7 +28,7 @@ On Linux the quickest way is Docker: `docker build -f Utils/FPC/Dockerfile -t ma
 ## Writing code that builds with both
 
 - RTL unit names in full in the uses clauses (`System.Rtti`, not `Rtti`; on Linux with the case of the FPC files: `Data.Db`). A short name loads a second copy of the unit whose types do not match.
-- `{$I MARS.FPC.RTTI.inc}` after the uses clause of a unit whose fields are injected (`[Context]`) or whose methods are found through RTTI (resources, test fixtures); set `GlobalUsePublishedOnly := False` at startup.
+- `{$I MARS.FPC.RTTI.inc}` after the uses clause of a unit whose fields are injected (`[Context]`) or whose methods are found through RTTI (resources, test fixtures). `MARS.FPC.Compat` sets `GlobalUsePublishedOnly := False` for you.
 - On Linux the program's uses clause starts with `UnixApi.CThreads, UnixApi.CWString`; FPC defines `UNIX`, not `POSIX`.
 - No inline variables or constants, no multiline strings (`'''`), no generic methods holding anonymous methods, no `record` constraint on generics.
 - Types named by string in metadata attributes need `RegisterMetaType` (`MARS.Metadata.Attributes`): FPC has no `TRttiContext.FindType`.
