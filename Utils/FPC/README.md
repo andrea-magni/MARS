@@ -207,11 +207,17 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
   after `MARS.FPC.Compat`: use `MARS.FPC.Compat` after it, or declare `TProc = MARS.FPC.Compat.TProc` there.
 - An anonymous method cannot be an argument inside an `on E: Exception do` handler (a parse error): build it in a
   function.
-- Generic methods: no `record` constraint (overloads for `R` and `TArray<R>` then clash: one of them needs a name
-  of its own), no specialization of an overloaded or generic method passed as a method reference.
+- Generic methods: no `record` constraint with a parameter of type `R` (the implementation "doesn't match" the
+  header, and cannot repeat the constraint): `R{$IFNDEF FPC}: record{$ENDIF}`; without it the overloads for `R` and
+  `TArray<R>` work, with the type written (`POST<TRec>(LArray)`). No closure in a generic method specialized from
+  another unit (a method of a generic class instead: `TMARSClientJSONRecordWriter<R>`), no specialization of an
+  overloaded or generic method passed as a method reference.
+- No `TArray.Sort<T>` (and `BinarySearch`, `Contains`): `TArrayHelper<T>.Sort`. A non-generic `TArray` class next
+  to the `TArray<T>` of `System`, as Delphi has, breaks `TArray<X>` in expressions (`IsType<TArray<string>>`,
+  `TArray<X>(A) + B` read the class): the calls stay `{$IFDEF FPC}TArrayHelper<T>.Sort{$ELSE}TArray.Sort<T>{$ENDIF}`.
 - `System.Classes` has no `DefaultAttribute` (`[Default(...)]`), and `System.SyncObjs` must come before units that
   declare their own `TCriticalSection`; `TNetEncoding.URL` has no `EncodeForm` (`URLEncodeForm` of
-  `MARS.Core.Utils`); `System.RegularExpressions` loads the PCRE library (`System.URegexpr` instead).
+  `MARS.Core.Utils`, its FPC body in `MARS.FPC.Utils`); `System.RegularExpressions` loads the PCRE library (`System.URegexpr` instead).
 - A unit with short RTL names may also build and then crash at shutdown: the second copy of `System.Classes`
   finalizes twice.
 - `TValue` differs: `TValue.Empty.AsBoolean` and `TValue.Empty.AsString` raise instead of returning False and
@@ -251,10 +257,10 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
   JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
   `MARS.Core.JSON` replaces it, so a unit calling it uses `MARS.Core.JSON`. `TRttiMethod.Invoke` does not dispatch
   a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `Dispatched` in
-  `MARS.Core.Activation` picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
+  `MARS.Core.Activation` (called by `TMARSActivation.InvokeMethod`) picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
   with the 32-bit `StrToInt` (a `{$IF SIZEOF(Char)=2}` that is never true): `JSONNumberAsInt64` of
   `MARS.Core.JSON`. `THTMLEncoding` copies its UTF-16 entities as bytes (`&` becomes `& a m`): `HTMLEncode` of
-  `MARS.Core.Utils`. `GetValue<string>` of `System.JSON` goes through an `AnsiString` (`CreateTValue` takes a
+  `MARS.Core.Utils` (its FPC body in `MARS.FPC.Utils`). `GetValue<string>` of `System.JSON` goes through an `AnsiString` (`CreateTValue` takes a
   `String` of the AnsiString kind) and the `UnicodeString` overload of `ParseJSONValue` parses its UTF-8 bytes
   without `IsUTF8`: non-ASCII text survives only with the AnsiString code page set to UTF-8, which
   `MARS.FPC.Compat` does at startup (as mORMot does).
@@ -311,20 +317,20 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    pool, as `TMARShttpServerIndy` (the name stays): both derive from `TMARSCustomHttpServerIndy`
    (`MARS.http.Server.Indy.Base`), which holds all of it; multipart/form-data uploads (`TMARSIdRequest`) and server-sent
    events (`TMARSIdEventsStream` in `MARS.Core.ServerSideEvents.MessageBodyWriters`, chunked; under FPC
-   `MARS.Core.ServerSideEvents` declares the `TWebResponseStream` of WebBroker). Delphi gets them on this server
+   `MARS.FPC.WebResponseStream` declares the `TWebResponseStream` of WebBroker, `MARS.Core.ServerSideEvents` names it). Delphi gets them on this server
    too, with the `:keepalive` of an idle stream; `BeforeCommandGet` (its own `TMARSNativeBeforeCommandGetFunc`)
    and `UpTime`. TLS with Indy's OpenSSL IOHandler is tested (`NativeServerWithOpenSSL`) where OpenSSL 1.0.2 is
    next to the program: verified with Delphi Win32; under FPC (Win64, Linux) not yet, no 64-bit 1.0.2 here and
    Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
 5. **Missing pieces:** in the client components (the Indy client
-   builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
-   (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see
+   builds and is tested) the fluent `Sync`/`Async` calls
+   (see the shortcut), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see
    above, client components included; `JSONArrayToDataSet` creates a `TBufDataset` by its class, fcl-db has no RTTI for methods); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
    HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
    RAD Studio 13.1, one thread and one `TFPHTTPClient` per stream, closed by shutting the socket down; unknown fields
    are ignored, as the specification says, where Delphi raises). MCP (no change in behaviour: the RTTI directives, the
-   stdio transport reads its lines itself under FPC, where `TStreamReader` gives AnsiString lines). `ZipStream` and `UnzipStream` (paszlib: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
+   stdio transport reads its lines itself under FPC, where `TStreamReader` gives AnsiString lines). `ZipStream` and `UnzipStream` (paszlib, in `MARS.FPC.Utils`: zlib, raw deflate and gzip as the `WindowBits` of Delphi);
    `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it. XML:
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
