@@ -58,9 +58,6 @@ type
     class var FBeforeInvokeProcs: TArray<TMARSBeforeInvokeProc>;
     class var FAfterInvokeProcs: TArray<TMARSAfterInvokeProc>;
     class var FInvokeErrorProcs: TArray<TMARSInvokeErrorProc>;
-    // AMethod.Invoke, with the override of the class of AInstance under FPC (see Dispatched)
-    class function InvokeMethod(const AMethod: TRttiMethod; const AInstance: TObject;
-      const AArgs: array of TValue): TValue; static;
   protected
     FRttiContext: TRttiContext;
     FConstructorInfo: TMARSConstructorInfo;
@@ -200,33 +197,6 @@ uses
 , MARS.Core.Exceptions, MARS.Core.Utils, MARS.Utils.Parameters, MARS.Utils.JWT, MARS.Rtti.Utils
 , MARS.Core.Injection, MARS.Core.Activation.InjectionService
 ;
-
-{$IFDEF FPC}
-// TRttiMethod.Invoke of FPC does not dispatch a virtual method of an object through its VMT:
-// the code of the declaring class would run. The override of the class of the instance instead
-// (GetMethods lists the methods of a class before those of its ancestors).
-function Dispatched(const AMethod: TRttiMethod; const AInstance: TObject): TRttiMethod;
-var
-  LContext: TRttiContext;
-  LMethod: TRttiMethod;
-begin
-  Result := AMethod;
-  if not Assigned(AInstance) or AMethod.IsStatic or AMethod.IsClassMethod or (AMethod.VirtualIndex < 0)
-    or (AInstance.ClassType = TRttiInstanceType(AMethod.Parent).MetaclassType)
-  then
-    Exit;
-  LContext := TRttiContext.Create;
-  for LMethod in LContext.GetType(AInstance.ClassType).GetMethods do
-    if (LMethod.VirtualIndex = AMethod.VirtualIndex) and SameText(LMethod.Name, AMethod.Name) then
-      Exit(LMethod);
-end;
-{$ENDIF}
-
-class function TMARSActivation.InvokeMethod(const AMethod: TRttiMethod; const AInstance: TObject;
-  const AArgs: array of TValue): TValue;
-begin
-  Result := {$IFDEF FPC}Dispatched(AMethod, AInstance){$ELSE}AMethod{$ENDIF}.Invoke(AInstance, AArgs);
-end;
 
 { TMARSActivation }
 
@@ -690,14 +660,14 @@ begin
       TMARSRouteTable(Application.RouteTable).ExecuteResource(Self,
         procedure
         begin
-          FMethodResult := InvokeMethod(FMethod, FResourceInstance, FMethodArguments);
+          FMethodResult := TRttiHelper.Invoke(FMethod, FResourceInstance, FMethodArguments);
           if LHasMethodResult then
             SerializeMethodResult(LContentType);
         end
       )
     else
     begin
-      FMethodResult := InvokeMethod(FMethod, FResourceInstance, FMethodArguments);
+      FMethodResult := TRttiHelper.Invoke(FMethod, FResourceInstance, FMethodArguments);
       if LHasMethodResult then
         SerializeMethodResult(LContentType);
     end;
@@ -925,7 +895,7 @@ begin
       LReturnValue: TValue;
     begin
       Result := True;
-      LReturnValue := InvokeMethod(AMethod, FResourceInstance, []);
+      LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, []);
       if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         Result := LReturnValue.AsBoolean;
     end
@@ -1308,7 +1278,7 @@ begin
         LReturnValue: TValue;
       begin
         Result := True;
-        LReturnValue := InvokeMethod(AMethod, FResourceInstance, []);
+        LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, []);
         if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         begin
           LResult := LReturnValue.AsBoolean;
@@ -1342,7 +1312,7 @@ begin
         Result := True;
         if TRttiHelper.MethodParametersMatch<Exception>(AMethod) then
         begin
-          LReturnValue := InvokeMethod(AMethod, FResourceInstance, [E]);
+          LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, [E]);
           if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
             Result := LReturnValue.AsBoolean;
         end;

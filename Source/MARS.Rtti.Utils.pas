@@ -120,6 +120,10 @@ type
     // parameters (AWithMethods) and, following the types of parameters, results, fields, properties and
     // array elements, for what it reaches. Delphi: nothing to do
     class procedure ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean = True);
+    // AMethod.Invoke(AInstance, AArgs), running the override of the class of AInstance for a virtual method
+    // (FPC: TRttiMethod.Invoke runs the code of the class declaring AMethod)
+    class function Invoke(const AMethod: TRttiMethod; const AInstance: TObject;
+      const AArgs: array of TValue): TValue; static;
 
     class function FindParameterLessConstructor(const AClass: TClass): TRttiMethod; overload;
     class function FindParameterLessConstructor(const AType: TRttiType): TRttiMethod; overload;
@@ -246,6 +250,30 @@ begin
   end;
 end;
 {$ENDIF}
+
+class function TRttiHelper.Invoke(const AMethod: TRttiMethod; const AInstance: TObject;
+  const AArgs: array of TValue): TValue;
+{$IFDEF FPC}
+var
+  LContext: TRttiContext;
+  LMethod: TRttiMethod;
+{$ENDIF}
+begin
+{$IFDEF FPC}
+  // TRttiMethod.Invoke of FPC does not dispatch a virtual method through the VMT of the instance: the
+  // override of its class instead (GetMethods lists the methods of a class before those of its ancestors)
+  if Assigned(AInstance) and not AMethod.IsStatic and not AMethod.IsClassMethod and (AMethod.VirtualIndex >= 0)
+    and (AInstance.ClassType <> TRttiInstanceType(AMethod.Parent).MetaclassType)
+  then
+  begin
+    LContext := TRttiContext.Create;
+    for LMethod in LContext.GetType(AInstance.ClassType).GetMethods do
+      if (LMethod.VirtualIndex = AMethod.VirtualIndex) and SameText(LMethod.Name, AMethod.Name) then
+        Exit(LMethod.Invoke(AInstance, AArgs));
+  end;
+{$ENDIF}
+  Result := AMethod.Invoke(AInstance, AArgs);
+end;
 
 class procedure TRttiHelper.ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean);
 begin

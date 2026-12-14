@@ -74,6 +74,18 @@ type
     procedure NotATool;
   end;
 
+  // a virtual tool, overridden without attributes: the call runs the override
+  TVirtualToolHost = class
+  public
+    [MCPTool('who', 'Names the class that answers')]
+    function Who: string; virtual;
+  end;
+
+  TOverridingToolHost = class(TVirtualToolHost)
+  public
+    function Who: string; override;
+  end;
+
   [TestFixture('MCP.Stdio')]
   TMCPStdioFixture = class
   public
@@ -129,6 +141,7 @@ type
 
     // tools/call
     [Test] procedure ToolsCall_StringResult_TextContent;
+    [Test] procedure ToolsCall_VirtualToolRunsOverride;
     [Test] procedure ToolsCall_RecordResult_StructuredContent;
     [Test] procedure ToolsCall_CoercesAllArgumentTypes;
     [Test] procedure ToolsCall_MissingArgument_InvalidParams;
@@ -450,6 +463,16 @@ begin
 end;
 
 { TTestToolHost }
+
+function TVirtualToolHost.Who: string;
+begin
+  Result := 'base';
+end;
+
+function TOverridingToolHost.Who: string;
+begin
+  Result := 'override';
+end;
 
 function TTestToolHost.SayHello(const AName: string): string;
 begin
@@ -936,6 +959,39 @@ begin
     AssertErrorCode(LResponse, JSONRPC_INVALID_REQUEST);
   finally
     LResponse.Free;
+  end;
+end;
+
+procedure TMCPDispatcherFixture.ToolsCall_VirtualToolRunsOverride;
+var
+  LHost: TOverridingToolHost;
+  LDispatcher: TMCPDispatcher;
+  LRequest: TJSONValue;
+  LResponse: TJSONObject;
+  LText: string;
+begin
+  LHost := TOverridingToolHost.Create;
+  try
+    LDispatcher := TMCPDispatcher.Create(LHost, 'TestServer', '1.0', '');
+    try
+      LRequest := TJSONObject.ParseJSONValue(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"who","arguments":{}}}');
+      try
+        LResponse := LDispatcher.HandleMessage(LRequest);
+        try
+          Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
+          Assert.AreEqual('override', LText);
+        finally
+          LResponse.Free;
+        end;
+      finally
+        LRequest.Free;
+      end;
+    finally
+      LDispatcher.Free;
+    end;
+  finally
+    LHost.Free;
   end;
 end;
 

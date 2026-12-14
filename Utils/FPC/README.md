@@ -256,8 +256,8 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
   `Tests.EndToEnd.FirstRequestsAtTheSameTime` checks it. `TJSONValue.ParseJSONValue` returns garbage, not nil, for invalid
   JSON (`TJSONParser.Parse` leaves the result unassigned when exceptions are off): `TJSONValueHelper` of
   `MARS.Core.JSON` replaces it, so a unit calling it uses `MARS.Core.JSON`. `TRttiMethod.Invoke` does not dispatch
-  a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `Dispatched` in
-  `MARS.Core.Activation` (called by `TMARSActivation.InvokeMethod`) picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
+  a virtual method of an object through its VMT (a `ToDo` in `rtti.pp`): `TRttiHelper.Invoke` of
+  `MARS.Rtti.Utils` (resources, routes' activation, MCP tools, resources and prompts) picks the override of the class of the instance. `TJSONNumber.GetAsInt64` reads
   with the 32-bit `StrToInt` (a `{$IF SIZEOF(Char)=2}` that is never true): `JSONNumberAsInt64` of
   `MARS.Core.JSON`. `THTMLEncoding` copies its UTF-16 entities as bytes (`&` becomes `& a m`): `HTMLEncode` of
   `MARS.Core.Utils` (its FPC body in `MARS.FPC.Utils`). `GetValue<string>` of `System.JSON` goes through an `AnsiString` (`CreateTValue` takes a

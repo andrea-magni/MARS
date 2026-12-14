@@ -230,7 +230,7 @@ implementation
 
 uses
   System.StrUtils, System.DateUtils, System.NetEncoding
-, MARS.Core.Utils
+, MARS.Core.Utils, MARS.Rtti.Utils
 ;
 
 { EMCPError }
@@ -1224,7 +1224,7 @@ begin
     end;
 
     try
-      LResultValue := LTool.RttiMethod.Invoke(FInstance, LValues);
+      LResultValue := TRttiHelper.Invoke(LTool.RttiMethod, FInstance, LValues);
     except
       on E: Exception do
         Exit(BuildToolError(E.Message)); // tool execution errors go into the result
@@ -1599,7 +1599,7 @@ begin
     end;
   end;
 
-  LResultValue := LInfo.RttiMethod.Invoke(FInstance, LValues);
+  LResultValue := TRttiHelper.Invoke(LInfo.RttiMethod, FInstance, LValues);
   try
     LContents := BuildResourceContents(LInfo, LURI, LResultValue);
   finally
@@ -1750,7 +1750,7 @@ begin
     end;
   end;
 
-  LResultValue := LFound.RttiMethod.Invoke(FInstance, LValues);
+  LResultValue := TRttiHelper.Invoke(LFound.RttiMethod, FInstance, LValues);
   try
     Result := BuildPromptResult(LFound, LResultValue);
   finally
