@@ -35,6 +35,7 @@ uses
 , Tests.Cookies
 , Tests.EndToEnd
 , Tests.IndyIOHandler
+, Tests.Client.FPHttpTLS
 , Tests.MCP
 , Tests.SQLdb
 , Tests.Data

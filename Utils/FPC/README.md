@@ -173,7 +173,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd` and `Tests.IndyIOHandler`, and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler` and `Tests.Client.FPHttpTLS` (FPC only), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
 `ftTimeStampOffset` tests): 534 tests, 533 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
@@ -296,7 +296,7 @@ tool are not values of the request, so set them in the `AOnBeforeOpen` of `Query
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC:** done for what FPC can build: twenty-nine test units (see "Tests"). Not under FPC: the FireDAC
+1. **Tests under FPC:** done for what FPC can build: thirty test units (see "Tests"). Not under FPC: the FireDAC
    and DCS units, `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi), the injection of
@@ -329,7 +329,8 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    (see the shortcut), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see
    above, client components included; `JSONArrayToDataSet` creates a `TBufDataset` by its class, fcl-db has no RTTI for methods); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
-   HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
+   HTTPS tested by `Tests.Client.FPHttpTLS` against an HTTPS server of fcl-web, OpenSSL 3: on Windows
+   `libssl-3-x64.dll` and `libcrypto-3-x64.dll` next to the program, else the test only says so) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
    RAD Studio 13.1, one thread and one `TFPHTTPClient` per stream, closed by shutting the socket down; unknown fields
    are ignored, as the specification says, where Delphi raises). MCP (no change in behaviour: the RTTI directives, the
    stdio transport reads its lines itself under FPC, where `TStreamReader` gives AnsiString lines). `ZipStream` and `UnzipStream` (paszlib, in `MARS.FPC.Utils`: zlib, raw deflate and gzip as the `WindowBits` of Delphi);

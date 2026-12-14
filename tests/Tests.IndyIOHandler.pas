@@ -12,53 +12,8 @@ uses
 
 {$I MARS.FPC.RTTI.inc}
 
-type
-  // a pluggable SSL IOHandler for the Indy server (i.e. the one of an OpenSSL 3 library for Indy)
-  [TestFixture('Indy SSL IOHandler')]
-  TMARSIndyIOHandlerTest = class
-  private
-    FEngine: IMARSEngine;
-    function Get(const APort: Integer): string;
-  public
-    [Setup] procedure Setup;
-    [Teardown] procedure Teardown;
-
-    [Test] procedure ServerFactory;
-    [Test] procedure DefaultFactory;
-    [Test] procedure UserAssignedIOHandlerSurvivesRestart;
-    [Test] procedure FactoryReturningNilRaises;
-    [Test] procedure WithoutFactoryIndyOpenSSL;
-    // MaxRequestSize: a larger body is refused before it is read
-    [Test] procedure RequestTooLarge;
-    // a URL that cannot be decoded: 400 (a real server: the request mock parses the URL itself)
-    [Test] procedure MalformedURLIs400;
-    // the Host header cannot replace the path of the request
-    [Test] procedure HostHeaderWithAPathIs400;
-    [Test] procedure BeforeCommandGetAndUpTime;
-    // stopped and started again on another port: the old one is not listening any more
-    [Test] procedure RestartOnAnotherPort;
-    // TLS with Indy's OpenSSL IOHandler on the native server (needs OpenSSL 1.0.2: libeay32, ssleay32)
-    [Test] procedure NativeServerWithOpenSSL;
-  end;
-
-implementation
-
-uses
-  System.TimeSpan, IdContext, IdCustomHTTPServer
-, IdSSL, IdSSLOpenSSL, IdServerIOHandler, IdSocketHandle, IdThread, IdYarn, IdIOHandler
-, IdIOHandlerStack, IdHTTP, IdTCPClient
-, MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
-, MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
-, MARS.http.Server.Indy.Base, MARS.http.Server.Indy.Native
-{$IFNDEF FPC}
-, MARS.http.Server.Indy
-{$ENDIF}
-;
-
 const
-  HTTP_PORT = 18188;
-  SSL_PORT = 18189;
-  // test only: a self-signed certificate for localhost (RSA 2048, valid until 2126) and its key
+  // test only (Tests.IndyIOHandler, Tests.Client.FPHttpTLS): a self-signed certificate for localhost (RSA 2048, valid until 2126) and its key
   TEST_CERT =
     '-----BEGIN CERTIFICATE-----' + sLineBreak +
     'MIIDCzCCAfOgAwIBAgIUTKrn8Kk6wFr5tP0F95MkK/I4upQwDQYJKoZIhvcNAQEL' + sLineBreak +
@@ -107,6 +62,53 @@ const
     'IY+4bhkGv+TU4i2rpAn7n+theH6PwAjJrdYJn3unWII3bluPipBZuPGaR9czEO4S' + sLineBreak +
     'LvxQChdtbPNuOFj+0/RDVazmWrdOMofuU831N8wyA47mmb1LpnuZZQ==' + sLineBreak +
     '-----END RSA PRIVATE KEY-----';
+
+type
+  // a pluggable SSL IOHandler for the Indy server (i.e. the one of an OpenSSL 3 library for Indy)
+  [TestFixture('Indy SSL IOHandler')]
+  TMARSIndyIOHandlerTest = class
+  private
+    FEngine: IMARSEngine;
+    function Get(const APort: Integer): string;
+  public
+    [Setup] procedure Setup;
+    [Teardown] procedure Teardown;
+
+    [Test] procedure ServerFactory;
+    [Test] procedure DefaultFactory;
+    [Test] procedure UserAssignedIOHandlerSurvivesRestart;
+    [Test] procedure FactoryReturningNilRaises;
+    [Test] procedure WithoutFactoryIndyOpenSSL;
+    // MaxRequestSize: a larger body is refused before it is read
+    [Test] procedure RequestTooLarge;
+    // a URL that cannot be decoded: 400 (a real server: the request mock parses the URL itself)
+    [Test] procedure MalformedURLIs400;
+    // the Host header cannot replace the path of the request
+    [Test] procedure HostHeaderWithAPathIs400;
+    [Test] procedure BeforeCommandGetAndUpTime;
+    // stopped and started again on another port: the old one is not listening any more
+    [Test] procedure RestartOnAnotherPort;
+    // TLS with Indy's OpenSSL IOHandler on the native server (needs OpenSSL 1.0.2: libeay32, ssleay32)
+    [Test] procedure NativeServerWithOpenSSL;
+  end;
+
+implementation
+
+uses
+  System.TimeSpan, IdContext, IdCustomHTTPServer
+, IdSSL, IdSSLOpenSSL, IdServerIOHandler, IdSocketHandle, IdThread, IdYarn, IdIOHandler
+, IdIOHandlerStack, IdHTTP, IdTCPClient
+, MARS.Core.Engine, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.Registry
+, MARS.Core.Exceptions, MARS.Core.RequestAndResponse.Interfaces
+, MARS.http.Server.Indy.Base, MARS.http.Server.Indy.Native
+{$IFNDEF FPC}
+, MARS.http.Server.Indy
+{$ENDIF}
+;
+
+const
+  HTTP_PORT = 18188;
+  SSL_PORT = 18189;
 
 var
   GHandlersAlive: Integer = 0;

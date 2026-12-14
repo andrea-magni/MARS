@@ -70,7 +70,8 @@ COPY tests tests
 RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG
 
 FROM ubuntu:24.04 AS tests
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 \
+# libssl3t64: Tests.Client.FPHttpTLS (HTTPS with TMARSFPHttpClient)
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 libssl3t64 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tests-build /mars/Utils/FPC/out/MARSTests /app/MARSTests
 # Tests.SQLdb: the SQLite of Ubuntu (libsqlite3.so, the default name of SQLdb, comes only with libsqlite3-dev)
