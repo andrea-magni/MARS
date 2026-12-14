@@ -22,6 +22,7 @@ type
   private
     FEngine: IMARSEngine;
     FServer: TIdCustomHTTPServer;
+    FLastHeaders: string; // the response headers of the last Call
     function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
       const AContentType: string = ''; const AHeaders: TArray<string> = nil): string;
     function Login(const AUserName: string): string;
@@ -40,6 +41,10 @@ type
     [Test] procedure StreamResult;
     [Test] procedure PathQueryHeaderAndCookieParams;
     [Test] procedure FormParams;
+    [Test] procedure FormParamsRecord;
+    [Test] procedure FormParamsRecordWithFile;
+    [Test] procedure ResponseInjection;
+    [Test] procedure EngineAndApplicationParams;
     [Test] procedure MultipartFormData;
     [Test] procedure XMLBodyAndResult;
     [Test] procedure ContextInjection;
@@ -128,6 +133,19 @@ type
   // the XML DOM: of fcl-xml under FPC (an object, freed by MARS), Xml.XMLIntf under Delphi
   TE2EXML = {$IFDEF FPC}TXMLDocument{$ELSE}IXMLDocument{$ENDIF};
 
+  // [FormParams] read into a record, a field per form field
+  TE2EForm = record
+    Name: string;
+    Count: Integer;
+    Price: Double;
+    Active: Boolean;
+  end;
+
+  TE2EFormWithFile = record
+    name: string;
+    doc: TFormParamFile;
+  end;
+
   TE2EColdItem = record
     [JSONName('the_name')] Name: string;
     Count: Integer;
@@ -157,7 +175,20 @@ type
     [Context] FEngine: IMARSEngine;
     [Context] FToken: TMARSToken;
     [ApplicationParam('Greeting')] FGreeting: string;
+    [Context] FResponse: IMARSResponse;
+    [EngineParam('Probe')] FEngineProbe: string;
+    [EngineParam('Number')] FEngineNumber: Integer;
   public
+    [POST, Path('formrecord'), Consumes(TMediaType.APPLICATION_FORM_URLENCODED_TYPE), Produces(TMediaType.TEXT_PLAIN)]
+    function FormRecord([FormParams] const AForm: TE2EForm): string;
+    [POST, Path('uploadrecord'), Consumes(TMediaType.MULTIPART_FORM_DATA), Produces(TMediaType.TEXT_PLAIN)]
+    function UploadRecord([FormParams] const AForm: TE2EFormWithFile): string;
+    [GET, Path('response'), Produces(TMediaType.TEXT_PLAIN)]
+    function Response: string;
+    [GET, Path('config'), Produces(TMediaType.TEXT_PLAIN)]
+    function Config([EngineParam('Probe')] const AProbe: string; [ApplicationParam('Greeting')] const AGreeting: string;
+      [EngineParamFunc] const AEngineParam: TConfigParamFunc;
+      [ApplicationParamFunc] const AApplicationParam: TConfigParamFunc): string;
     [POST, Path('record'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
     function EchoRecord([BodyParam] const AItem: TE2EItem): TE2EItem;
     [POST, Path('records'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
@@ -348,6 +379,34 @@ begin
   Result := Format('%d|%s|%d|%s|%s|%s', [id, q, ANumber, BoolToStr(flag, True), AHeader, ACookie]);
 end;
 
+function TE2EResource.FormRecord(const AForm: TE2EForm): string;
+begin
+  Result := Format('%s|%d|%s|%s', [AForm.Name, AForm.Count * 2, FloatToStr(AForm.Price, TFormatSettings.Invariant)
+    , BoolToStr(AForm.Active, True)]);
+end;
+
+function TE2EResource.UploadRecord(const AForm: TE2EFormWithFile): string;
+begin
+  Result := Format('%s|%s:%s:%s:%s', [AForm.name, AForm.doc.FieldName, AForm.doc.FileName, AForm.doc.ContentType
+    , BoolToStr((Length(AForm.doc.Bytes) = Length(UploadContent))
+      and CompareMem(@AForm.doc.Bytes[0], @UploadContent[0], Length(AForm.doc.Bytes)), True)]);
+end;
+
+function TE2EResource.Response: string;
+begin
+  FResponse.StatusCode := 201;
+  FResponse.SetHeader('X-E2E', 'set');
+  FResponse.SetCookie('e2e', 'v', '', '/', 0, False);
+  Result := 'created';
+end;
+
+function TE2EResource.Config(const AProbe, AGreeting: string; const AEngineParam: TConfigParamFunc;
+  const AApplicationParam: TConfigParamFunc): string;
+begin
+  Result := string.Join('|', [FEngineProbe, IntToStr(FEngineNumber), AProbe, AGreeting
+    , AEngineParam('Number').ToString, AApplicationParam('Greeting').ToString]);
+end;
+
 function TE2EResource.Form(const A: string; const B: Integer): string;
 begin
   Result := A + '|' + IntToStr(B * 2);
@@ -492,6 +551,9 @@ begin
     Values['JWT.AuthenticationFailedStatus'] := 401;
   end;
 
+  FEngine.Parameters.Values['Probe'] := 'engine-probe';
+  FEngine.Parameters.Values['Number'] := 42;
+
   FServer := CreateServer;
   FServer.DefaultPort := PORT;
   FServer.Active := True;
@@ -525,6 +587,7 @@ begin
     else
       LClient.Get(LURL, LResponse);
     AStatus := LClient.ResponseCode;
+    FLastHeaders := LClient.Response.RawHeaders.Text;
     Result := LResponse.DataString;
   finally
     LResponse.Free;
@@ -817,6 +880,59 @@ var
 begin
   Assert.AreEqual('x y|42', Call('POST', 'e2e/form', LStatus, 'a=x+y&b=21'
     , TMediaType.APPLICATION_FORM_URLENCODED_TYPE));
+  Assert.AreEqual(200, LStatus);
+end;
+
+procedure TMARSEndToEndTest.FormParamsRecord;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('x y|6|1.5|True', Call('POST', 'e2e/formrecord', LStatus, 'Name=x+y&Count=3&Price=1.5&Active=true'
+    , TMediaType.APPLICATION_FORM_URLENCODED_TYPE));
+  Assert.AreEqual(200, LStatus);
+end;
+
+procedure TMARSEndToEndTest.FormParamsRecordWithFile;
+var
+  LClient: TIdHTTP;
+  LForm: TIdMultiPartFormDataStream;
+  LFile: TBytesStream;
+  LResponse: TStringStream;
+begin
+  LClient := TIdHTTP.Create(nil);
+  LForm := TIdMultiPartFormDataStream.Create;
+  LFile := TBytesStream.Create(UploadContent);
+  LResponse := TStringStream.Create('', TEncoding.UTF8);
+  try
+    LForm.AddFormField('name', CYRILLIC, 'utf-8').ContentTransfer := '8bit';
+    LForm.AddFormField('doc', 'application/octet-stream', '', LFile, 'a b.bin');
+    LClient.HTTPOptions := LClient.HTTPOptions + [hoNoProtocolErrorException, hoWantProtocolErrorContent];
+    LClient.Post(Format('http://localhost:%d/rest/default/e2e/uploadrecord', [PORT]), LForm, LResponse);
+    Assert.AreEqual(200, LClient.ResponseCode, LResponse.DataString);
+    Assert.AreEqual(CYRILLIC + '|doc:a b.bin:application/octet-stream:True', LResponse.DataString);
+  finally
+    LResponse.Free;
+    LFile.Free;
+    LForm.Free;
+    LClient.Free;
+  end;
+end;
+
+procedure TMARSEndToEndTest.ResponseInjection;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('created', Call('GET', 'e2e/response', LStatus));
+  Assert.AreEqual(201, LStatus, 'the status set by the method');
+  Assert.Contains(FLastHeaders, 'X-E2E: set', 'a header set by the method');
+  Assert.Contains(FLastHeaders, 'e2e=v', 'a cookie set by the method');
+end;
+
+procedure TMARSEndToEndTest.EngineAndApplicationParams;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('engine-probe|42|engine-probe|hello|42|hello', Call('GET', 'e2e/config', LStatus));
   Assert.AreEqual(200, LStatus);
 end;
 

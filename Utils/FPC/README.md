@@ -293,8 +293,9 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
 1. **Tests under FPC:** done for what FPC can build: twenty-nine test units (see "Tests"). Not under FPC: the FireDAC
    and DCS units, `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
-2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi). Not covered yet: the
-   injection of `IMARSResponse`, `[FormParams]` records, `[EngineParam]` and `[ConfigParam]`.
+2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi), the injection of
+   `IMARSResponse` (status, header, cookie), `[FormParams]` records (urlencoded, multipart with a `TFormParamFile`
+   field), `[EngineParam]`, `[ApplicationParam]` and their `...ParamFunc` included.
 3. **The shortcuts in the code** (search for `shortcut:`): done but for two.
    - Types named by string in metadata attributes: FPC has no `TRttiContext.FindType`; `RegisterMetaType` of
      `MARS.Metadata.Attributes` registers them (`TCredentials` of the token resource is), and helps Delphi
