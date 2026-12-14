@@ -50,6 +50,7 @@ type
   private
   private
     FRegistry: TList<TEntryInfo>;
+    // keeps the RTTI pool, and so the _RttiType of the entries, alive as long as the registry
     FRttiContext: TRttiContext;
     class var _Instance: TMARSMessageBodyRegistry;
     class function GetInstance: TMARSMessageBodyRegistry; static;
@@ -304,7 +305,7 @@ begin
         // collect compatible writers
         for LWriterEntry in FRegistry do
         begin
-          LWriterRttiType := {$IFDEF FPC}LWriterEntry._RttiType{$ELSE}FRttiContext.FindType(LWriterEntry.RttiName){$ENDIF};
+          LWriterRttiType := LWriterEntry._RttiType;
           LWriterMediaTypes := GetProducesMediaTypes(LWriterRttiType);
           try
             if LWriterMediaTypes.Contains(TMediaType.WILDCARD) then
@@ -350,7 +351,7 @@ begin
         // (writers that declare only */*, i.e. TPrimitiveTypesWriter, set their own)
         if LCandidateMediaType = TMediaType.WILDCARD then
         begin
-          LWriterMediaTypes := GetProducesMediaTypes({$IFDEF FPC}LCandidate._RttiType{$ELSE}FRttiContext.FindType(LCandidate.RttiName){$ENDIF});
+          LWriterMediaTypes := GetProducesMediaTypes(LCandidate._RttiType);
           try
             for LMediaType in LWriterMediaTypes.ToArrayOfString do
               if LMediaType <> TMediaType.WILDCARD then
@@ -411,7 +412,7 @@ begin
   try
     for LWriterEntry in FRegistry do
     begin
-      LWriterMediaTypes := GetProducesMediaTypes({$IFDEF FPC}LWriterEntry._RttiType{$ELSE}FRttiContext.FindType(LWriterEntry.RttiName){$ENDIF});
+      LWriterMediaTypes := GetProducesMediaTypes(LWriterEntry._RttiType);
       try
         if LWriterMediaTypes.Contains(TMediaType.WILDCARD) then
           LMediaTypes := LAllowedMediaTypes

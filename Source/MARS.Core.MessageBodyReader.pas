@@ -47,6 +47,7 @@ type
   private
   private
     FRegistry: TList<TReaderEntryInfo>;
+    // keeps the RTTI pool, and so the _RttiType of the entries, alive as long as the registry
     FRttiContext: TRttiContext;
     class var _Instance: TMARSMessageBodyReaderRegistry;
     class function GetInstance: TMARSMessageBodyReaderRegistry; static;
@@ -230,7 +231,7 @@ begin
       // collect compatible Readers
       for LReaderEntry in FRegistry do
       begin
-        LReaderRttiType := {$IFDEF FPC}LReaderEntry._RttiType{$ELSE}FRttiContext.FindType(LReaderEntry.RttiName){$ENDIF};
+        LReaderRttiType := LReaderEntry._RttiType;
         LReaderMediaTypes := GetConsumesMediaTypes(LReaderRttiType);
         try
           if LReaderMediaTypes.Contains(TMediaType.WILDCARD) then
