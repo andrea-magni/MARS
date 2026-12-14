@@ -27,7 +27,7 @@ def main():
     a.add_argument('source')
     o, extra = a.parse_known_args()
     # the CPU of this machine: aarch64 only on Linux (an ARM NAS, a Mac with Docker), never cross compiled
-    arm = platform.machine().lower() in ('aarch64', 'arm64') and o.target == 'linux'
+    arm = os.name != 'nt' and platform.machine().lower() in ('aarch64', 'arm64') and o.target == 'linux'
     cpu, compiler = ('aarch64', 'ppca64') if arm else ('x86_64', 'ppcx64')
 
     check_only = os.name == 'nt' and o.target == 'linux'
