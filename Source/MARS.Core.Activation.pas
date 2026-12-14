@@ -58,6 +58,9 @@ type
     class var FBeforeInvokeProcs: TArray<TMARSBeforeInvokeProc>;
     class var FAfterInvokeProcs: TArray<TMARSAfterInvokeProc>;
     class var FInvokeErrorProcs: TArray<TMARSInvokeErrorProc>;
+    // AMethod.Invoke, with the override of the class of AInstance under FPC (see Dispatched)
+    class function InvokeMethod(const AMethod: TRttiMethod; const AInstance: TObject;
+      const AArgs: array of TValue): TValue; static;
   protected
     FRttiContext: TRttiContext;
     FConstructorInfo: TMARSConstructorInfo;
@@ -218,6 +221,12 @@ begin
       Exit(LMethod);
 end;
 {$ENDIF}
+
+class function TMARSActivation.InvokeMethod(const AMethod: TRttiMethod; const AInstance: TObject;
+  const AArgs: array of TValue): TValue;
+begin
+  Result := {$IFDEF FPC}Dispatched(AMethod, AInstance){$ELSE}AMethod{$ENDIF}.Invoke(AInstance, AArgs);
+end;
 
 { TMARSActivation }
 
@@ -681,14 +690,14 @@ begin
       TMARSRouteTable(Application.RouteTable).ExecuteResource(Self,
         procedure
         begin
-          FMethodResult := {$IFDEF FPC}Dispatched(FMethod, FResourceInstance){$ELSE}FMethod{$ENDIF}.Invoke(FResourceInstance, FMethodArguments);
+          FMethodResult := InvokeMethod(FMethod, FResourceInstance, FMethodArguments);
           if LHasMethodResult then
             SerializeMethodResult(LContentType);
         end
       )
     else
     begin
-      FMethodResult := {$IFDEF FPC}Dispatched(FMethod, FResourceInstance){$ELSE}FMethod{$ENDIF}.Invoke(FResourceInstance, FMethodArguments);
+      FMethodResult := InvokeMethod(FMethod, FResourceInstance, FMethodArguments);
       if LHasMethodResult then
         SerializeMethodResult(LContentType);
     end;
@@ -916,7 +925,7 @@ begin
       LReturnValue: TValue;
     begin
       Result := True;
-      LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, []);
+      LReturnValue := InvokeMethod(AMethod, FResourceInstance, []);
       if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         Result := LReturnValue.AsBoolean;
     end
@@ -1299,7 +1308,7 @@ begin
         LReturnValue: TValue;
       begin
         Result := True;
-        LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, []);
+        LReturnValue := InvokeMethod(AMethod, FResourceInstance, []);
         if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         begin
           LResult := LReturnValue.AsBoolean;
@@ -1333,7 +1342,7 @@ begin
         Result := True;
         if TRttiHelper.MethodParametersMatch<Exception>(AMethod) then
         begin
-          LReturnValue := {$IFDEF FPC}Dispatched(AMethod, FResourceInstance){$ELSE}AMethod{$ENDIF}.Invoke(FResourceInstance, [E]);
+          LReturnValue := InvokeMethod(AMethod, FResourceInstance, [E]);
           if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
             Result := LReturnValue.AsBoolean;
         end;
