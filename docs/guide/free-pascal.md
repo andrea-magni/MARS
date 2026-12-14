@@ -57,7 +57,7 @@ docker run --rm mars-fpc-tests
 
 `Utils/FPC/docker-check.sh` does all of it from a clean clone of the repository: it builds both images, runs the test suite and calls the sample over HTTP.
 
-Docker builds for the platform it runs on: on an Apple Silicon Mac or an ARM board the images are Linux ARM64, a way to build a MARS server for an ARM NAS or a Raspberry Pi (`docker buildx build --platform linux/arm64` builds them elsewhere, emulated and much slower). On ARM64 the parts of mORMot that use the precompiled objects of ARMv8 (AES, SHA-256, CRC32C in hardware) run their Pascal code: the objects are not in the repository.
+Docker builds for the platform it runs on: on an Apple Silicon Mac or an ARM board the images are Linux ARM64, a way to build a MARS server for an ARM NAS or a Raspberry Pi (`docker buildx build --platform linux/arm64` builds them elsewhere, emulated and much slower). On ARM64 mORMot links its precompiled ARMv8 objects (AES, SHA-256, CRC32C in hardware), as on x86_64 its SHA-512 and CRC32C ones: they are in `ThirdParty/mORMot2/static`.
 
 The SQLdb tests also run on MariaDB or MySQL when `MARS_MARIADB_HOST`, `MARS_MARIADB_PORT`, `MARS_MARIADB_DATABASE`, `MARS_MARIADB_USER` and `MARS_MARIADB_PASSWORD` are set (`docker-check.sh` passes them on; `MARS_TESTS_NETWORK` names the Docker network of a database in a container). They drop and create the table `items` of that database.
 

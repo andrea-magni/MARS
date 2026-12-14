@@ -68,16 +68,6 @@ MORMOT_PATCHES = [
   "  tmp: TBuffer4K; // use RTL UTF-16 to UTF-8 conversion\nbegin // FPC resourcemanager.FindResourceFunc() expects PAnsiChar parameters\n",
   "  tmp: TBuffer4K; // use RTL UTF-16 to UTF-8 conversion\n  {$ifdef UNICODERTL}\n  typ: TBuffer4K;\n  {$endif UNICODERTL}\n"
   "begin // FPC resourcemanager.FindResourceFunc() expects PAnsiChar parameters\n"),
- # shortcut: the x86_64-linux objects of SHA-512 and CRC32C are not in ThirdParty\mORMot2\static (Delphi
- # needs none on Linux, its code is PIC): the Pascal code instead. Use mormot2static to get them back
- ('src/crypt/mormot.crypt.core.pas', "  {$ifdef OSLINUX}\n    {$define CRC32C_X64}     // external crc32_iscsi_01.o for win64/lin64\n"
-    "    {$define SHA512_X64}     // external sha512_sse4.o for win64/lin64\n  {$endif OSLINUX}\n", ""),
- # shortcut: the aarch64-linux objects (ARMv8 CRC32C, AES, SHA-256) are not in ThirdParty\mORMot2\static either:
- # the Pascal code, as mORMot does on the other aarch64 systems. Use mormot2static to get them back
- ('src/core/mormot.core.os.posix.inc', "{$undef ARMV8STATIC}\n{$ifdef CPUAARCH64}\n{$ifdef OSLINUXANDROID}\n",
-  "{$undef ARMV8STATIC}\n{$ifdef CPUAARCH64}\n{$ifdef MARS_ARMV8STATIC}\n"),
- ('src/crypt/mormot.crypt.core.pas', "{$ifdef CPUAARCH64}\n  {$ifdef OSLINUXANDROID}\n    {$define USEARMCRYPTO}",
-  "{$ifdef CPUAARCH64}\n  {$ifdef MARS_ARMV8STATIC}\n    {$define USEARMCRYPTO}"),
  # the Linux unit of the Unicode RTL is LinuxApi
  ('src/core/mormot.core.os.posix.inc', "  RedirectCode(@Linux.clock_gettime, @clock_gettime_c);",
   "  RedirectCode(@{$ifdef UNICODERTL}LinuxApi{$else}Linux{$endif}.clock_gettime, @clock_gettime_c);"),
@@ -190,7 +180,7 @@ def main():
     src = os.path.join(o.mormot, 'src')
     copy_sources({src: os.path.join(mormot, 'src'),
                   **{os.path.join(src, s): os.path.join(mormot, 'src', s) for s in ('core', 'crypt', 'lib')}}, mormot)
-    # the {$L ..\..\static\delphi\*.obj} of src\crypt: the objects MARS already ships
+    # the {$L ..\..\static\...} of src\core and src\crypt: the objects MARS ships (Delphi, x86_64 and aarch64 Linux)
     shutil.copytree(os.path.join(MARS, 'ThirdParty', 'mORMot2', 'static'), os.path.join(mormot, 'static'))
     convert_all(mormot, names)
     patch(mormot, MORMOT_PATCHES)

@@ -59,6 +59,8 @@ Android
 *.lnk
 /Lib
 *.o
+# the object files of mORMot 2 that the Free Pascal build links on Linux
+!/ThirdParty/mORMot2/static/*/*.o
 
 # OS X Internal file
 .DS_Store
