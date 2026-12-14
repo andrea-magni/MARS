@@ -10,6 +10,18 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 **Fixed**
 - Numbers with a decimal dot (JSON values, the `q` factor of media types, strings to `TValue`) are parsed with `TFormatSettings.Invariant` instead of `TFormatSettings.Create('en')`: same separators, but no lookup of a locale name in the operating system on every call, which depends on the locales installed on Linux and macOS. ([#380](https://github.com/andrea-magni/MARS/issues/380))
 - OpenAPI: a route or a resource method with a type not declared in the interface section of a unit (i.e. a record of the `.dpr`) broke the document with "Invalid pointer operation". Errors while reading the metadata are no longer hidden by a double free either ([#381](https://github.com/andrea-magni/MARS/issues/381))
+- Rate limiter: `Retry-After` and the reset seconds could be one second too long where the computation is in Double (64-bit platforms): with 3 requests per 60 seconds, 21 instead of 20 ([#383](https://github.com/andrea-magni/MARS/issues/383))
+- `UnzipStream` returned nothing when the source stream was not at position 0, e.g. right after `ZipStream` wrote it ([#387](https://github.com/andrea-magni/MARS/issues/387))
+- Client components: a file form parameter (`TFormParam.CreateFile`) was always read from disk by `FileName` with the Http, Net and Indy clients, ignoring its bytes; now the bytes are sent, and the file on disk only when there are none ([#388](https://github.com/andrea-magni/MARS/issues/388))
+- Server-sent events: `WriteData('a')`, a single character, wrote `{}` (it was taken as a record) ([#389](https://github.com/andrea-magni/MARS/issues/389))
+- Demos and templates: the Win64 builds (and Debug Win64 of the services) failed on an icon file that is not there; projects created by MARSCmd from the templates had the same problem ([#391](https://github.com/andrea-magni/MARS/issues/391))
+- MARSTemplateDCS: the FMX server did not build for Win64 (unit `Windows` not found), and Win64 was not among its target platforms ([#392](https://github.com/andrea-magni/MARS/issues/392))
+- Templates: the test projects (`MARSTemplateTests`) did not build for Win64: no Win64 platform, unit scope names and unit search path ([#393](https://github.com/andrea-magni/MARS/issues/393))
+- Client components: two asynchronous calls (`GETAsync`, `POSTAsync`...) on one resource completing together could free its previous response twice (Invalid pointer operation, access violations); the status of a call is now copied back under a lock, and on the main thread when the call is synchronized ([#386](https://github.com/andrea-magni/MARS/issues/386))
+- Client components: an exception raised by the success handler (`AAfterExecute`, the completion handler of the asynchronous calls) went to `AOnException`/`OnError` as if the request had failed. **Behaviour change:** they now get the errors of the request only; the handler's exception reaches the caller, or the main thread for asynchronous calls (the application's error handling in VCL and FMX) ([#384](https://github.com/andrea-magni/MARS/issues/384))
+
+**Added**
+- `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
 
 ## 2.2.0 {#v2-2-0}
 
