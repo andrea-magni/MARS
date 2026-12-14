@@ -259,6 +259,10 @@ begin
     finally
       FLock.Leave;
     end;
+    // the default transaction (SQLdb needs one for every statement), owned by the connection: an
+    // injected TSQLConnector is ready to use, as the connections of the other integrations
+    Result.Transaction := TSQLTransaction.Create(Result);
+    Result.Transaction.DataBase := Result;
     if Assigned(FAfterCreateConnection) then
       FAfterCreateConnection(Result, AActivation);
   except
@@ -295,17 +299,9 @@ begin
 end;
 
 function TMARSSQLdb.GetConnection: TSQLConnector;
-var
-  LTransaction: TSQLTransaction;
 begin
   if not Assigned(FConnection) then
-  begin
     FConnection := CreateConnectionByDefName(ConnectionDefName, FActivation);
-    // the default transaction (SQLdb needs one for every statement), owned by the connection
-    LTransaction := TSQLTransaction.Create(FConnection);
-    LTransaction.DataBase := FConnection;
-    FConnection.Transaction := LTransaction;
-  end;
   Result := FConnection;
 end;
 
@@ -429,6 +425,10 @@ begin
     if Assigned(AOnBeforeOpen) then
       AOnBeforeOpen(Result);
     Result.Open;
+    // autocommit for reads too: the rows are fetched and the default transaction ends, so that a
+    // transaction of its own (InTransaction) can start next (SQLite: one at a time per connection)
+    if not Assigned(ATransaction) then
+      Result.SQLTransaction.Commit;
   except
     if not (AContextOwned and Assigned(Activation)) then
       Result.Free;
