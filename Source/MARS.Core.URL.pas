@@ -120,7 +120,7 @@ uses
   , System.NetEncoding
   , MARS.Core.Utils
   , MARS.Core.Exceptions
-  , {$IFDEF FPC}Fcl.UriParser{$ELSE}IdURI{$ENDIF}
+  , IdURI
   ;
 
 { TMARSURL }
@@ -368,36 +368,8 @@ end;
 procedure TMARSURL.Parse;
 var
   LDefaultPortNumber: Integer;
-{$IFDEF FPC}
-  LURI: TURI;
-{$ELSE}
   LURI: TIdURI;
-{$ENDIF}
 begin
-{$IFDEF FPC}
-  // the same fields of TIdURI, not decoded (the query string is parsed later)
-  LURI := ParseURI(FURL, False);
-  FProtocol := LURI.Protocol;
-  if SameText(FProtocol, '') or SameText(FProtocol, 'http') then
-    LDefaultPortNumber := 80
-  else if SameText(FProtocol, 'https') then
-    LDefaultPortNumber := 443
-  else
-    LDefaultPortNumber := 0;
-  FUserName := LURI.Username;
-  FPassword := LURI.Password;
-  FHostName := LURI.Host;
-  if LURI.Port <> 0 then
-    FPortNumber := LURI.Port
-  else
-    FPortNumber := LDefaultPortNumber;
-  FDocument := LURI.Document;
-  FPath := LURI.Path + LURI.Document;
-  FPathTokens := ParsePathTokens(FPath);
-  FQuery := LURI.Params;
-  ParseQueryTokens;
-  BasePathChanged;
-{$ELSE}
   LURI := TIdURI.Create(FURL);
   try
     FProtocol := LURI.Protocol;
@@ -421,7 +393,6 @@ begin
   finally
     FreeAndNil(LURI);
   end;
-{$ENDIF}
 end;
 
 function TMARSURL.ParsePathTokens(const APath: string): TArray<string>;
