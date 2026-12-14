@@ -17,6 +17,10 @@ unit MARS.Data.SQLdb;
 // properties of a TSQLConnector: ConnectorType (SQLite3, Firebird, PostgreSQL, MySQL 8.0, ODBC...:
 // the program uses the unit of the driver, i.e. Data.SqlDb.Sqlite3), DatabaseName, HostName,
 // UserName, Password, CharSet, Role; any other name goes to its Params.
+// Pooling (opt-in, names as FireDAC): Pooled=True keeps up to POOL_MaximumItems (default 50) idle
+// connections of the definition, which TMARSSQLdb takes and gives back instead of connecting each
+// time. AfterCreateConnection then runs once per physical connection, not per request. An injected
+// TSQLConnector is not pooled (the activation frees it).
 // Not as in the other integrations: no macros (SQLdb has none), no stored procedure component
 // (ExecuteSQL('call ...') / Query('select * from proc(...)') instead).
 
@@ -70,7 +74,11 @@ type
     FConnection: TSQLConnector;
     FActivation: IMARSActivation;
     class var FConnectionDefs: TObjectDictionary<string, TStrings>;
+    class var FPool: TObjectDictionary<string, TObjectList<TSQLConnector>>; // idle connections, by definition
     class var FLock: TCriticalSection;
+    // POOL_MaximumItems of a pooled definition, else 0 (FLock held)
+    class function PoolSize(const AConnectionDefName: string): Integer;
+    class procedure DropPool(const AConnectionDefName: string);
   protected
     procedure SetConnectionDefName(const Value: string); virtual;
     function GetConnection: TSQLConnector; virtual;
@@ -125,6 +133,14 @@ type
     class procedure CloseConnectionDefs(const AConnectionDefNames: TArray<string>);
     class function CreateConnectionByDefName(const AConnectionDefName: string;
       const AActivation: IMARSActivation = nil): TSQLConnector;
+    // an idle connection of the pool of the definition, else a new one
+    class function AcquireConnection(const AConnectionDefName: string;
+      const AActivation: IMARSActivation = nil): TSQLConnector;
+    // back to the pool when the definition is pooled, there is room and nothing is attached to it
+    // (what is left open is rolled back), else freed; AConnection is nil afterwards
+    class procedure ReleaseConnection(const AConnectionDefName: string; var AConnection: TSQLConnector);
+    // the idle connections in the pool of the definition
+    class function IdleConnectionCount(const AConnectionDefName: string): Integer;
 
     class constructor CreateClass;
     class destructor DestroyClass;
@@ -157,11 +173,13 @@ begin
   FContextValueProviders := [];
   FAfterCreateConnection := nil;
   FConnectionDefs := TObjectDictionary<string, TStrings>.Create([doOwnsValues]);
+  FPool := TObjectDictionary<string, TObjectList<TSQLConnector>>.Create([doOwnsValues]);
   FLock := TCriticalSection.Create;
 end;
 
 class destructor TMARSSQLdb.DestroyClass;
 begin
+  FreeAndNil(FPool);
   FreeAndNil(FConnectionDefs);
   FreeAndNil(FLock);
 end;
@@ -190,6 +208,7 @@ begin
             LDef.Values[LParam.Key] := LConnectionParams.ByNameAsText(LParam.Key);
           FLock.Enter;
           try
+            DropPool(LConnectionDefName); // connections of the definition replaced
             FConnectionDefs.AddOrSetValue(LConnectionDefName, LDef);
           finally
             FLock.Leave;
@@ -215,7 +234,10 @@ begin
   FLock.Enter;
   try
     for LConnectionDefName in AConnectionDefNames do
+    begin
+      DropPool(LConnectionDefName);
       FConnectionDefs.Remove(LConnectionDefName);
+    end;
   finally
     FLock.Leave;
   end;
@@ -253,6 +275,8 @@ begin
           Result.CharSet := LValue
         else if SameText(LName, 'Role') then
           Result.Role := LValue
+        else if SameText(LName, 'Pooled') or SameText(LName, 'POOL_MaximumItems') then
+          // of the pool, not of the connection
         else
           Result.Params.Values[LName] := LValue;
       end;
@@ -271,6 +295,98 @@ begin
   end;
 end;
 
+class function TMARSSQLdb.PoolSize(const AConnectionDefName: string): Integer;
+var
+  LDef: TStrings;
+begin
+  Result := 0;
+  if FConnectionDefs.TryGetValue(AConnectionDefName, LDef) and SameText(LDef.Values['Pooled'], 'True') then
+    Result := StrToIntDef(LDef.Values['POOL_MaximumItems'], 50);
+end;
+
+class procedure TMARSSQLdb.DropPool(const AConnectionDefName: string);
+begin
+  FPool.Remove(AConnectionDefName); // frees the idle connections
+end;
+
+class function TMARSSQLdb.AcquireConnection(const AConnectionDefName: string;
+  const AActivation: IMARSActivation): TSQLConnector;
+var
+  LIdle: TObjectList<TSQLConnector>;
+begin
+  Result := nil;
+  FLock.Enter;
+  try
+    if FPool.TryGetValue(AConnectionDefName, LIdle) and (LIdle.Count > 0) then
+      Result := LIdle.ExtractIndex(LIdle.Count - 1);
+  finally
+    FLock.Leave;
+  end;
+  // shortcut: an idle connection is not checked (a database restarted meanwhile gives an error to the
+  // first request that takes it), add a ping or POOL_ExpireTimeout if that matters
+  if not Assigned(Result) then
+    Result := CreateConnectionByDefName(AConnectionDefName, AActivation);
+end;
+
+class function TMARSSQLdb.IdleConnectionCount(const AConnectionDefName: string): Integer;
+var
+  LIdle: TObjectList<TSQLConnector>;
+begin
+  Result := 0;
+  FLock.Enter;
+  try
+    if FPool.TryGetValue(AConnectionDefName, LIdle) then
+      Result := LIdle.Count;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+class procedure TMARSSQLdb.ReleaseConnection(const AConnectionDefName: string; var AConnection: TSQLConnector);
+var
+  LConnection: TSQLConnector;
+  LIdle: TObjectList<TSQLConnector>;
+  LPooled: Boolean;
+begin
+  LConnection := AConnection;
+  AConnection := nil;
+  if not Assigned(LConnection) then
+    Exit;
+  LPooled := False;
+  try
+    // only its default transaction and no dataset attached: nothing of the request goes on living
+    if (LConnection.DataSetCount = 0) and (LConnection.TransactionCount = 1) then
+    begin
+      // what the request left open is rolled back, as when the connection is freed
+      if LConnection.Transaction.Active then
+        LConnection.Transaction.Rollback;
+      FLock.Enter;
+      try
+        if PoolSize(AConnectionDefName) > 0 then
+        begin
+          if not FPool.TryGetValue(AConnectionDefName, LIdle) then
+          begin
+            LIdle := TObjectList<TSQLConnector>.Create(True);
+            FPool.Add(AConnectionDefName, LIdle);
+          end;
+          if LIdle.Count < PoolSize(AConnectionDefName) then
+          begin
+            LIdle.Add(LConnection);
+            LPooled := True;
+          end;
+        end;
+      finally
+        FLock.Leave;
+      end;
+    end;
+  except
+    // a connection that cannot be cleaned up is not reused
+    LPooled := False;
+  end;
+  if not LPooled then
+    LConnection.Free;
+end;
+
 class procedure TMARSSQLdb.AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
 begin
   FContextValueProviders := FContextValueProviders + [AContextValueProviderProc];
@@ -285,7 +401,7 @@ end;
 
 destructor TMARSSQLdb.Destroy;
 begin
-  FreeAndNil(FConnection); // its default transaction is owned by it (rolled back if still active)
+  ReleaseConnection(FConnectionDefName, FConnection); // what is still active is rolled back
   inherited;
 end;
 
@@ -293,7 +409,7 @@ procedure TMARSSQLdb.SetConnectionDefName(const Value: string);
 begin
   if FConnectionDefName <> Value then
   begin
-    FreeAndNil(FConnection);
+    ReleaseConnection(FConnectionDefName, FConnection);
     FConnectionDefName := Value;
   end;
 end;
@@ -301,7 +417,7 @@ end;
 function TMARSSQLdb.GetConnection: TSQLConnector;
 begin
   if not Assigned(FConnection) then
-    FConnection := CreateConnectionByDefName(ConnectionDefName, FActivation);
+    FConnection := AcquireConnection(ConnectionDefName, FActivation);
   Result := FConnection;
 end;
 

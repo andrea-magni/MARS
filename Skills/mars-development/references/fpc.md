@@ -60,6 +60,8 @@ end;
 
 - `FD.Query(...)`, `FD.ExecuteSQL(...)`, `FD.InTransaction(...)`; parameters filled from the request by name (`:PathParam_x`, `:QueryParam_x`, `:FormParam_x`, `:Token_UserName`...).
 - Connection definitions from the parameters: `TMARSSQLdb.LoadConnectionDefs(Parameters, 'SQLdb')`, with `SQLdb.MAIN_DB.ConnectorType=SQLite3`, `DatabaseName`, `HostName`, `UserName`, `Password`, `CharSet`, `Role` (other names go to `Params`).
+- Pooling, opt-in per definition as FireDAC: `SQLdb.MAIN_DB.Pooled=True`, `POOL_MaximumItems` (default 50). Only for `TMARSSQLdb`; what a request leaves open is rolled back before the connection goes back to the pool.
+- SQLite with concurrent requests: set a busy timeout in `TMARSSQLdb.AfterCreateConnection` (`AConnection.Connected := True; sqlite3_busy_timeout(AConnection.Handle, 5000);`, unit `Api.Sqlite3dyn`), or requests fail with "database is locked".
 - A statement without its own transaction is committed when executed. No macros, no stored procedure component.
 - `MARS.Data.SQLdb.ReadersAndWriters` writes a `TCustomBufDataset` as `application/json-sqldb`, `application/octet-stream`, `application/xml`, and reads `TArray<TBufDataset>`.
 - Client: `MARS.Client.SQLdb` has `TMARSSQLdbResource` (items `DataSetName` + `DataSet: TBufDataset`, `SendData` for POST) and `TMARSSQLdbDataSetResource` (one dataset), as the FireDAC/Devart client components; POST sends whole datasets (no delta).

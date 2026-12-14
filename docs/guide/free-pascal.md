@@ -18,7 +18,7 @@ On x86_64, Windows and Linux, and on Linux ARM64 (aarch64):
 - the client components on Indy or on fphttpclient (`TMARSFPHttpClient`), and the SSE client;
 - [MCP servers](/features/mcp): tools, resources, prompts, OAuth, MCP Apps, HTTP and stdio;
 - [JWT](/features/authentication) through mORMot 2 (`MARS.mORMotJWT.Token`);
-- data access with SQLdb (`MARS.Data.SQLdb`): datasets as plain JSON, in a native format, and as MCP tool results; the client components `TMARSSQLdbResource` and `TMARSSQLdbDataSetResource` (`MARS.Client.SQLdb`) read and send them.
+- data access with SQLdb (`MARS.Data.SQLdb`, with an opt-in connection pool: `Pooled=True` in the definition): datasets as plain JSON, in a native format, and as MCP tool results; the client components `TMARSSQLdbResource` and `TMARSSQLdbDataSetResource` (`MARS.Client.SQLdb`) read and send them.
 
 The test suite of MARS runs with both compilers: more than 530 tests pass under FPC, on Windows and on Linux (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
 

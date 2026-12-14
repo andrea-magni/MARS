@@ -29,6 +29,7 @@ type
     FServer: TMARShttpServerIndyNative;
     FDatabase: string;
     FAvailable: string; // '' when the SQLite library is there, else why not
+    FParameters: TMARSParameters; // the connection definitions, to load them again
     function Call(const AMethod, APath: string; out AStatus: Integer; const ABody: string = '';
       const AContentType: string = ''; const AAccept: string = ''): string;
     function CheckAvailable: Boolean;
@@ -53,6 +54,12 @@ type
     [Test] procedure InjectedConnector;
     [Test] procedure ClientResource;
     [Test] procedure ClientDataSetResource;
+    [Test] procedure PooledConnection;
+    [Test] procedure PoolKeepsAtMostMaximumItems;
+    [Test] procedure PoolSkipsConnectionsInUse;
+    [Test] procedure PoolAfterAnError;
+    [Test] procedure PoolDroppedWithTheDefinition;
+    [Test] procedure PoolUnderConcurrentRequests;
   end;
 
   [TestFixture('SQLdb MariaDB')]
@@ -66,9 +73,9 @@ type
 implementation
 
 uses
-  System.JSON, Data.DB, Data.Sqldb, Data.BufDataset, Data.SqlDb.Sqlite3, Api.Sqlite3dyn, Data.SqlDb.Mysql80
+  System.JSON, System.StrUtils, System.Rtti, System.Generics.Collections, Data.DB, Data.Sqldb, Data.BufDataset, Data.SqlDb.Sqlite3, Api.Sqlite3dyn, Data.SqlDb.Mysql80
 , IdHTTP
-, MARS.Core.Engine, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON
+, MARS.Core.Engine, MARS.Core.Activation.Interfaces, MARS.Core.Registry, MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.JSON
 , MARS.Data.MessageBodyWriters
 , MARS.Data.SQLdb, MARS.Data.SQLdb.Utils, MARS.Data.SQLdb.ReadersAndWriters
 , MARS.MCP.Attributes, MARS.MCP.Data
@@ -109,6 +116,13 @@ type
     // datasets in the native format, as the client components send them: the rows of each
     [POST, Path('import'), Consumes(APPLICATION_JSON_SQLdb), Produces(TMediaType.APPLICATION_JSON)]
     function Import([BodyParam] const ADataSets: TArray<TBufDataset>): TJSONObject;
+    // the physical connection (its Tag, set once) of a pooled definition and of one that is not; with
+    // leaveopen a write left uncommitted
+    [GET, Path('pooled'), Produces(TMediaType.TEXT_PLAIN)]
+    function Pooled([Context, Connection('POOLED_DB')] const ADB: TMARSSQLdb;
+      [QueryParam('leaveopen')] const ALeaveOpen: string): string;
+    [GET, Path('notpooled'), Produces(TMediaType.TEXT_PLAIN)]
+    function NotPooled([Context, Connection('TEST_DB')] const ADB: TMARSSQLdb): string;
   end;
 
   // MCP tools and resources returning SQLdb queries (MARS.MCP.Data): the arguments of a tool are not
@@ -209,6 +223,30 @@ begin
   Result := IntToStr(LCount);
 end;
 
+var
+  ConnectionTag: Integer = 0;
+
+function TagOf(const AConnection: TSQLConnector): string;
+begin
+  if AConnection.Tag = 0 then
+    AConnection.Tag := InterlockedIncrement(ConnectionTag);
+  Result := IntToStr(AConnection.Tag);
+end;
+
+function TSQLdbResource.Pooled(const ADB: TMARSSQLdb; const ALeaveOpen: string): string;
+begin
+  // the tag, and whether the transaction of the previous request is still active
+  Result := TagOf(ADB.Connection) + ':' + BoolToStr(ADB.Connection.Transaction.Active, True);
+  ADB.Query('select count(*) from items'); // a statement on it, as a request does
+  if ALeaveOpen = 'true' then // a transaction given: no autocommit
+    ADB.ExecuteSQL('insert into items (name) values (''leftopen'')', ADB.Connection.Transaction);
+end;
+
+function TSQLdbResource.NotPooled(const ADB: TMARSSQLdb): string;
+begin
+  Result := TagOf(ADB.Connection);
+end;
+
 function TSQLdbResource.Import(const ADataSets: TArray<TBufDataset>): TJSONObject;
 var
   LDataSet: TBufDataset;
@@ -278,6 +316,15 @@ begin
   DeleteFile(FDatabase);
   AParameters.Values['SQLdb.TEST_DB.ConnectorType'] := 'SQLite3';
   AParameters.Values['SQLdb.TEST_DB.DatabaseName'] := FDatabase;
+  // concurrent requests: SQLite waits for a lock instead of failing at once with "database is locked"
+  // (SQLdb has no parameter for it)
+  if Result = '' then
+    TMARSSQLdb.AfterCreateConnection :=
+      procedure (const AConnection: TSQLConnector; const AActivation: IMARSActivation)
+      begin
+        AConnection.Connected := True;
+        sqlite3_busy_timeout(AConnection.Handle, 5000);
+      end;
 end;
 
 function TMARSSQLdbTest.CreateTableSQL: string;
@@ -289,14 +336,24 @@ procedure TMARSSQLdbTest.SetupFixture;
 var
   LParameters: TMARSParameters;
   LSQLdb: TMARSSQLdb;
+  LParam: TPair<string, TValue>;
+  LNames: TArray<string>;
+  LName: string;
 begin
-  LParameters := TMARSParameters.Create('');
-  try
-    FAvailable := DefineConnection(LParameters);
-    TMARSSQLdb.LoadConnectionDefs(LParameters, 'SQLdb');
-  finally
-    LParameters.Free;
-  end;
+  FParameters := TMARSParameters.Create('');
+  LParameters := FParameters;
+  FAvailable := DefineConnection(LParameters);
+  // POOLED_DB: TEST_DB with a pool of one connection
+  LNames := [];
+  for LParam in LParameters do
+    if StartsText('SQLdb.TEST_DB.', LParam.Key) then
+      LNames := LNames + [LParam.Key];
+  for LName in LNames do
+    LParameters.Values['SQLdb.POOLED_DB.' + Copy(LName, Length('SQLdb.TEST_DB.') + 1, MaxInt)] :=
+      LParameters.ByNameAsText(LName);
+  LParameters.Values['SQLdb.POOLED_DB.Pooled'] := 'True';
+  LParameters.Values['SQLdb.POOLED_DB.POOL_MaximumItems'] := '1';
+  TMARSSQLdb.LoadConnectionDefs(LParameters, 'SQLdb');
 
   if FAvailable = '' then
   begin
@@ -324,7 +381,9 @@ procedure TMARSSQLdbTest.TearDownFixture;
 begin
   FreeAndNil(FServer);
   FEngine := nil;
-  TMARSSQLdb.CloseConnectionDefs(['TEST_DB']);
+  TMARSSQLdb.CloseConnectionDefs(['TEST_DB', 'POOLED_DB']); // POOLED_DB: its idle connection freed
+  FreeAndNil(FParameters);
+  TMARSSQLdb.AfterCreateConnection := nil;
   if FDatabase <> '' then
     DeleteFile(FDatabase);
 end;
@@ -605,6 +664,264 @@ begin
     LApplication.Free;
     LClient.Free;
   end;
+end;
+
+procedure TMARSSQLdbTest.PooledConnection;
+var
+  LStatus: Integer;
+  LFirst, LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LFirst := Call('GET', 'sqldb/pooled?leaveopen=true', LStatus);
+  Assert.AreEqual(200, LStatus, LFirst);
+  LContent := Call('GET', 'sqldb/pooled', LStatus);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.EndsWith(':False', LContent, 'what the first request left open was rolled back');
+  Assert.AreEqual(LFirst, LContent, 'the same connection, from the pool');
+  LContent := Call('GET', 'sqldb/items', LStatus);
+  Assert.DoesNotContain(LContent, 'leftopen');
+
+  // without Pooled, a new connection each time
+  LFirst := Call('GET', 'sqldb/notpooled', LStatus);
+  Assert.AreEqual(200, LStatus, LFirst);
+  LContent := Call('GET', 'sqldb/notpooled', LStatus);
+  Assert.AreNotEqual(LFirst, LContent);
+end;
+
+type
+  // requests to the pooled endpoint from a thread: each must succeed and find no transaction left active
+  TPooledCaller = class(TThread)
+  private
+    FTest: TMARSSQLdbTest;
+    FCount: Integer;
+    FFailures: Integer;
+    FLastError: string;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const ATest: TMARSSQLdbTest; const ACount: Integer);
+  end;
+
+constructor TPooledCaller.Create(const ATest: TMARSSQLdbTest; const ACount: Integer);
+begin
+  FTest := ATest;
+  FCount := ACount;
+  inherited Create(False);
+end;
+
+procedure TPooledCaller.Execute;
+var
+  LIndex, LStatus: Integer;
+  LContent: string;
+begin
+  for LIndex := 1 to FCount do
+    try
+      LContent := FTest.Call('GET', 'sqldb/pooled', LStatus);
+      if (LStatus <> 200) or not EndsText(':False', LContent) then
+      begin
+        Inc(FFailures);
+        FLastError := IntToStr(LStatus) + ' ' + LContent;
+      end;
+    except
+      on E: Exception do
+      begin
+        Inc(FFailures);
+        FLastError := E.ClassName + ': ' + E.Message;
+      end;
+    end;
+end;
+
+// the connection of a new TMARSSQLdb on the definition, then the instance freed (the connection given back)
+function TouchAndRelease(const AConnectionDefName: string): TSQLConnector;
+var
+  LSQLdb: TMARSSQLdb;
+begin
+  LSQLdb := TMARSSQLdb.Create(AConnectionDefName);
+  try
+    Result := LSQLdb.Connection;
+    LSQLdb.Query('select count(*) from items', nil, False).Free;
+  finally
+    LSQLdb.Free;
+  end;
+end;
+
+procedure TMARSSQLdbTest.PoolKeepsAtMostMaximumItems;
+var
+  LFirst, LSecond: TMARSSQLdb;
+  LKept: TSQLConnector;
+begin
+  if not CheckAvailable then
+    Exit;
+  LFirst := TMARSSQLdb.Create('POOLED_DB');
+  LSecond := TMARSSQLdb.Create('POOLED_DB');
+  try
+    Assert.IsTrue(LFirst.Connection <> LSecond.Connection, 'two at the same time: two connections');
+    LKept := LFirst.Connection;
+    FreeAndNil(LFirst);
+    FreeAndNil(LSecond); // POOL_MaximumItems=1: freed, not kept
+    Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'));
+    Assert.IsTrue(TouchAndRelease('POOLED_DB') = LKept, 'the first one given back is the one kept');
+    Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'));
+  finally
+    LSecond.Free;
+    LFirst.Free;
+  end;
+  Assert.AreEqual(0, TMARSSQLdb.IdleConnectionCount('TEST_DB'), 'not pooled');
+end;
+
+procedure TMARSSQLdbTest.PoolSkipsConnectionsInUse;
+var
+  LSQLdb: TMARSSQLdb;
+  LQuery: TSQLQuery;
+  LTransaction: TSQLTransaction;
+  LIdle: Integer;
+  LKept: TSQLConnector;
+begin
+  if not CheckAvailable then
+    Exit;
+  LKept := TouchAndRelease('POOLED_DB');
+  LIdle := TMARSSQLdb.IdleConnectionCount('POOLED_DB');
+  Assert.AreEqual(1, LIdle);
+
+  // a dataset still attached (not owned by a request): the connection is freed, not given back
+  LSQLdb := TMARSSQLdb.Create('POOLED_DB');
+  try
+    Assert.IsTrue(LSQLdb.Connection = LKept);
+    LQuery := LSQLdb.Query('select name from items', nil, False);
+  finally
+    LSQLdb.Free;
+  end;
+  try
+    Assert.AreEqual(0, TMARSSQLdb.IdleConnectionCount('POOLED_DB'), 'a dataset was attached');
+    Assert.IsNull(LQuery.DataBase, 'the dataset let go of the freed connection');
+  finally
+    LQuery.Free;
+  end;
+
+  // a transaction of its own still alive: the same
+  LSQLdb := TMARSSQLdb.Create('POOLED_DB');
+  try
+    LTransaction := LSQLdb.CreateTransaction(False);
+  finally
+    LSQLdb.Free;
+  end;
+  try
+    Assert.AreEqual(0, TMARSSQLdb.IdleConnectionCount('POOLED_DB'), 'a transaction was attached');
+  finally
+    LTransaction.Free;
+  end;
+
+  // the pool works again afterwards
+  TouchAndRelease('POOLED_DB');
+  Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'));
+end;
+
+// the rows of items, through a query freed afterwards (a dataset left attached keeps the connection out of the pool)
+function CountItems(const ASQLdb: TMARSSQLdb): Integer;
+var
+  LQuery: TSQLQuery;
+begin
+  LQuery := ASQLdb.Query('select count(*) from items', nil, False);
+  try
+    Result := LQuery.Fields[0].AsInteger;
+  finally
+    LQuery.Free;
+  end;
+end;
+
+procedure TMARSSQLdbTest.PoolAfterAnError;
+var
+  LSQLdb: TMARSSQLdb;
+  LKept: TSQLConnector;
+  LCount: Integer;
+begin
+  if not CheckAvailable then
+    Exit;
+  LKept := TouchAndRelease('POOLED_DB');
+  LSQLdb := TMARSSQLdb.Create('POOLED_DB');
+  try
+    Assert.IsTrue(LSQLdb.Connection = LKept);
+    LCount := CountItems(LSQLdb);
+    // a statement that fails, then a transaction that raises
+    Assert.WillRaiseAny(procedure begin LSQLdb.ExecuteSQL('select * from no_such_table'); end);
+    Assert.WillRaiseAny(
+      procedure
+      begin
+        LSQLdb.InTransaction(
+          procedure (ATransaction: TSQLTransaction)
+          begin
+            LSQLdb.ExecuteSQL('insert into items (name) values (''never'')', ATransaction);
+            raise Exception.Create('rolled back');
+          end);
+      end);
+  finally
+    LSQLdb.Free;
+  end;
+  Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'), 'given back after the errors');
+
+  LSQLdb := TMARSSQLdb.Create('POOLED_DB');
+  try
+    Assert.IsTrue(LSQLdb.Connection = LKept);
+    Assert.IsFalse(LSQLdb.Connection.Transaction.Active);
+    Assert.AreEqual(LCount, CountItems(LSQLdb), 'nothing of the failed transaction');
+    LSQLdb.InTransaction(
+      procedure (ATransaction: TSQLTransaction)
+      begin
+        LSQLdb.ExecuteSQL('insert into items (name) values (''after the error'')', ATransaction);
+      end);
+  finally
+    LSQLdb.Free;
+  end;
+  Assert.Contains(Call('GET', 'sqldb/items', LCount), 'after the error');
+end;
+
+procedure TMARSSQLdbTest.PoolDroppedWithTheDefinition;
+begin
+  if not CheckAvailable then
+    Exit;
+  TouchAndRelease('POOLED_DB');
+  Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'));
+  // loaded again (i.e. a changed ini): the idle connections of the old one go
+  TMARSSQLdb.LoadConnectionDefs(FParameters, 'SQLdb');
+  Assert.AreEqual(0, TMARSSQLdb.IdleConnectionCount('POOLED_DB'), 'loaded again');
+  TouchAndRelease('POOLED_DB');
+  Assert.AreEqual(1, TMARSSQLdb.IdleConnectionCount('POOLED_DB'));
+  // closed
+  TMARSSQLdb.CloseConnectionDefs(['POOLED_DB']);
+  Assert.AreEqual(0, TMARSSQLdb.IdleConnectionCount('POOLED_DB'), 'closed');
+  Assert.WillRaise(procedure begin TouchAndRelease('POOLED_DB'); end, EMARSSQLdbException);
+  TMARSSQLdb.LoadConnectionDefs(FParameters, 'SQLdb');
+end;
+
+procedure TMARSSQLdbTest.PoolUnderConcurrentRequests;
+const
+  THREADS = 8;
+  REQUESTS = 40;
+var
+  LThreads: array of TPooledCaller;
+  LIndex, LFailures, LStatus: Integer;
+  LErrors: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  SetLength(LThreads, THREADS);
+  for LIndex := 0 to THREADS - 1 do
+    LThreads[LIndex] := TPooledCaller.Create(Self, REQUESTS);
+  LFailures := 0;
+  LErrors := '';
+  for LIndex := 0 to THREADS - 1 do
+  begin
+    LThreads[LIndex].WaitFor;
+    Inc(LFailures, LThreads[LIndex].FFailures);
+    if LThreads[LIndex].FLastError <> '' then
+      LErrors := LErrors + LThreads[LIndex].FLastError + sLineBreak;
+    LThreads[LIndex].Free;
+  end;
+  Assert.AreEqual(0, LFailures, LErrors);
+  Assert.IsTrue(TMARSSQLdb.IdleConnectionCount('POOLED_DB') <= 1, 'never more than POOL_MaximumItems');
+  Call('GET', 'sqldb/pooled', LStatus);
+  Assert.AreEqual(200, LStatus, 'still working');
 end;
 
 procedure TMARSSQLdbTest.UnknownConnectionDefinition;

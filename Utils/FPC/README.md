@@ -262,7 +262,12 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 (`:PathParam_id`, `:QueryParam_x`, `:FormParam_name`, `:Token_UserName`...). Connection definitions come from the
 parameters, one slice each: `TMARSSQLdb.LoadConnectionDefs(Parameters, 'SQLdb')` with
 `SQLdb.MAIN_DB.ConnectorType=SQLite3`, `DatabaseName`, `HostName`, `UserName`, `Password`, `CharSet`, `Role`; other
-names go to `Params`. The program uses the unit of the driver (`Data.SqlDb.Sqlite3`, `Data.SqlDb.Pq`,
+names go to `Params`. `Pooled=True` (and `POOL_MaximumItems`, 50 by default, as FireDAC) keeps idle connections of
+the definition for `TMARSSQLdb` (not for an injected `TSQLConnector`): one goes back to the pool when nothing is
+attached to it, what was left open rolled back; `AfterCreateConnection` then runs once per physical connection.
+With SQLite and concurrent requests, set a busy timeout (SQLdb has no parameter for it), or requests fail at once
+with "database is locked": in `AfterCreateConnection`, `AConnection.Connected := True;
+sqlite3_busy_timeout(AConnection.Handle, 5000);` (`Api.Sqlite3dyn`), as `Tests.SQLdb` does. The program uses the unit of the driver (`Data.SqlDb.Sqlite3`, `Data.SqlDb.Pq`,
 `Data.SqlDb.Ib`, `Data.SqlDb.Mysql80`...). Without a transaction of its own a statement runs in the default one of
 the connection and is committed when executed (SQLdb rolls back what is left open). No macros and no stored
 procedure component (SQLdb has neither). `MARS.Data.SQLdb.ReadersAndWriters` writes a `TCustomBufDataset`
