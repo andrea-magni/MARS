@@ -54,6 +54,12 @@ RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64 /opt/fpc/lib/fpc/*/ppca64 2>/dev
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# TaurusTLS (OpenSSL 3 for Indy): TLS on the native server, Tests.TaurusTLS; a layer of its own as well
+ARG TAURUSTLS_COMMIT=c150981a5b5003568cdd462a3320161c17e4ba62
+RUN mkdir /src/TaurusTLS \
+ && curl -fsSL https://github.com/TaurusTLS-Developers/TaurusTLS/archive/$TAURUSTLS_COMMIT.tar.gz \
+    | tar xz --strip-components=1 -C /src/TaurusTLS --wildcards '*/Source'
+
 WORKDIR /mars
 COPY Source Source
 COPY ThirdParty/mORMot2/static ThirdParty/mORMot2/static
@@ -61,7 +67,7 @@ COPY Utils/FPC Utils/FPC
 # more compiler options, e.g. --build-arg FPC_OPTS="-g -gl -dDEBUG" for line numbers and exception texts
 ARG FPC_OPTS=
 RUN cd Utils/FPC \
- && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib \
+ && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib --taurustls /src/TaurusTLS \
  && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
 
 # the test suite, with line numbers and exception texts

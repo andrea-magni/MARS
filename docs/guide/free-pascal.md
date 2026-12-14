@@ -14,7 +14,7 @@ On x86_64, Windows and Linux, and on Linux ARM64 (aarch64):
 
 - [resources](/server/resources) and [routes](/server/routes), JSON through the usual message body readers and writers, [parameters and injection](/server/injection);
 - the [OpenAPI document](/features/openapi), Swagger UI and the documentation page of Stoplight Elements;
-- the HTTP server `TMARShttpServerIndyNative` (`MARS.http.Server.Indy.Native`): Indy without WebBroker, with SSL, [server-sent events](/features/sse), multipart/form-data, `MaxRequestSize` and the thread pool;
+- the HTTP server `TMARShttpServerIndyNative` (`MARS.http.Server.Indy.Native`): Indy without WebBroker, with SSL (OpenSSL 3 through [TaurusTLS](https://github.com/TaurusTLS-Developers/TaurusTLS) and `SSLIOHandlerFactory`), [server-sent events](/features/sse), multipart/form-data, `MaxRequestSize` and the thread pool;
 - the client components on Indy or on fphttpclient (`TMARSFPHttpClient`), and the SSE client;
 - [MCP servers](/features/mcp): tools, resources, prompts, OAuth, MCP Apps, HTTP and stdio;
 - [JWT](/features/authentication) through mORMot 2 (`MARS.mORMotJWT.Token`);

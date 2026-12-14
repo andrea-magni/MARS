@@ -122,7 +122,7 @@ fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL package
 
 ```
 cd Utils\FPC
-python prepare.py --fpc-src C:\src\fpc --mormot C:\src\mORMot2 --indy C:\src\Indy\Lib
+python prepare.py --fpc-src C:\src\fpc --mormot C:\src\mORMot2 --indy C:\src\Indy\Lib [--taurustls C:\src\TaurusTLS]
 python build.py --fpc C:\FPC\trunk RoutesHello.dpr
 out\RoutesHello.exe 8080
 ```
@@ -132,7 +132,10 @@ Then try `http://localhost:8080/rest/default/ping`, `http://localhost:8080/rest/
 Swagger UI (`/rest/default/www/`) is served from a `www` folder next to the program: copy
 `www\swagger-ui-3.52.5-dist` of MARS there (the Docker image has it).
 
-`prepare.py` copies Indy and mORMot into `lib` and adapts the copies; the originals are not touched. It does two things:
+`prepare.py` copies Indy and mORMot into `lib` and adapts the copies; the originals are not touched. With `--taurustls`
+it does the same with [TaurusTLS](https://github.com/TaurusTLS-Developers/TaurusTLS) (the Docker build uses the
+release 1.1.0.61), Indy's IOHandler for OpenSSL 3: `build.py` then adds it and defines `MARS_TAURUSTLS`, which builds
+`Tests.TaurusTLS`. It does two things:
 
 - **Full RTL unit names in the uses clauses** (`Classes` becomes `System.Classes`, `BaseUnix` becomes
   `UnixApi.Base`), from the list of the FPC sources (`utils/dotutils/known.txt`). FPC finds a short name
@@ -173,7 +176,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
-the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler` and `Tests.Client.FPHttpTLS` (FPC only), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
+the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler`, `Tests.Client.FPHttpTLS` (FPC only) and `Tests.TaurusTLS` (with `--taurustls`), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
 `ftTimeStampOffset` tests): 534 tests, 533 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
@@ -296,7 +299,7 @@ tool are not values of the request, so set them in the `AOnBeforeOpen` of `Query
 
 Not done yet, roughly in the order planned (the Delphi suite stays green at every step):
 
-1. **Tests under FPC:** done for what FPC can build: thirty test units (see "Tests"). Not under FPC: the FireDAC
+1. **Tests under FPC:** done for what FPC can build: thirty-one test units (see "Tests"). Not under FPC: the FireDAC
    and DCS units, `Tests.Client.FireDAC`, the Net/Http client fixtures and the WebBroker
    and DCS tests of `Tests.Cookies` (Delphi only).
 2. **Resources beyond the sample:** done (`Tests.EndToEnd`, same results as Delphi), the injection of
@@ -322,8 +325,10 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `MARS.FPC.WebResponseStream` declares the `TWebResponseStream` of WebBroker, `MARS.Core.ServerSideEvents` names it). Delphi gets them on this server
    too, with the `:keepalive` of an idle stream; `BeforeCommandGet` (its own `TMARSNativeBeforeCommandGetFunc`)
    and `UpTime`. TLS with Indy's OpenSSL IOHandler is tested (`NativeServerWithOpenSSL`) where OpenSSL 1.0.2 is
-   next to the program: verified with Delphi Win32; under FPC (Win64, Linux) not yet, no 64-bit 1.0.2 here and
-   Linux has OpenSSL 3 (Indy's OpenSSL 3 IOHandler, as TaurusTLS, through `SSLIOHandlerFactory`).
+   next to the program: verified with Delphi Win32. With OpenSSL 3 (Linux, and FPC Win64) TLS goes through TaurusTLS,
+   plugged in with `SSLIOHandlerFactory` (MARS unchanged): `Tests.TaurusTLS` runs the native server over HTTPS and
+   refuses an unknown certificate, verified under FPC on Win64 (the OpenSSL 3 DLLs next to the program); on Linux it runs in the
+   Docker tests image (CI).
 5. **Missing pieces:** in the client components (the Indy client
    builds and is tested) the fluent `Sync`/`Async` calls
    (see the shortcut), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see

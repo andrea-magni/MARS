@@ -36,6 +36,7 @@ uses
 , Tests.EndToEnd
 , Tests.IndyIOHandler
 , Tests.Client.FPHttpTLS
+{$IFDEF MARS_TAURUSTLS}, Tests.TaurusTLS{$ENDIF} // prepare.py --taurustls
 , Tests.MCP
 , Tests.SQLdb
 , Tests.Data

@@ -73,6 +73,19 @@ MORMOT_PATCHES = [
   "  RedirectCode(@{$ifdef UNICODERTL}LinuxApi{$else}Linux{$endif}.clock_gettime, @clock_gettime_c);"),
 ]
 
+# TaurusTLS (optional, --taurustls): Indy's IOHandler for OpenSSL 3, for TLS on the native server
+TAURUSTLS_PATCHES = [
+ # the Windows API of the FPC Unicode RTL is the Ansi one: the W functions by name
+ ('TaurusTLSLoader.pas', "    LLength := GetModuleFileName(AHandle, PChar(LBuffer), Length(LBuffer));",
+  "    LLength := {$IFDEF UNICODERTL}GetModuleFileNameW{$ELSE}GetModuleFileName{$ENDIF}(AHandle, PChar(LBuffer), Length(LBuffer));"),
+ # FPC cannot initialize a typed constant with resourcestrings in Unicode mode (as IdStati of Indy): an AnsiString
+ # field takes them (UTF-8, the code page MARS.FPC.Compat sets)
+ ('TaurusTLS_Utils.pas', "    ErrCode : TIdC_LONG;\n    Msg : String;",
+  "    ErrCode : TIdC_LONG;\n    Msg : {$IFDEF UNICODERTL}AnsiString{$ELSE}String{$ENDIF};"),
+ # a qualified name in the code (the uses clause is converted): UnixType is UnixApi.Types
+ ('TaurusTLS.pas', "  LTv: UnixType.TTimeVal;", "  LTv: {$IFDEF UNICODERTL}UnixApi.Types{$ELSE}UnixType{$ENDIF}.TTimeVal;"),
+]
+
 def rtl_names(fpc_src):
     """short unit name -> namespaced name, from utils/dotutils/known.txt of the FPC sources:
     "BaseUnix=*UnixApi.Base" (the full name) or "Classes=System" (the namespace of the short name)"""
@@ -166,6 +179,7 @@ def main():
     a.add_argument('--mormot', required=True, help='upstream mORMot 2 checkout (the commit vendored in ThirdParty\\mORMot2)')
     a.add_argument('--indy', default=r'C:\Program Files (x86)\Embarcadero\Studio\37.0\source\Indy10',
                    help='Indy10 sources (default: the copy shipped with Delphi 13)')
+    a.add_argument('--taurustls', help='TaurusTLS checkout (optional: TLS with OpenSSL 3 on the native server)')
     a.add_argument('--out', default=os.path.join(HERE, 'lib'))
     o = a.parse_args()
     names = rtl_names(o.fpc_src)
@@ -185,6 +199,14 @@ def main():
     convert_all(mormot, names)
     patch(mormot, MORMOT_PATCHES)
     print('mORMot ready:', mormot)
+
+    taurustls = os.path.join(o.out, 'taurustls')
+    shutil.rmtree(taurustls, ignore_errors=True)
+    if o.taurustls:
+        copy_sources({os.path.join(o.taurustls, 'Source'): taurustls}, taurustls)
+        convert_all(taurustls, names)
+        patch(taurustls, TAURUSTLS_PATCHES)
+        print('TaurusTLS ready:', taurustls)
 
 if __name__ == '__main__':
     main()

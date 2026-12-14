@@ -50,6 +50,11 @@ def main():
     paths = [os.path.join(MARS, 'Source'), os.path.dirname(os.path.abspath(o.source)), os.path.join(MARS, 'tests'),
              os.path.join(o.lib, 'indy')] \
         + [os.path.join(mormot, s) for s in ('core', 'crypt', 'lib')]
+    # TaurusTLS, when prepare.py was given it
+    taurustls = os.path.join(o.lib, 'taurustls')
+    if os.path.isdir(taurustls):
+        paths.append(taurustls)
+        extra = ['-dMARS_TAURUSTLS'] + extra
     if o.target == 'linux' and not check_only:
         # crtbegin.o and crtend.o (linking with libc, e.g. for threads): fpc.cfg would name their folder, -n skips it
         try:
