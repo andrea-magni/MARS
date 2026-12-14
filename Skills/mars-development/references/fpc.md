@@ -62,4 +62,5 @@ end;
 - Connection definitions from the parameters: `TMARSSQLdb.LoadConnectionDefs(Parameters, 'SQLdb')`, with `SQLdb.MAIN_DB.ConnectorType=SQLite3`, `DatabaseName`, `HostName`, `UserName`, `Password`, `CharSet`, `Role` (other names go to `Params`).
 - A statement without its own transaction is committed when executed. No macros, no stored procedure component.
 - `MARS.Data.SQLdb.ReadersAndWriters` writes a `TCustomBufDataset` as `application/json-sqldb`, `application/octet-stream`, `application/xml`, and reads `TArray<TBufDataset>`.
+- Client: `MARS.Client.SQLdb` has `TMARSSQLdbResource` (items `DataSetName` + `DataSet: TBufDataset`, `SendData` for POST) and `TMARSSQLdbDataSetResource` (one dataset), as the FireDAC/Devart client components; POST sends whole datasets (no delta).
 - MCP: a `TMCPDataResource` with `[Context] FD: TMARSSQLdb` returns queries from tools and resources; set tool arguments in the `AOnBeforeOpen` of `Query`.

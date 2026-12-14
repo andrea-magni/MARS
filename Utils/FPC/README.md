@@ -268,6 +268,9 @@ the connection and is committed when executed (SQLdb rolls back what is left ope
 procedure component (SQLdb has neither). `MARS.Data.SQLdb.ReadersAndWriters` writes a `TCustomBufDataset`
 (`TSQLQuery`, `TBufDataset`) as `application/json-sqldb` (Base64 of the zipped binary packet of `TBufDataset`, one
 member per dataset), `application/octet-stream` and `application/xml`, and reads `TArray<TBufDataset>`.
+On the client, `MARS.Client.SQLdb` has `TMARSSQLdbResource` and `TMARSSQLdbDataSetResource` (as the FireDAC and
+Devart client components): GET fills `TBufDataset` instances from `application/json-sqldb`, POST sends whole datasets
+(`SendData`; no delta).
 `Tests.SQLdb` runs on SQLite: set `MARS_SQLITE_LIBRARY` to the path of the library when it is not on the path
 (without it the tests pass with a message). `MARS.MCP.Data` takes any `TDataSet`: a `TMCPDataResource` with
 `[Context] FD: TMARSSQLdb` returns its queries from tools and resources (`Tests.SQLdb` has one); the arguments of a
@@ -305,7 +308,7 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
 5. **Missing pieces:** in the client components (the Indy client
    builds and is tested) the fluent `Sync`/`Async` calls and the `TArray<R>` overloads of `TMARSClientResourceJSON`
    (see the shortcuts), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see
-   above; `JSONArrayToDataSet` creates a `TBufDataset` by its class, fcl-db has no RTTI for methods); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
+   above, client components included; `JSONArrayToDataSet` creates a `TBufDataset` by its class, fcl-db has no RTTI for methods); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
    HTTPS not tested yet) and the SSE client (`MARS.Client.HttpSse.FPHttp`: `THTTPEventSource` with the API of
    RAD Studio 13.1, one thread and one `TFPHTTPClient` per stream, closed by shutting the socket down; unknown fields

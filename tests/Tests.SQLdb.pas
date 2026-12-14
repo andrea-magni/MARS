@@ -49,6 +49,10 @@ type
     [Test] procedure NativeFormatRoundTrip;
     [Test] procedure UnknownConnectionDefinition;
     [Test] procedure MCPToolAndResource;
+    [Test] procedure ReadThenWriteInTransaction;
+    [Test] procedure InjectedConnector;
+    [Test] procedure ClientResource;
+    [Test] procedure ClientDataSetResource;
   end;
 
   [TestFixture('SQLdb MariaDB')]
@@ -68,6 +72,7 @@ uses
 , MARS.Data.MessageBodyWriters
 , MARS.Data.SQLdb, MARS.Data.SQLdb.Utils, MARS.Data.SQLdb.ReadersAndWriters
 , MARS.MCP.Attributes, MARS.MCP.Data
+, MARS.Client.Client.Indy, MARS.Client.Application, MARS.Client.SQLdb
 ;
 
 const
@@ -95,6 +100,15 @@ type
     function Echo([BodyParam] const ADataSets: TArray<TBufDataset>): string;
     [GET, Path('unknown'), Connection('NO_SUCH_DB'), Produces(TMediaType.APPLICATION_JSON)]
     function Unknown: TDataSet;
+    // a query on the default transaction, then a transaction of its own, in the same request
+    [POST, Path('readthenwrite'), Produces(TMediaType.TEXT_PLAIN)]
+    function ReadThenWrite: string;
+    // a TSQLConnector injected as is, used with a TSQLQuery of the method
+    [GET, Path('connector'), Produces(TMediaType.TEXT_PLAIN)]
+    function ViaConnector([Context] const AConnector: TSQLConnector): string;
+    // datasets in the native format, as the client components send them: the rows of each
+    [POST, Path('import'), Consumes(APPLICATION_JSON_SQLdb), Produces(TMediaType.APPLICATION_JSON)]
+    function Import([BodyParam] const ADataSets: TArray<TBufDataset>): TJSONObject;
   end;
 
   // MCP tools and resources returning SQLdb queries (MARS.MCP.Data): the arguments of a tool are not
@@ -180,6 +194,43 @@ end;
 function TSQLdbResource.Unknown: TDataSet;
 begin
   Result := FD.Query('select 1');
+end;
+
+function TSQLdbResource.ReadThenWrite: string;
+var
+  LCount: Integer;
+begin
+  LCount := FD.Query('select count(*) as n from items').Fields[0].AsInteger;
+  FD.InTransaction(
+    procedure (ATransaction: TSQLTransaction)
+    begin
+      FD.ExecuteSQL('insert into items (name) values (''readthenwrite'')', ATransaction);
+    end);
+  Result := IntToStr(LCount);
+end;
+
+function TSQLdbResource.Import(const ADataSets: TArray<TBufDataset>): TJSONObject;
+var
+  LDataSet: TBufDataset;
+begin
+  Result := TJSONObject.Create;
+  for LDataSet in ADataSets do
+    Result.AddPair(LDataSet.Name, TJSONNumber.Create(LDataSet.RecordCount));
+end;
+
+function TSQLdbResource.ViaConnector(const AConnector: TSQLConnector): string;
+var
+  LQuery: TSQLQuery;
+begin
+  LQuery := TSQLQuery.Create(nil);
+  try
+    LQuery.DataBase := AConnector;
+    LQuery.SQL.Text := 'select name from items where id = 1';
+    LQuery.Open;
+    Result := LQuery.Fields[0].AsString;
+  finally
+    LQuery.Free;
+  end;
 end;
 
 // the name of the row AIndex of a JSON array of records, '' if there is no such row
@@ -442,6 +493,118 @@ begin
   // not datasets: 400
   Call('POST', 'sqldb/echo', LStatus, '{"items":42}', APPLICATION_JSON_SQLdb);
   Assert.AreEqual(400, LStatus);
+end;
+
+procedure TMARSSQLdbTest.ReadThenWriteInTransaction;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('POST', 'sqldb/readthenwrite', LStatus);
+  Assert.AreEqual(200, LStatus, LContent);
+  LContent := Call('GET', 'sqldb/items', LStatus);
+  Assert.Contains(LContent, 'readthenwrite', 'committed');
+end;
+
+procedure TMARSSQLdbTest.InjectedConnector;
+var
+  LStatus: Integer;
+  LContent: string;
+begin
+  if not CheckAvailable then
+    Exit;
+  LContent := Call('GET', 'sqldb/connector', LStatus);
+  Assert.AreEqual(200, LStatus, LContent);
+  Assert.AreEqual('first', LContent);
+end;
+
+// the client components on the native format: GET into TBufDataset instances, POST of their data
+procedure TMARSSQLdbTest.ClientResource;
+var
+  LClient: TMARSIndyClient;
+  LApplication: TMARSClientApplication;
+  LResource: TMARSSQLdbResource;
+  LTable: TBufDataset;
+  LItem: TMARSSQLdbResourceDatasetsItem;
+  LRows: Integer;
+begin
+  if not CheckAvailable then
+    Exit;
+  LClient := TMARSIndyClient.Create(nil);
+  LApplication := TMARSClientApplication.Create(nil);
+  LResource := TMARSSQLdbResource.Create(nil);
+  LTable := TBufDataset.Create(nil);
+  try
+    LClient.MARSEngineURL := Format('http://localhost:%d/rest', [Port]);
+    LApplication.Client := LClient;
+    LApplication.AppName := 'default';
+    LResource.Application := LApplication;
+    LResource.Resource := 'sqldb/native';
+    LItem := LResource.ResourceDataSets.Add;
+    LItem.DataSetName := 'items';
+    LItem.DataSet := LTable;
+
+    LResource.GET;
+    Assert.IsTrue(LTable.Active);
+    LRows := LTable.RecordCount;
+    Assert.IsTrue(LRows >= 2, 'every row');
+    Assert.AreEqual('first', LTable.FieldByName('name').AsString);
+    LTable.Next;
+    Assert.AreEqual(CYRILLIC, LTable.FieldByName('name').AsString);
+
+    // a row added on the client, the whole dataset sent back
+    LTable.Append;
+    LTable.FieldByName('name').AsString := 'client';
+    LTable.Post;
+    LItem.SendData := True;
+    LResource.Resource := 'sqldb/import';
+    LResource.POST;
+    Assert.IsNotNull(LResource.POSTResponse);
+    Assert.AreEqual(LRows + 1, (LResource.POSTResponse as TJSONObject).GetValue<Integer>('items'));
+
+    // the dataset freed before the component: the item lets it go
+    FreeAndNil(LTable);
+    Assert.IsNull(LItem.DataSet);
+  finally
+    LTable.Free;
+    LResource.Free;
+    LApplication.Free;
+    LClient.Free;
+  end;
+end;
+
+procedure TMARSSQLdbTest.ClientDataSetResource;
+var
+  LClient: TMARSIndyClient;
+  LApplication: TMARSClientApplication;
+  LResource: TMARSSQLdbDataSetResource;
+  LTable: TBufDataset;
+begin
+  if not CheckAvailable then
+    Exit;
+  LClient := TMARSIndyClient.Create(nil);
+  LApplication := TMARSClientApplication.Create(nil);
+  LResource := TMARSSQLdbDataSetResource.Create(nil);
+  LTable := TBufDataset.Create(nil);
+  try
+    LClient.MARSEngineURL := Format('http://localhost:%d/rest', [Port]);
+    LApplication.Client := LClient;
+    LApplication.AppName := 'default';
+    LResource.Application := LApplication;
+    LResource.Resource := 'sqldb/native';
+    LResource.DataSet := LTable;
+
+    LResource.GET;
+    Assert.IsTrue(LTable.RecordCount >= 2, 'every row');
+    Assert.AreEqual('first', LTable.FieldByName('name').AsString);
+  finally
+    LTable.Free;
+    LResource.Free;
+    LApplication.Free;
+    LClient.Free;
+  end;
 end;
 
 procedure TMARSSQLdbTest.UnknownConnectionDefinition;
