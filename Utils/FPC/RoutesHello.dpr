@@ -5,6 +5,7 @@ program RoutesHello;
 // Try: /rest/default/ping, /rest/default/hello/Ada?tag=x, POST /rest/default/echo {"Name":"Ada"},
 // the resources of Server.Resources.pas (/rest/default/helloworld...), the OpenAPI document (/rest/default/openapi),
 // Swagger UI (/rest/default/www/, from the www folder next to the program) and Stoplight Elements (/rest/default/docs)
+// MARS_BASEPATH replaces /rest (e.g. /mars-hello behind a reverse proxy that forwards that prefix unchanged).
 
 {$APPTYPE CONSOLE}
 {$I MARS.inc}
@@ -81,6 +82,8 @@ begin
 
     LEngine := TMARSEngine.Create;
     LEngine.Port := StrToIntDef(ParamStr(1), 8099);
+    if GetEnvironmentVariable('MARS_BASEPATH') <> '' then
+      LEngine.BasePath := GetEnvironmentVariable('MARS_BASEPATH');
     LEngine.Parameters.Values['OpenAPI.info.title'] := 'MARS-Curiosity on Free Pascal';
     LEngine.Parameters.Values['OpenAPI.info.description'] :=
       'A MARS server compiled with Free Pascal (trunk, Unicode RTL): resources and routes, same source as Delphi.';
