@@ -327,8 +327,8 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    and `UpTime`. TLS with Indy's OpenSSL IOHandler is tested (`NativeServerWithOpenSSL`) where OpenSSL 1.0.2 is
    next to the program: verified with Delphi Win32. With OpenSSL 3 (Linux, and FPC Win64) TLS goes through TaurusTLS,
    plugged in with `SSLIOHandlerFactory` (MARS unchanged): `Tests.TaurusTLS` runs the native server over HTTPS and
-   refuses an unknown certificate, verified under FPC on Win64 (the OpenSSL 3 DLLs next to the program); on Linux it runs in the
-   Docker tests image (CI).
+   refuses an unknown certificate, verified under FPC on Win64 (the OpenSSL 3 DLLs next to the program); and on Linux in the Docker
+   tests image (CI, OpenSSL 3 of Ubuntu 24.04).
 5. **Missing pieces:** none known. Done: the client components (the Indy client builds and is tested), the fluent
    `Sync`/`Async` calls of `TMARSClientResourceJSON` and `TMARSCustomClient.GetJSONAsync<T>` (`Tests.Client.Async`,
    same code for both compilers); data access with SQLdb (see
