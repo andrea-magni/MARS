@@ -39,7 +39,7 @@ type
 
   TMARSCache = class
   private
-    FStorage: TDictionary<string, TMARSCacheItem>;
+    FStorage: TObjectDictionary<string, TMARSCacheItem>;
     FCriticalSection: TCriticalSection;
   protected
   public
@@ -150,7 +150,8 @@ end;
 constructor TMARSCache.Create;
 begin
   inherited Create;
-  FStorage := TDictionary<string, TMARSCacheItem>.Create;
+  // the cache owns its items: freed with it
+  FStorage := TObjectDictionary<string, TMARSCacheItem>.Create([doOwnsValues]);
   FCriticalSection := TCriticalSection.Create;
 end;
 
