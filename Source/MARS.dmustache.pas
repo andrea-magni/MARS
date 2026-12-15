@@ -151,7 +151,8 @@ var
 begin
   LTemplate := TStringList.Create;
   try
-    LTemplate.LoadFromFile(GetTemplateFileName(ATemplateFileName));
+    // UTF-8 with or without BOM (Delphi took a file without BOM as ANSI)
+    LTemplate.LoadFromFile(GetTemplateFileName(ATemplateFileName), TEncoding.UTF8);
     if TSynMustache.TryRenderJson(StringToUTF8(LTemplate.Text), StringToUTF8(AJSON), LOutput) then
       Result := UTF8ToString(LOutput)
     else
