@@ -1,6 +1,7 @@
 #!/bin/sh
 # MARS with Free Pascal from a clean clone, in Docker (see README.md): clones the repository, builds the two images
-# of Dockerfile (the sample and the test suite), runs the test suite and calls the sample over HTTP.
+# of Dockerfile (the sample and the test suite), runs the test suite, calls the sample over HTTP and starts and stops
+# the daemon (MARS.Linux.Daemon), in the foreground and detached.
 #
 #   sh docker-check.sh [branch] [repository]
 #   sh docker-check.sh --here      (the repository the current folder is the root of: the CI, .github/workflows/fpc.yml)
@@ -11,7 +12,7 @@
 set -eu
 PORT=18080
 WORK=$(mktemp -d)
-trap 'docker rm -f mars-fpc-check >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+trap 'docker rm -f mars-fpc-check mars-fpc-daemon >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 if [ "${1:-}" != --here ]; then
   BRANCH=${1:-feature/fpc}
@@ -44,5 +45,26 @@ for P in ping 'hello/Ada?tag=x' helloworld helloworld/compiler openapi docs www/
   [ "$CODE" = 200 ] || FAILED=1
 done
 [ "$(curl -s "$BASE/ping")" = pong ] || { echo "ping: not pong"; FAILED=1; }
+
+echo "== daemon, foreground"
+docker run -d --name mars-fpc-daemon -p 127.0.0.1:$((PORT + 1)):8080 mars-fpc-hello /app/HelloDaemon --foreground >/dev/null
+i=0
+until curl -s -o /dev/null "http://127.0.0.1:$((PORT + 1))/rest/default/helloworld"; do
+  i=$((i + 1))
+  [ $i -lt 30 ] || break
+  sleep 1
+done
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$((PORT + 1))/rest/default/helloworld")
+echo "$CODE /rest/default/helloworld"
+[ "$CODE" = 200 ] || FAILED=1
+docker stop mars-fpc-daemon >/dev/null
+docker logs mars-fpc-daemon
+docker logs mars-fpc-daemon | grep -q 'Stopping (SIGTERM)' || { echo "daemon: not stopped by SIGTERM"; FAILED=1; }
+
+echo "== daemon, detached"
+LOG=$(docker run --rm mars-fpc-hello sh -c '/app/HelloDaemon; sleep 2;
+  kill $(sed -n "s/.*Forked process id //p" /app/HelloDaemon.log); sleep 2; cat /app/HelloDaemon.log')
+echo "$LOG"
+echo "$LOG" | grep -q 'Stopping (SIGTERM)' || { echo "daemon: not stopped by SIGTERM"; FAILED=1; }
 [ $FAILED = 0 ] && echo "== all passed" || echo "== FAILED"
 exit $FAILED

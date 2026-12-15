@@ -12,15 +12,23 @@ unit MARS.Linux.Daemon;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
+{$IFDEF FPC}
+, UnixApi.Base
+, MARS.http.Server.Indy.Native
+{$ELSE}
 , Posix.Stdlib, Posix.SysStat, Posix.SysTypes, Posix.Unistd, Posix.Signal, Posix.Fcntl
 , MARS.http.Server.Indy
+{$ENDIF}
 ;
 
 const EXIT_CODE_SUCCESS = 0;
 const EXIT_CODE_FAILURE = 1;
 
 type
+  // the Indy server of the daemon: FPC has no WebBroker, the native one has the same parameters
+  TMARSDaemonServer = {$IFDEF FPC}TMARShttpServerIndyNative{$ELSE}TMARShttpServerIndy{$ENDIF};
+
   // Start runs DoExecute in a daemon process (fork, new session, stdio to /dev/null) or, when
   // Foreground is True, in the current process: the way Docker (main process of the
   // container) and systemd (Type=simple) expect it. Foreground defaults to True when the
@@ -54,7 +62,7 @@ type
   private
     FName: string;
   protected
-    FServer: TMARShttpServerIndy;
+    FServer: TMARSDaemonServer;
 
     procedure DoExecute; override;
     procedure DoLog(const AMsg: string); override;
@@ -78,9 +86,26 @@ type
 implementation
 
 uses
-  Types, StrUtils
+  System.Types, System.StrUtils
 , Server.Ignition
 ;
+
+{$IFDEF FPC}
+// the Posix.* names Delphi uses, on BaseUnix
+const
+  STDIN_FILENO = 0;
+  STDOUT_FILENO = 1;
+  STDERR_FILENO = 2;
+
+function signal(ASigNum: Integer; AHandler: SignalHandler): SignalHandler; inline; begin Result := FpSignal(ASigNum, AHandler); end;
+function getpid: pid_t; inline; begin Result := FpGetpid; end;
+function fork: pid_t; inline; begin Result := FpFork; end;
+function umask(AMask: TMode): TMode; inline; begin Result := FpUmask(AMask); end;
+function setsid: pid_t; inline; begin Result := FpSetsid; end;
+function __close(AFileDes: Integer): Integer; inline; begin Result := FpClose(AFileDes); end;
+function __open(APath: PAnsiChar; AFlags: Integer): Integer; inline; begin Result := FpOpen(APath, AFlags); end;
+function dup(AFileDes: Integer): Integer; inline; begin Result := FpDup(AFileDes); end;
+{$ENDIF}
 
 // only sets flags: the daemon logs and stops outside of the signal handler
 procedure SignalsHandler(ASigNum: Integer); cdecl;
@@ -210,7 +235,7 @@ end;
 procedure TMARSDaemon.DoExecute;
 begin
   inherited;
-  FServer := TMARShttpServerIndy.Create(TServerEngine.Default);
+  FServer := TMARSDaemonServer.Create(TServerEngine.Default);
   try
     // http port, default is 8080, set 0 to disable http
     // you can specify 'Port' parameter or hard-code value here

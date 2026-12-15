@@ -18,7 +18,8 @@ What works today (x86_64, Windows and Linux):
   (any `TDataSet`) and in the native format `application/json-sqldb`.
 
 `RoutesHello.dpr` (routes) and `Server.Resources.pas` (resources, OpenAPI, Swagger UI, docs) are the sample: the same
-source builds with Delphi and with FPC.
+source builds with Delphi and with FPC. `HelloDaemon.dpr` serves the same resources as a Linux daemon
+(`MARS.Linux.Daemon`, the engine in `Server.Ignition.pas`).
 
 **The quickest way to see it on Linux** is Docker: `Dockerfile` builds everything from the sources (FPC trunk
 included, so the first build takes a while) and runs the sample. From the root of the repository:
@@ -26,6 +27,12 @@ included, so the first build takes a while) and runs the sample. From the root o
 ```
 docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
 docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
+```
+
+The daemon is in the same image; in the foreground, as Docker wants it (`docker stop` sends the SIGTERM that stops it):
+
+```
+docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello /app/HelloDaemon --foreground
 ```
 
 The test suite on Linux is the target `tests` of the same Dockerfile (SQLite of Ubuntu included; arguments of
@@ -37,7 +44,8 @@ docker run --rm mars-fpc-tests
 ```
 
 `docker-check.sh` does both from a clean clone (a branch and a repository as arguments, `feature/fpc` of GitHub by
-default): it builds the two images, runs the test suite and calls the sample over HTTP; exit code 0 when all passed.
+default): it builds the two images, runs the test suite, calls the sample over HTTP and starts and stops the daemon,
+in the foreground (`docker stop`) and detached (`kill` of the forked process); exit code 0 when all passed.
 
 ## What you need
 
@@ -343,6 +351,9 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    plugged in with `SSLIOHandlerFactory` (MARS unchanged): `Tests.TaurusTLS` runs the native server over HTTPS and
    refuses an unknown certificate, verified under FPC on Win64 (the OpenSSL 3 DLLs next to the program); and on Linux in the Docker
    tests image (CI, OpenSSL 3 of Ubuntu 24.04).
+   `MARS.Linux.Daemon` (fork or foreground, SIGTERM/SIGINT/SIGHUP) runs the native server under FPC, where
+   Delphi keeps the WebBroker one (`TMARSDaemonServer`); the Posix calls go to `UnixApi.Base` under their Delphi
+   names. `HelloDaemon.dpr` is checked by `docker-check.sh`.
 5. **Missing pieces:** none known. Done: the client components (the Indy client builds and is tested), the fluent
    `Sync`/`Async` calls of `TMARSClientResourceJSON` and `TMARSCustomClient.GetJSONAsync<T>` (`Tests.Client.Async`,
    same code for both compilers); data access with SQLdb (see

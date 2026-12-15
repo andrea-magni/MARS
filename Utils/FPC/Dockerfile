@@ -1,10 +1,15 @@
 # MARS with Free Pascal on Linux (experimental, see README.md): builds FPC trunk and its Unicode RTL, prepares
-# Indy and mORMot 2, builds RoutesHello and keeps it alone in a small image. From the root of the repository:
+# Indy and mORMot 2, builds RoutesHello and HelloDaemon (MARS.Linux.Daemon) and keeps them alone in a small
+# image. From the root of the repository:
 #
 #   docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
 #   docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
 #
 # then http://localhost:8080/rest/default/docs (Stoplight Elements), /rest/default/www/ (Swagger UI)
+#
+# The daemon, in the foreground as Docker wants it (docker stop sends the SIGTERM that stops it):
+#
+#   docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello /app/HelloDaemon --foreground
 #
 # The test suite (MARSTests.dpr: the exit code is the number of tests not passed; a filter as argument):
 #
@@ -68,7 +73,8 @@ COPY Utils/FPC Utils/FPC
 ARG FPC_OPTS=
 RUN cd Utils/FPC \
  && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib --taurustls /src/TaurusTLS \
- && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
+ && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS \
+ && python3 build.py --fpc /opt/fpc --out out-daemon HelloDaemon.dpr $FPC_OPTS
 
 # the test suite, with line numbers and exception texts; --build-arg TESTS_OPTS=-gh: with heaptrc (see README.md)
 FROM build AS tests-build
@@ -91,6 +97,7 @@ FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /mars/Utils/FPC/out/RoutesHello /app/RoutesHello
+COPY --from=build /mars/Utils/FPC/out-daemon/HelloDaemon /app/HelloDaemon
 # Swagger UI at /rest/default/www/ (RootFolder {bin}www of Server.Resources.pas)
 COPY www/swagger-ui-3.52.5-dist /app/www
 EXPOSE 8080
