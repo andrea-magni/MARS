@@ -381,9 +381,11 @@ type
   // Routes of an application (IMARSApplication.RouteTable owns it)
   TMARSRouteTable = class
   private
-    [Weak] FApplication: IMARSApplication;
+    // not counted: the application owns the table (a [Weak] interface is a strong one under FPC)
+    FApplication: Pointer;
     FRoot: TMARSRouter;
     FRoutes: TList<TMARSRoute>;
+    function GetApplication: IMARSApplication;
   protected
     procedure Add(const ARoute: TMARSRoute);
   public
@@ -403,7 +405,7 @@ type
 
     property Root: TMARSRouter read FRoot;
     property Routes: TList<TMARSRoute> read FRoutes;
-    property Application: IMARSApplication read FApplication;
+    property Application: IMARSApplication read GetApplication;
 
     class var DefaultMiddlewaresOnResources: Boolean;
 
@@ -1661,7 +1663,7 @@ end;
 constructor TMARSRouteTable.Create(const AApplication: IMARSApplication);
 begin
   inherited Create;
-  FApplication := AApplication;
+  FApplication := Pointer(AApplication);
   FRoutes := TList<TMARSRoute>.Create;
   FRoot := TMARSRouter.Create(Self, nil, '');
 end;
@@ -1671,6 +1673,11 @@ begin
   FRoutes.Free;
   FRoot.Free;
   inherited;
+end;
+
+function TMARSRouteTable.GetApplication: IMARSApplication;
+begin
+  Result := IMARSApplication(FApplication);
 end;
 
 class function TMARSRouteTable.ForApplication(const AApplication: IMARSApplication): TMARSRouteTable;
@@ -1684,7 +1691,7 @@ function TMARSRouteTable.MiddlewaresOnResources: Boolean;
 begin
   Result := DefaultMiddlewaresOnResources;
   if Assigned(FApplication) then
-    Result := FApplication.Parameters.ByName(MIDDLEWARES_RESOURCES_PARAM, Result).AsBoolean;
+    Result := Application.Parameters.ByName(MIDDLEWARES_RESOURCES_PARAM, Result).AsBoolean;
 end;
 
 procedure TMARSRouteTable.ExecuteResource(const AActivation: IMARSActivation; const AEndpoint: TProc);
@@ -1742,7 +1749,7 @@ begin
   if Assigned(FApplication) then
   begin
     LKey := ARoute.ShapeKey(False);
-    FApplication.EnumerateEndpoints(
+    Application.EnumerateEndpoints(
       procedure (AName: string; AInfo: TMARSConstructorInfo; APath, AHttpMethod: string)
       var
         LShape: string;
