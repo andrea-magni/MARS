@@ -755,6 +755,9 @@ begin
   Assert.AreEqual(200, LStatus);
   Assert.StartsWith('data: a' + sLineBreak + sLineBreak + ':keepalive' + sLineBreak + sLineBreak, LContent
     , 'a :keepalive after 100 ms without events');
+  // a :keepalive may follow the last event, when the stream closes more than 100 ms after it (a busy machine)
+  while LContent.EndsWith(':keepalive' + sLineBreak + sLineBreak) do
+    LContent := LContent.Substring(0, LContent.Length - Length(':keepalive' + sLineBreak + sLineBreak));
   Assert.EndsWith(sLineBreak + sLineBreak + 'data: second' + sLineBreak + sLineBreak, LContent);
 end;
 {$IFEND}
