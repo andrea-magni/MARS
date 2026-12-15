@@ -68,6 +68,12 @@ if [ ! -f $W/unicodertl.ok ]; then
       > $W/unicodertl-build.log 2>&1 || { tail -40 $W/unicodertl-build.log; fail "Unicode RTL"; }
     touch $W/rtl.ok
   fi
+  # fpmake of the packages starts from fpmkunit, built against the plain RTL in the sources (make all builds it
+  # the first time; fresh sources have none)
+  if [ ! -f $SRC/fpc/rtl/units/aarch64-darwin/system.ppu ]; then
+    (cd $SRC/fpc && make -C rtl all FPC=$PP OPT="-XR$SDK") >> $W/unicodertl-build.log 2>&1 \
+      || { tail -40 $W/unicodertl-build.log; fail "RTL for fpmake"; }
+  fi
   # packages already built by an earlier run: vcl-compat (the last MARS needs) has its units
   if [ ! -f $W/packages.ok ] && [ ! -d $SRC/fpc/packages/vcl-compat/units/aarch64-darwin-unicodertl ]; then
     (cd $SRC/fpc && make -C packages all $U OPT="-dUSEWIDESTRING -XR$SDK") \
