@@ -216,14 +216,14 @@ begin
 
   FRequest.POST<TLoginData>(LData);
   LResult := FRequest.ResponseAsArray<TLoginResult>;
-  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual(2, Integer(Length(LResult)));
   Assert.AreEqual('first', LResult[0].name);
   Assert.AreEqual('second', LResult[1].name);
 
   LData[1].username := 'put';
   FRequest.PUT<TLoginData>(LData);
   LResult := FRequest.ResponseAsArray<TLoginResult>;
-  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual(2, Integer(Length(LResult)));
   Assert.AreEqual('put', LResult[1].name);
 
   LData[0].username := 'async';
@@ -234,7 +234,7 @@ begin
     end
   );
   LResult := FRequest.ResponseAsArray<TLoginResult>;
-  Assert.AreEqual(2, Length(LResult));
+  Assert.AreEqual(2, Integer(Length(LResult)));
   Assert.AreEqual('async', LResult[0].name);
 end;
 
@@ -323,7 +323,7 @@ begin
   Wait(
     procedure
     begin
-      C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/requestDump', [], nil
+      C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/requestDump', nil, nil
       , procedure (AResponse: TJSONObject)
         begin
           LMethod := AResponse.ReadStringValue('XProbe');
@@ -342,7 +342,7 @@ var
 begin
   FDone := False;
   FError := '';
-  C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/notThere', [], nil
+  C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/notThere', nil, nil
   , procedure (AResponse: TJSONObject)
     begin
       FDone := True;
