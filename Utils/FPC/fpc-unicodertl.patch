@@ -223,3 +223,28 @@ diff --git a/rtl/darwin/Makefile b/rtl/darwin/Makefile
 +LNFOGDBUNIT=System.LineInfo.Gdb
  LPC11XXUNIT=EmbeddedApi.lpc11xx
  LPC122XUNIT=EmbeddedApi.lpc122x
+diff --git a/packages/rtl-objpas/src/x86_64/invoke.inc b/packages/rtl-objpas/src/x86_64/invoke.inc
+--- a/packages/rtl-objpas/src/x86_64/invoke.inc
++++ b/packages/rtl-objpas/src/x86_64/invoke.inc
+@@ -231,6 +231,11 @@ procedure SystemInvoke(aCodeAddress: CodePointer; const aArgs: TFunctionCallPara
+             otULong: val := PLongWord(aArgs[i].ValueRef)^;
+           end;
+         end;
++        tkChar:
++          val := PByte(aArgs[i].ValueRef)^;
++        tkWChar,
++        tkUChar:
++          val := PWord(aArgs[i].ValueRef)^;
+         tkBool: begin
+           case td^.OrdType of
+             otUByte: val := ShortInt(System.PBoolean(aArgs[i].ValueRef)^);
+@@ -659,6 +664,9 @@ procedure TSystemFunctionCallback.CreateArgInfos;
+         end;
+         tkEnumeration,
+         tkInteger,
++        tkChar,
++        tkWChar,
++        tkUChar,
+         tkBool:
+           ;
+         tkFloat: begin

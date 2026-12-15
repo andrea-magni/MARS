@@ -85,7 +85,7 @@ out\RoutesHello.exe 8080
 
 `prepare.py` copies Indy and mORMot next to the scripts and adapts the copies (full RTL unit names in the uses clauses, a few small patches); `build.py` builds a program, `MARSTests.dpr` for the test suite.
 
-FPC trunk needs six small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix, record arguments of `TRttiMethod.Invoke` on ARM64): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
+FPC trunk needs seven small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix, record arguments of `TRttiMethod.Invoke` on ARM64, character arguments of `TRttiMethod.Invoke` on Win64): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
 
 ## Build it on macOS
 

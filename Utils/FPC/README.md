@@ -127,8 +127,15 @@ reference when it is managed and larger than 8 bytes, while the compiler passes 
 travels as a pointer where the method expects two registers, and every argument after it is shifted (garbage
 values, 500 from resources with a record body). `ConstRecordIsIndirect` now follows the compiler on aarch64. x86_64
 not affected. To report to FPC.
+On Win64, the native `TRttiMethod.Invoke` (`packages/rtl-objpas/src/x86_64/invoke.inc`) has no case for `tkChar`,
+`tkWChar` and `tkUChar`: a `Char` or `AnsiChar` argument raises "Failed to convert argument ... of type WideChar"
+(the callbacks of `TVirtualInterface` and `TMethodImplementation` the same). They now travel as a byte and a word.
+Linux and macOS go through `ffi.manager`, not affected (`Tests.Rtti.CharArguments`). To report to FPC.
 These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (their interface does not change).
-`fpc-unicodertl.patch` has the six fixes, against the FPC commit of the Dockerfile: `patch -p1 <
+`System.Rtti` keeps its interface checksum only when built as fpmake does, with `-Sc` and from a unit using the
+units of `rtl-objpas` in the order of the package (the names of its closures carry the index of the module), or
+every unit using it must be rebuilt.
+`fpc-unicodertl.patch` has the seven fixes, against the FPC commit of the Dockerfile: `patch -p1 <
 fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL packages (the Dockerfile does).
 
 ## Building MARS
@@ -217,12 +224,17 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, `Tests.Cache`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
 the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler`, `Tests.Client.FPHttpTLS` (FPC only) and `Tests.TaurusTLS` (with `--taurustls`), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
-`ftTimeStampOffset` tests): 601 tests, 600 passing,
+`ftTimeStampOffset` tests), and `Tests.Rtti`: 630 tests, 629 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
 fixture of `Tests.Client.Log` runs on both compilers (under FPC `TMARSHttpClient` is an alias of `TMARSFPHttpClient`
 in `MARS.Client.Resource.SSE`).
+`Tests.Rtti` checks what MARS asks of the compiler, the same on both: `TRttiMethod.Invoke` with records of every
+shape the calling conventions of Win64, x86_64 and aarch64 treat apart (1 to 24 bytes, floats only, managed), scalars,
+more arguments than registers, results, closures and events, virtual methods and constructors; `TValue` round trips and
+record fields through RTTI; anonymous methods (capture, lifetime, threads, inside a `TValue`); and the RTL behaviours
+listed here that MARS works around. Run it first after moving to a newer FPC trunk.
 `Tests.Cookies` runs its Indy tests on the native server too; its WebBroker and DCS tests are Delphi only.
 `Tests.EndToEnd` calls resources over HTTP on both compilers: record, array and object bodies, records, arrays,
 object lists, JSON objects and streams returned, path, query, header, cookie and form parameters, the `[Context]`

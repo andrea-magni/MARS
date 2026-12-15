@@ -21,6 +21,7 @@ uses
 , Tests.Core
 , Tests.JWT
 , Tests.JSONFloat
+, Tests.Rtti
 , Tests.Cache
 , Tests.MARSParameters
 , Tests.DefaultEngine

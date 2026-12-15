@@ -35,6 +35,7 @@ uses
   Tests.JSONDateIsUTC in 'Tests.JSONDateIsUTC.pas',
   Tests.JSONDateOnly in 'Tests.JSONDateOnly.pas',
   Tests.JSONFloat in 'Tests.JSONFloat.pas',
+  Tests.Rtti in 'Tests.Rtti.pas',
   Tests.Cache in 'Tests.Cache.pas',
   Tests.RateLimiter in 'Tests.RateLimiter.pas',
   Tests.OpenAPIElements in 'Tests.OpenAPIElements.pas',
