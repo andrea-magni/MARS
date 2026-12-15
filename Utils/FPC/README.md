@@ -17,6 +17,11 @@ What works today (x86_64, Windows and Linux):
 - data access with SQLdb (`MARS.Data.SQLdb`, FPC only: see "Data access with SQLdb"), datasets as plain JSON
   (any `TDataSet`) and in the native format `application/json-sqldb`.
 
+Delphi only, on purpose: YAML (`MARS.YAML.ReadersAndWriters`, `application/yaml`, on Neslib.Yaml and its libyaml).
+Should it ever be needed under FPC, there are two candidates, neither tried: `mormot.core.fmt` of mORMot 2, already
+a dependency (`YamlToJson` and `JsonToYaml`, YAML 1.2 core schema, both compilers), and `fcl-yaml` of FPC trunk
+(a parser and `YamlToJSON` on fcl-json; no writer).
+
 `RoutesHello.dpr` (routes) and `Server.Resources.pas` (resources, OpenAPI, Swagger UI, docs) are the sample: the same
 source builds with Delphi and with FPC. `HelloDaemon.dpr` serves the same resources as a Linux daemon
 (`MARS.Linux.Daemon`, the engine in `Server.Ignition.pas`).
