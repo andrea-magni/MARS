@@ -186,6 +186,48 @@ end;
 
 The template can iterate collections and bind values, producing fully server-rendered HTML backed by live FireDAC data. See the [WebStencilsDemo](/demos/#webstencilsdemo).
 
+## Mustache (dmustache)
+
+`MARS.dmustache` renders [Mustache](https://mustache.github.io/) templates with the engine of mORMot 2 (`mormot.core.mustache`, in `ThirdParty\mORMot2`). It builds with Delphi and with [Free Pascal](/guide/free-pascal), where WebStencils does not exist. Like `MARS.WebStencils`, the unit is not part of the MARS packages: add `MARS.dmustache` and `MARS.dmustache.InjectionService` to the projects that use it.
+
+`TMARSdmustache` is injected with `[Context]`. `Render` takes a template and a variant (a `TDocVariant` of mORMot); `RenderTemplateWithJSON` reads a template file, UTF-8, and fills it with JSON:
+
+```pascal
+uses
+  MARS.dmustache, MARS.dmustache.InjectionService, mormot.core.variants;
+
+[Path('pages'), dmustache('pages')]
+TPagesResource = class
+protected
+  [Context] FMustache: TMARSdmustache;
+public
+  [GET, Path('hello'), Produces(TMediaType.TEXT_HTML)]
+  function Hello([QueryParam('name')] const AName: string): string;
+  [GET, Path('card'), Produces(TMediaType.TEXT_HTML)]
+  function Card([QueryParam('name')] const AName: string): string;
+end;
+
+function TPagesResource.Hello(const AName: string): string;
+begin
+  Result := FMustache.Render('<p>Hello {{name}}</p>', _ObjFast(['name', AName]));
+end;
+
+function TPagesResource.Card(const AName: string): string;
+begin
+  // True: the JSON object is freed after the call
+  Result := FMustache.RenderTemplateWithJSON('card.mustache', TJSONObject.Create.AddPair('name', AName), True);
+end;
+```
+
+::: v-pre
+`{{name}}` escapes HTML (`&`, `<`, `>`, quotes); `{{{name}}}` does not. Template files are looked for in the `templates` folder next to the executable, or in the `TemplatesFolder` parameter of the slice named by `[dmustache('...')]` (`Engine` when there is no attribute, or `dmustache.Name` of the application):
+:::
+
+```ini
+[DefaultApp]
+dmustache.pages.TemplatesFolder=C:\MyServer\templates
+```
+
 ## htmx
 
 [htmx](https://htmx.org/) lets you build dynamic pages where HTML fragments are fetched and swapped into the DOM via attributes like `hx-get` / `hx-target`, with no SPA framework. MARS pairs naturally with it: expose endpoints that return JSON (or HTML fragments) and let htmx drive the page.
@@ -215,6 +257,7 @@ For projects already using **DelphiRazor**, the `MARS.DelphiRazor.*` units provi
 | --- | --- |
 | Serve a folder of static assets | `TFileSystemResource` + `[RootFolder]` |
 | Server-rendered pages with Delphi data | **WebStencils** (`TMARSWebStencils`) |
+| Templates that also build with Free Pascal | **dmustache** (`TMARSdmustache`) |
 | Dynamic, partial-update UIs without a JS framework | **htmx** over JSON/HTML endpoints |
 | Existing Razor templates | **DelphiRazor** integration |
 | A pure SPA / mobile front-end | Just expose JSON; serve the built front-end as static files |

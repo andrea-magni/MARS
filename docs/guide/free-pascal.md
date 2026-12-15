@@ -18,9 +18,12 @@ On x86_64, Windows and Linux, and on Linux ARM64 (aarch64):
 - the client components on Indy or on fphttpclient (`TMARSFPHttpClient`), and the SSE client;
 - [MCP servers](/features/mcp): tools, resources, prompts, OAuth, MCP Apps, HTTP and stdio;
 - [JWT](/features/authentication) through mORMot 2 (`MARS.mORMotJWT.Token`);
-- data access with SQLdb (`MARS.Data.SQLdb`, with an opt-in connection pool: `Pooled=True` in the definition): datasets as plain JSON, in a native format, and as MCP tool results; the client components `TMARSSQLdbResource` and `TMARSSQLdbDataSetResource` (`MARS.Client.SQLdb`) read and send them.
+- data access with SQLdb (`MARS.Data.SQLdb`, with an opt-in connection pool: `Pooled=True` in the definition): datasets as plain JSON, in a native format, and as MCP tool results; the client components `TMARSSQLdbResource` and `TMARSSQLdbDataSetResource` (`MARS.Client.SQLdb`) read and send them;
+- server-side HTML with Mustache templates: `MARS.dmustache`, on mORMot 2, the same source with both compilers;
+- the Linux daemon `TMARSDaemon` (`MARS.Linux.Daemon`): detached (fork) or in the foreground for Docker and systemd, stopped by SIGTERM or SIGINT;
+- the in-memory request log `MARS.Utils.ReqRespLogger.Memory` (a `TBufDataset` instead of a `TFDMemTable`).
 
-The test suite of MARS runs with both compilers: more than 530 tests pass under FPC, on Windows and on Linux (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
+The test suite of MARS runs with both compilers: about 600 tests pass under FPC, on Windows and on Linux (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
 
 ## Differences from Delphi
 
@@ -33,7 +36,9 @@ The test suite of MARS runs with both compilers: more than 530 tests pass under 
 | Data access | [FireDAC](/features/firedac), [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac) | SQLdb |
 | JWT | mORMot 2 or JOSE | mORMot 2 |
 | HTTP client | Indy, `System.Net` (Net, Http) | Indy, fphttpclient |
-| YAML | `MARS_YAML` | no |
+| Linux daemon | `TMARSDaemon` on `TMARShttpServerIndy` | `TMARSDaemon` on `TMARShttpServerIndyNative` |
+| HTML templates | [WebStencils](/features/templates#webstencils), [dmustache](/features/templates#mustache-dmustache) | [dmustache](/features/templates#mustache-dmustache) |
+| YAML | `MARS_YAML` | no (Delphi only, on purpose) |
 
 Both Indy servers derive from `TMARSCustomHttpServerIndy` (`MARS.http.Server.Indy.Base`) and have the same properties: a Delphi server can move to `TMARShttpServerIndyNative` today.
 
@@ -48,6 +53,12 @@ docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello
 
 Then `http://localhost:8080/rest/default/ping`, `/rest/default/helloworld`, `/rest/default/docs` and `/rest/default/www/`.
 
+The same image has a Linux daemon with the same resources (`Utils/FPC/HelloDaemon.dpr`); in the foreground, as Docker wants it (`docker stop` sends the SIGTERM that stops it):
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 mars-fpc-hello /app/HelloDaemon --foreground
+```
+
 The test suite is the target `tests` of the same Dockerfile (the arguments of `docker run` are a filter of the tests):
 
 ```sh
@@ -55,7 +66,7 @@ docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
 docker run --rm mars-fpc-tests
 ```
 
-`Utils/FPC/docker-check.sh` does all of it from a clean clone of the repository: it builds both images, runs the test suite and calls the sample over HTTP.
+`Utils/FPC/docker-check.sh` does all of it from a clean clone of the repository: it builds both images, runs the test suite, calls the sample over HTTP and starts and stops the daemon, in the foreground and detached. The CI of the repository runs it on every change of the code it builds.
 
 Docker builds for the platform it runs on: on an Apple Silicon Mac or an ARM board the images are Linux ARM64, a way to build a MARS server for an ARM NAS or a Raspberry Pi (`docker buildx build --platform linux/arm64` builds them elsewhere, emulated and much slower). On ARM64 mORMot links its precompiled ARMv8 objects (AES, SHA-256, CRC32C in hardware), as on x86_64 its SHA-512 and CRC32C ones: they are in `ThirdParty/mORMot2/static`.
 

@@ -18,9 +18,14 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - MARSTemplateDCS: the FMX server did not build for Win64 (unit `Windows` not found), and Win64 was not among its target platforms ([#392](https://github.com/andrea-magni/MARS/issues/392))
 - Templates: the test projects (`MARSTemplateTests`) did not build for Win64: no Win64 platform, unit scope names and unit search path ([#393](https://github.com/andrea-magni/MARS/issues/393))
 - Client components: two asynchronous calls (`GETAsync`, `POSTAsync`...) on one resource completing together could free its previous response twice (Invalid pointer operation, access violations); the status of a call is now copied back under a lock, and on the main thread when the call is synchronized ([#386](https://github.com/andrea-magni/MARS/issues/386))
+- Client components: `GetJSONAsync<T>` leaked its client, application and resource when the request failed ([#394](https://github.com/andrea-magni/MARS/issues/394))
+- Linux daemon: `umask(027)` is the decimal 27 in Pascal, i.e. the octal 033: the files of the detached daemon, its log included, were readable by every user. Now the mask is the octal 027 (`rw-r-----`) ([#396](https://github.com/andrea-magni/MARS/issues/396))
+- `TMARSCache` (`MARS.Core.Cache`) never freed its items ([#397](https://github.com/andrea-magni/MARS/issues/397))
+- dmustache: a template file without BOM was read as ANSI, which mangled the letters outside ASCII of a UTF-8 template; template files are now read as UTF-8 ([#398](https://github.com/andrea-magni/MARS/issues/398))
 - Client components: an exception raised by the success handler (`AAfterExecute`, the completion handler of the asynchronous calls) went to `AOnException`/`OnError` as if the request had failed. **Behaviour change:** they now get the errors of the request only; the handler's exception reaches the caller, or the main thread for asynchronous calls (the application's error handling in VCL and FMX) ([#384](https://github.com/andrea-magni/MARS/issues/384))
 
 **Added**
+- MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows and Linux (x86_64 and ARM64). Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
 
 ## 2.2.0 {#v2-2-0}
