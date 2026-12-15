@@ -70,10 +70,11 @@ RUN cd Utils/FPC \
  && python3 prepare.py --fpc-src /src/fpc --mormot /src/mORMot2 --indy /src/Indy/Lib --taurustls /src/TaurusTLS \
  && python3 build.py --fpc /opt/fpc RoutesHello.dpr $FPC_OPTS
 
-# the test suite, with line numbers and exception texts
+# the test suite, with line numbers and exception texts; --build-arg TESTS_OPTS=-gh: with heaptrc (see README.md)
 FROM build AS tests-build
+ARG TESTS_OPTS=
 COPY tests tests
-RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG
+RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG $TESTS_OPTS
 
 FROM ubuntu:24.04 AS tests
 # libssl3t64: Tests.Client.FPHttpTLS (HTTPS with TMARSFPHttpClient)

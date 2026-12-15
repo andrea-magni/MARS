@@ -166,7 +166,15 @@ out\MARSTests.exe [filter]
 
 It writes the tests that fail (with the stack trace of an exception, with line numbers thanks to `-gl`) and a
 summary; the exit code is the number of tests not passed. The filter runs only the tests whose
-`fixture.method` contains it.
+`fixture.method` contains it. With `MARS_TESTS_VERBOSE=1` it also writes a line for each test passed (`PASS`) or
+ignored (`IGNOR`), to compare the tests run with those of the Delphi suite (Dec 15 2026: every Delphi test missing under
+FPC is about WebBroker, DCS, FireDAC, the Net and Http clients, JOSE, YAML or `TClientDataSet`, and has an FPC
+counterpart where MARS has one: the native server, SQLdb, `TMARSFPHttpClient`, mORMot).
+
+Memory leaks: add `-gh` (heaptrc) to the build, `HEAPTRC=log=heap.txt` writes the report to a file (heaptrc lists
+the first 1024 blocks). About 1050 blocks stay allocated whatever runs: the attributes the RTTI of FPC creates (once
+per declaration, never freed) and a few objects of Indy; more than that is a leak. On Linux:
+`docker build -f Utils/FPC/Dockerfile --target tests --build-arg TESTS_OPTS=-gh -t mars-fpc-tests-heap .`.
 
 A test unit joins `MARSTests.dpr` once it builds with FPC, which takes, besides the rules below:
 `{$I MARS.FPC.RTTI.inc}` after its interface uses clause (without method RTTI the runner finds no tests), and no
@@ -177,7 +185,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
 the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler`, `Tests.Client.FPHttpTLS` (FPC only) and `Tests.TaurusTLS` (with `--taurustls`), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
-`ftTimeStampOffset` tests): 534 tests, 533 passing,
+`ftTimeStampOffset` tests): 594 tests, 593 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
@@ -204,6 +212,8 @@ uses `TRegExpr` (`System.RegularExpressions` of FPC loads the PCRE library).
 - On Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString` (threads and string
   conversions); FPC defines `UNIX`, not `POSIX`.
 - No inline variables or constants; no generic methods holding anonymous methods (use a method of a generic class).
+- `[Weak]` (and `[Unsafe]`) mean nothing to FPC: such an interface reference is a counted one, and a cycle leaks
+  the objects (an application and its routes did). Keep an uncounted reference as a `Pointer`.
 - A keyword after a dot needs `&`: `TParallel.&For`. A negated generic call needs parentheses:
   `not (X.IsObjectOfType<T>)`.
 - `System.Threading` of FPC declares a generic `TProc<T>` only, which hides `TProc` in the units that use it

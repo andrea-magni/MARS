@@ -30,7 +30,7 @@ type
     [Test] procedure NearestValue;
     [Test] procedure RecordRoundTrip;
     [Test] procedure VariantsAndHelpers;
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
     [Test] procedure DataSetFields;
 {$ENDIF}
   end;
@@ -40,6 +40,7 @@ implementation
 uses
   System.JSON, System.Rtti, System.Math, System.Variants
 {$IFDEF MARS_FIREDAC}, Data.DB, FireDAC.Comp.Client, FireDAC.Stan.Intf, MARS.Data.Utils{$ENDIF}
+{$IFDEF FPC}, Data.DB, Data.BufDataset, MARS.Data.Utils{$ENDIF}
 , MARS.Utils.FloatText;
 
 function FromBits(const ABits: UInt64): Double;
@@ -215,7 +216,12 @@ begin
   end;
 end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
+{$IFDEF FPC}
+type
+  TFDMemTable = TBufDataset;
+{$ENDIF}
+
 procedure TMARSJSONFloatTest.DataSetFields;
 var
   LCase: TFloatCase;

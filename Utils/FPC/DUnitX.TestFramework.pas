@@ -602,6 +602,7 @@ class function TDUnitX.RunRegisteredTests(const AFilter: string): Integer;
 var
   LContext: TRttiContext;
   LPassed, LFailed, LErrors, LIgnored: Integer;
+  LVerbose: Boolean; // MARS_TESTS_VERBOSE=1: one line per test passed too (to compare with the Delphi suite)
 
   procedure RunOne(const AFixture: TObject; const ASetup, ATearDown: TArray<TRttiMethod>;
     const AMethod: TRttiMethod; const AArgs: array of TValue; const AName: string);
@@ -637,7 +638,11 @@ var
       end;
     end;
     if LError = '' then
-      Inc(LPassed)
+    begin
+      Inc(LPassed);
+      if LVerbose then
+        Writeln('PASS  ' + AName);
+    end
     else
       Writeln(LError);
     // tests over a second, to see where a slow run spends its time
@@ -659,6 +664,7 @@ var
   LStart: TDateTime;
 begin
   LPassed := 0; LFailed := 0; LErrors := 0; LIgnored := 0;
+  LVerbose := GetEnvironmentVariable('MARS_TESTS_VERBOSE') = '1';
   LStart := Now;
   LContext := TRttiContext.Create;
   for LEntry in GFixtures do
@@ -701,6 +707,8 @@ begin
             or (HasAttr(LMethod, TestAttribute) and not TestAttribute(FindAttr(LMethod, TestAttribute)).Enabled) then
           begin
             Inc(LIgnored);
+            if LVerbose then
+              Writeln('IGNOR ' + LTestName);
             Continue;
           end;
           if HasAttr(LMethod, TestCaseAttribute) then

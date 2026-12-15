@@ -145,10 +145,11 @@ type
     [Test]
     procedure TestObjectListBody;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
     [Test]
     procedure TestDataSetBody;
-
+{$ENDIF}
+{$IFDEF MARS_FIREDAC}
     [Test]
     procedure TestDataSetNegotiation;
 
@@ -611,12 +612,14 @@ begin
   Assert.AreEqual(200, StaticRequestStatus('GET', 'helloworld'));
 end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
 procedure TMARSDefaultEngineFixture.TestDataSetBody;
 
   function Post(const APath, ABody: string; out AContent: string): Integer;
+  var
+    LMock: TRequestAndResponse;
   begin
-    var LMock := MockRequestAndResponse('POST', ResourcePath(APath), ABody);
+    LMock := MockRequestAndResponse('POST', ResourcePath(APath), ABody);
     Assert.IsTrue(DefaultEngine.Engine.HandleRequest(LMock.Request, LMock.Response));
     Result := LMock.Response.StatusCode;
     AContent := LMock.Response.Content;
@@ -642,6 +645,9 @@ begin
   // TDataSet itself cannot hold data: a mistake of the server
   Assert.AreEqual(500, Post('datasets/abstract', '[{"id":1}]', LContent));
 end;
+{$ENDIF}
+
+{$IFDEF MARS_FIREDAC}
 
 procedure TMARSDefaultEngineFixture.TestDataSetNegotiation;
 

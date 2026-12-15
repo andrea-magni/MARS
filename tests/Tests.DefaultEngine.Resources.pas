@@ -7,6 +7,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections
   {$IFDEF MARS_FIREDAC}, Data.DB, FireDAC.Comp.Client{$ENDIF}
+  {$IFDEF FPC}, Data.DB, Data.BufDataset{$ENDIF}
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL
 , MARS.Core.JSON, MARS.Core.Response
 , MARS.WebServer.Resources
@@ -174,7 +175,11 @@ type
     function PostBody([BodyParam, Required] const AItem: TItem): string;
   end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
+  {$IFDEF FPC}
+  TFDMemTable = TBufDataset;
+  {$ENDIF}
+
   // datasets from plain JSON
   [Path('datasets'), Produces(TMediaType.TEXT_PLAIN)]
   TDataSetsResource = class
@@ -185,9 +190,11 @@ type
     function Many([BodyParam] const AData: TArray<TFDMemTable>): string;
     [POST, Path('abstract'), Consumes(TMediaType.APPLICATION_JSON)]
     function Abstract([BodyParam] const AData: TDataSet): string;
+{$IFDEF MARS_FIREDAC}
     // the native format of FireDAC
     [POST, Path('native'), Consumes(TMediaType.APPLICATION_JSON_FireDAC)]
     function Native([BodyParam] const AData: TArray<TFDMemTable>): string;
+{$ENDIF}
   end;
 {$ENDIF}
 
@@ -480,7 +487,7 @@ end;
 
 { TRequiredResource }
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
 { TDataSetsResource }
 
 function DescribeDataSet(const ADataSet: TDataSet): string;
@@ -513,6 +520,7 @@ begin
   Result := 'unreachable';
 end;
 
+{$IFDEF MARS_FIREDAC}
 function TDataSetsResource.Native(const AData: TArray<TFDMemTable>): string;
 var
   LDataSet: TFDMemTable;
@@ -521,6 +529,7 @@ begin
   for LDataSet in AData do
     Result := Result + DescribeDataSet(LDataSet) + ';';
 end;
+{$ENDIF}
 
 {$ENDIF}
 
@@ -652,7 +661,8 @@ initialization
   // named by [MetaRequestBody] (FPC has no TRttiContext.FindType)
   RegisterMetaType('Tests.DefaultEngine.Resources.TOpenAPIPayload', TypeInfo(TOpenAPIPayload));
   MARSRegister([TRequiredResource, TOpenAPICasesResource, TListsResource]);
-  {$IFDEF MARS_FIREDAC}MARSRegister([TDataSetsResource, TOpenAPIDataResource]);{$ENDIF}
+  {$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}MARSRegister(TDataSetsResource);{$ENDIF}
+  {$IFDEF MARS_FIREDAC}MARSRegister(TOpenAPIDataResource);{$ENDIF}
   MARSRegister(THeadersResource);
   MARSRegister([THelloWorldResource, TUnicodeJSONResource, TJSONOptionsResource, TOpenAPIBodyResource, TTestTokenResource, TWildcardResource, TItemResource
   , TCatchAllResource, TImagesResource, TStaticResource, TStaticTreeResource, TStaticNoListResource

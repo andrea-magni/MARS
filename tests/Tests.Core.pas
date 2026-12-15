@@ -106,7 +106,7 @@ type
     [Test] procedure JSONValueFieldOfTheWrongKindRaises;
   end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
   [TestFixture('RecordFromDataSet')]
   TMARSRecordFromDataSetTest = class(TObject)
   private
@@ -160,6 +160,7 @@ implementation
 uses
   System.Rtti, System.Variants, System.Math, System.DateUtils, System.TimeSpan, System.JSON, System.StrUtils
 {$IFDEF MARS_FIREDAC}, FireDAC.Comp.Client, Data.DB, MARS.Data.Utils{$ENDIF}
+{$IFDEF FPC}, Data.DB, Data.BufDataset{$ENDIF}
 , MARS.Core.JSON, MARS.Rtti.Utils, MARS.Utils.Parameters
 , Tests.Records.Types, Tests.Objects.Types
 ;
@@ -1102,8 +1103,13 @@ begin
   Assert.IsTrue(LValue.Kind = tkUString, 'Kind = tkUString');
 end;
 
-{$IFDEF MARS_FIREDAC}
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
 { TMARSRecordFromDataSetTest }
+
+{$IFDEF FPC}
+type
+  TFDMemTable = TBufDataset;
+{$ENDIF}
 
 procedure TMARSRecordFromDataSetTest.Basic;
 type
@@ -1751,7 +1757,7 @@ initialization
   TDUnitX.RegisterTestFixture(TMARSRecordToJSONTest);
   TDUnitX.RegisterTestFixture(TMARSRawJSONTest);
   TDUnitX.RegisterTestFixture(TMARSJSONToRecordTest);
-  {$IFDEF MARS_FIREDAC}TDUnitX.RegisterTestFixture(TMARSRecordFromDataSetTest);{$ENDIF}
+  {$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}TDUnitX.RegisterTestFixture(TMARSRecordFromDataSetTest);{$ENDIF}
   TDUnitX.RegisterTestFixture(TMARSObjectToJSONTest);
   TDUnitX.RegisterTestFixture(TMARSJSONToObjectTest);
 
