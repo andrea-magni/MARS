@@ -59,6 +59,8 @@ type
     // the first requests to a resource, all at the same time: the RTTI of its methods and of the
     // record it returns is read by all of them at once (FPC resolves attributes without a lock)
     [Test] procedure FirstRequestsAtTheSameTime;
+    // MARS.Utils.ReqRespLogger.Memory: no more than MemoryLogging.MaxRecords, a snapshot, Clear
+    [Test] procedure MemoryLogger;
   end;
 
 {$IFNDEF FPC}
@@ -102,6 +104,7 @@ uses
 {$ELSE}
 , MARS.JOSEJWT.Token
 {$IFEND}
+, Data.DB, MARS.Core.Activation, MARS.Utils.ReqRespLogger.Memory
 ;
 
 const
@@ -494,6 +497,83 @@ begin
 end;
 
 { TMARSEndToEndTest }
+
+procedure TMARSEndToEndTest.MemoryLogger;
+var
+  LStatus, LIndex, LCount, LLastStatus: Integer;
+  LLastPath, LLastKind: string;
+  LSnapshot: TDataSet;
+begin
+  FEngine.Parameters.Values['MemoryLogging.Enabled'] := True;
+  FEngine.Parameters.Values['MemoryLogging.MaxRecords'] := 3;
+  // the hooks of the logger may have been cleared by another fixture, or not: only the same calls, here
+  TMARSActivation.ClearBeforeInvokes;
+  TMARSActivation.ClearAfterInvokes;
+  TMARSActivation.RegisterBeforeInvoke(
+    procedure (const AR: IMARSActivation; out AIsAllowed: Boolean)
+    begin
+      AIsAllowed := True;
+      if AR.Engine = FEngine then
+        TMARSReqRespLoggerMemory.Instance.LogIncoming(AR);
+    end);
+  TMARSActivation.RegisterAfterInvoke(
+    procedure (const AR: IMARSActivation)
+    begin
+      if AR.Engine = FEngine then
+        TMARSReqRespLoggerMemory.Instance.LogOutgoing(AR);
+    end);
+  try
+    TMARSReqRespLoggerMemory.Instance.Clear;
+    for LIndex := 1 to 4 do
+    begin
+      Call('GET', 'e2e/context', LStatus);
+      Assert.AreEqual(200, LStatus);
+    end;
+
+    TMARSReqRespLoggerMemory.Instance.ReadMemory(
+      procedure (AMemory: TDataSet)
+      begin
+        LCount := AMemory.RecordCount;
+        AMemory.Last;
+        LLastKind := AMemory.FieldByName('Kind').AsString;
+        LLastPath := AMemory.FieldByName('Path').AsString;
+        LLastStatus := AMemory.FieldByName('StatusCode').AsInteger;
+      end);
+    Assert.AreEqual(3, LCount, 'records kept');
+    Assert.AreEqual('Outgoing', LLastKind);
+    Assert.AreEqual('/rest/default/e2e/context', LLastPath);
+    Assert.AreEqual(200, LLastStatus);
+
+    LSnapshot := TMARSReqRespLoggerMemory.Instance.GetMemorySnapshot;
+    try
+      Assert.AreEqual(3, LSnapshot.RecordCount, 'snapshot');
+      LSnapshot.Last;
+      Assert.AreEqual('/rest/default/e2e/context', LSnapshot.FieldByName('Path').AsString, 'snapshot');
+    finally
+      LSnapshot.Free;
+    end;
+
+    TMARSReqRespLoggerMemory.Instance.Clear;
+    TMARSReqRespLoggerMemory.Instance.ReadMemory(
+      procedure (AMemory: TDataSet)
+      begin
+        LCount := AMemory.RecordCount;
+      end);
+    Assert.AreEqual(0, LCount, 'after Clear');
+    Call('GET', 'e2e/context', LStatus);
+    TMARSReqRespLoggerMemory.Instance.ReadMemory(
+      procedure (AMemory: TDataSet)
+      begin
+        LCount := AMemory.RecordCount;
+      end);
+    Assert.AreEqual(2, LCount, 'a request after Clear');
+  finally
+    TMARSActivation.ClearBeforeInvokes;
+    TMARSActivation.ClearAfterInvokes;
+    TMARSReqRespLoggerMemory.Instance.Clear;
+    FEngine.Parameters.Values['MemoryLogging.Enabled'] := False;
+  end;
+end;
 
 procedure TMARSEndToEndTest.FirstRequestsAtTheSameTime;
 const
