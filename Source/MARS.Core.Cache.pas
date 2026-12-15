@@ -8,8 +8,8 @@ unit MARS.Core.Cache;
 interface
 
 uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
-  Classes, SysUtils, Generics.Collections, Rtti,
-  SyncObjs;
+  System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti,
+  System.SyncObjs;
 
 type
   TMARSCacheItem = class
@@ -70,7 +70,7 @@ type
 implementation
 
 uses
-  DateUtils, Math;
+  System.DateUtils, System.Math;
 
 { TCache }
 
