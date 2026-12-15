@@ -61,7 +61,7 @@ uses
 {$IFDEF MARS_FIREDAC}
 , MARS.Data.FireDAC, FireDAC.Comp.Client, FireDAC.Stan.Option
 {$ENDIF}
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token

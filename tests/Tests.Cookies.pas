@@ -59,7 +59,7 @@ uses
 , MARS.http.Server.Indy, MARS.http.Server.DCS
 {$ENDIF}
 , MARS.Core.Token.Resource, MARS.Core.Token
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token
@@ -267,7 +267,7 @@ var
 begin
   // the token of another session, with a claim of its own
   LParameters := TMARSParameters.Create('');
-  LOld := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', LParameters);
+  LOld := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', LParameters);
   try
     LOld.UserName := 'admin';
     LOld.Claims['tenant'] := 'acme';

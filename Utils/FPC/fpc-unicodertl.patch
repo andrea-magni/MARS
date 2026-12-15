@@ -213,3 +213,13 @@ diff --git a/packages/libffi/src/ffi.manager.pp b/packages/libffi/src/ffi.manage
  {$ELSE}
    Result := aManaged and (GetTypeData(aTypeInfo)^.RecSize > SizeOf(Pointer));
  {$ENDIF}
+diff --git a/rtl/darwin/Makefile b/rtl/darwin/Makefile
+--- a/rtl/darwin/Makefile
++++ b/rtl/darwin/Makefile
+@@ -502,5 +502,5 @@
+ LM4F120UNIT=EmbeddedApi.lm4f120
+ LNFODWRFUNIT=lnfodwrf
+-LNFOGDBUNIT=lnfogdb
++LNFOGDBUNIT=System.LineInfo.Gdb
+ LPC11XXUNIT=EmbeddedApi.lpc11xx
+ LPC122XUNIT=EmbeddedApi.lpc122x

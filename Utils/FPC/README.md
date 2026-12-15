@@ -166,6 +166,24 @@ Linux, with `-s` and `AS=gecho`, by a compiler built with `OPT=-dFPC_SOFT_FPUX80
 Extra options go to the compiler: `-dDEBUG` puts the exception text in the 500 responses, `-g -gl` adds line
 numbers to stack traces.
 
+### macOS
+
+On an Apple Silicon Mac, `macos-check.sh` does it all natively, the same steps as the Dockerfile: it builds FPC trunk
+and its Unicode RTL once in `~/mars-fpc`, prepares Indy, mORMot 2 and TaurusTLS, builds this clone, runs the test
+suite and checks the sample server. It needs the Xcode command line tools and, from Homebrew, `fpc` (3.2.4 builds
+trunk too, with `OVERRIDEVERSIONCHECK=1`) and `openssl@3` (TaurusTLS links OpenSSL statically under FPC on macOS):
+
+```
+xcode-select --install
+brew install fpc openssl@3
+bash Utils/FPC/macos-check.sh
+```
+
+`build.py` builds for macOS there (`--target darwin`, the default on a Mac) and links with the SDK of `xcrun`. Two
+things of the FPC build itself, both handled: `fpc-unicodertl.patch` gives the GDB line info unit its dotted name in
+the macOS makefile of the RTL, and `make install` of the packages stops at `cocoaint` (not needed), so the script
+copies the units of the packages itself.
+
 ## Tests
 
 DUnitX does not build with FPC: `DUnitX.TestFramework.pas` here is the part of it the MARS test units use
@@ -180,7 +198,8 @@ out\MARSTests.exe [filter]
 It writes the tests that fail (with the stack trace of an exception, with line numbers thanks to `-gl`) and a
 summary; the exit code is the number of tests not passed. The filter runs only the tests whose
 `fixture.method` contains it. With `MARS_TESTS_VERBOSE=1` it also writes a line for each test passed (`PASS`) or
-ignored (`IGNOR`), to compare the tests run with those of the Delphi suite (Dec 15 2026: every Delphi test missing under
+ignored (`IGNOR`), and the name of each test before it runs (`RUN`, flushed: a crash with no exception, like the
+abort of macOS, shows where it was), to compare the tests run with those of the Delphi suite (Dec 15 2026: every Delphi test missing under
 FPC is about WebBroker, DCS, FireDAC, the Net and Http clients, JOSE, YAML or `TClientDataSet`, and has an FPC
 counterpart where MARS has one: the native server, SQLdb, `TMARSFPHttpClient`, mORMot).
 
@@ -381,7 +400,8 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    the sample pass, SQLdb on MariaDB too; again on Dec 15 2026, all ten tests, see "Data access with SQLdb").
    FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float literal in `TValue.From` (internal error
    2006111510, `MARS.mORMotJWT.Token`), the `TValue` of a call built in variables, not in its arguments
-   (`EnumerateDictionaryOf`: an empty key lost its value). macOS untested.
+   (`EnumerateDictionaryOf`: an empty key lost its value). macOS ARM64, natively (Dec 15 2026, `macos-check.sh`): the
+   suite (601: 600 passed, 1 ignored) and the sample; the daemon is Linux only, as with Delphi.
 7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
    `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
    (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a

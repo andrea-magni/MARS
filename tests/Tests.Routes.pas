@@ -342,7 +342,7 @@ uses
   System.Threading, System.SyncObjs, System.DateUtils, System.JSON, System.IOUtils, MARS.Core.Registry
 , MARS.Core.Engine, MARS.Core.Exceptions, MARS.Core.Activation, MARS.Core.Token
 , MARS.Core.MessageBodyWriters, MARS.Core.MessageBodyReaders
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token
@@ -988,7 +988,7 @@ procedure TMARSRoutesFixture.TestAuthenticated;
     LToken: TMARSToken;
   begin
     // the token class of the platform (TMARSToken itself does not sign)
-    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
+    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;
@@ -1042,7 +1042,7 @@ procedure TMARSRoutesFixture.TestClassPermitAllKeepsMethodRoles;
     LHeader: TMARSHeader;
     LToken: TMARSToken;
   begin
-    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
+    LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create('', FApplication.Parameters);
     try
       LToken.UserName := 'someone';
       LToken.Roles := ARoles;

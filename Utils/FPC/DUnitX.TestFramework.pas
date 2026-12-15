@@ -613,6 +613,12 @@ var
   begin
     LError := '';
     LTestStart := Now;
+    // verbose: the name before the test too, flushed, so a crash (no exception, e.g. an abort) says where it was
+    if LVerbose then
+    begin
+      Writeln('RUN   ' + AName);
+      Flush(Output);
+    end;
     try
       try
         for LMethod in ASetup do

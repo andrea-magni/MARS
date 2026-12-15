@@ -102,7 +102,7 @@ uses
 , System.Net.HttpSse, MARS.Client.Client.Http
 {$ENDIF}
 {$IFEND}
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token

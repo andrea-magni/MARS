@@ -435,7 +435,7 @@ uses
 , MARS.Core.MessageBodyReaders, MARS.Core.MessageBodyWriters
 , MARS.Core.Token, MARS.Utils.JWT
 , MARS.MCP.OAuth
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token
@@ -1868,7 +1868,7 @@ begin
   // engine has no ini: sign with the secret the app actually verifies with (no JWT.Secret
   // configured means the per-process random secret of the Generate policy)
   LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
+  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles(AUserName, ARoles);
@@ -2565,7 +2565,7 @@ var
 begin
   // dual mode: a statically issued MARS JWT passes the OAuth-protected endpoint
   LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
+  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles('static-user', ['standard']);

@@ -10,7 +10,7 @@ It needs FPC trunk with its Unicode RTL (`string = UnicodeString`, `System.SysUt
 
 ## What works
 
-On x86_64, Windows and Linux, and on Linux ARM64 (aarch64):
+On x86_64, Windows and Linux, on Linux ARM64 (aarch64) and on macOS ARM64 (Apple Silicon):
 
 - [resources](/server/resources) and [routes](/server/routes), JSON through the usual message body readers and writers, [parameters and injection](/server/injection);
 - the [OpenAPI document](/features/openapi), Swagger UI and the documentation page of Stoplight Elements;
@@ -86,6 +86,18 @@ out\RoutesHello.exe 8080
 `prepare.py` copies Indy and mORMot next to the scripts and adapts the copies (full RTL unit names in the uses clauses, a few small patches); `build.py` builds a program, `MARSTests.dpr` for the test suite.
 
 FPC trunk needs six small fixes for MARS (host names on Windows, JSON paths, the SQLite connector, the local time without time zone data, waiting for threads on Unix, record arguments of `TRttiMethod.Invoke` on ARM64): `Utils/FPC/fpc-unicodertl.patch` has them, and the Dockerfile applies it.
+
+## Build it on macOS
+
+On an Apple Silicon Mac a script does everything natively: it builds FPC trunk and its Unicode RTL once (in `~/mars-fpc`), then builds the clone it is in, runs the test suite and checks the sample server.
+
+```sh
+xcode-select --install
+brew install fpc openssl@3
+bash Utils/FPC/macos-check.sh
+```
+
+Homebrew's FPC is only needed to build FPC trunk. OpenSSL 3 is there for TaurusTLS, which links it statically under FPC on macOS. The Linux daemon is Linux only, as with Delphi.
 
 ## Code that builds with both compilers
 
