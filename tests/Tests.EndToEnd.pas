@@ -61,6 +61,9 @@ type
     [Test] procedure FirstRequestsAtTheSameTime;
     // MARS.Utils.ReqRespLogger.Memory: no more than MemoryLogging.MaxRecords, a snapshot, Clear
     [Test] procedure MemoryLogger;
+    // MARS.dmustache: a template in the code, with a variant; a UTF-8 template file (no BOM), with JSON
+    [Test] procedure MustacheValue;
+    [Test] procedure MustacheFile;
   end;
 
 {$IFNDEF FPC}
@@ -105,6 +108,7 @@ uses
 , MARS.JOSEJWT.Token
 {$IFEND}
 , Data.DB, MARS.Core.Activation, MARS.Utils.ReqRespLogger.Memory
+, System.IOUtils, MARS.dmustache, MARS.dmustache.InjectionService, mormot.core.variants
 ;
 
 const
@@ -166,6 +170,18 @@ type
     [GET, Path('m6'), Produces(TMediaType.TEXT_PLAIN)] function M6: string;
     [GET, Path('item/{n}'), Produces(TMediaType.APPLICATION_JSON)]
     function Item([PathParam('n')] const AN: Integer): TE2EColdItem;
+  end;
+
+  // MARS.dmustache (mORMot 2): injected, its parameters from the slice dmustache.e2e of the application
+  [Path('mustache'), dmustache('e2e')]
+  TE2EMustacheResource = class
+  protected
+    [Context] FMustache: TMARSdmustache;
+  public
+    [GET, Path('value'), Produces(TMediaType.TEXT_HTML)]
+    function Value([QueryParam('name')] const AName: string): string;
+    [GET, Path('file'), Produces(TMediaType.TEXT_HTML)]
+    function FromFile([QueryParam('name')] const AName: string): string;
   end;
 
   [Path('e2e')]
@@ -441,6 +457,18 @@ begin
   end;
 end;
 
+{ TE2EMustacheResource }
+
+function TE2EMustacheResource.Value(const AName: string): string;
+begin
+  Result := FMustache.Render('<p>{{name}}</p>', _ObjFast(['name', AName]));
+end;
+
+function TE2EMustacheResource.FromFile(const AName: string): string;
+begin
+  Result := FMustache.RenderTemplateWithJSON('hello.mustache', TJSONObject.Create.AddPair('name', AName), True);
+end;
+
 { TE2EColdResource }
 
 function TE2EColdResource.M1: string; begin Result := '1'; end;
@@ -496,7 +524,39 @@ begin
   end;
 end;
 
+// the templates of TE2EMustacheResource (dmustache.e2e.TemplatesFolder)
+function MustacheFolder: string;
+begin
+  Result := TPath.Combine(TPath.GetTempPath, 'mars-e2e-mustache');
+end;
+
+// a UTF-8 template without BOM, with letters outside ASCII
+procedure WriteMustacheTemplate;
+begin
+  TDirectory.CreateDirectory(MustacheFolder);
+  TFile.WriteAllBytes(TPath.Combine(MustacheFolder, 'hello.mustache'),
+    TEncoding.UTF8.GetBytes('<h1>Ciao {{name}}, citt' + #$00E0 + '</h1>' + sLineBreak));
+end;
+
 { TMARSEndToEndTest }
+
+procedure TMARSEndToEndTest.MustacheValue;
+var
+  LStatus: Integer;
+begin
+  // Zo<e diaeresis> & Bob, escaped by {{ }}
+  Assert.AreEqual('<p>Zo' + #$00EB + ' &amp; Bob</p>', Call('GET', 'mustache/value?name=Zo%C3%AB%20%26%20Bob', LStatus));
+  Assert.AreEqual(200, LStatus);
+end;
+
+procedure TMARSEndToEndTest.MustacheFile;
+var
+  LStatus: Integer;
+begin
+  Assert.AreEqual('<h1>Ciao Zo' + #$00EB + ', citt' + #$00E0 + '</h1>',
+    Call('GET', 'mustache/file?name=Zo%C3%AB', LStatus).Trim);
+  Assert.AreEqual(200, LStatus);
+end;
 
 procedure TMARSEndToEndTest.MemoryLogger;
 var
@@ -624,8 +684,10 @@ begin
   FEngine.Port := PORT;
   FEngine.PortSSL := 0;
   with FEngine.AddApplication('DefaultApp', '/default'
-    , ['Tests.EndToEnd.TE2EResource', 'Tests.EndToEnd.TE2ETokenResource', 'Tests.EndToEnd.TE2EColdResource']).Parameters do
+    , ['Tests.EndToEnd.TE2EResource', 'Tests.EndToEnd.TE2ETokenResource', 'Tests.EndToEnd.TE2EColdResource'
+      , 'Tests.EndToEnd.TE2EMustacheResource']).Parameters do
   begin
+    Values['dmustache.e2e.TemplatesFolder'] := MustacheFolder;
     Values['JWT.Secret'] := SECRET;
     Values['Greeting'] := 'hello';
     Values['JWT.AuthenticationFailedStatus'] := 401;
@@ -634,6 +696,7 @@ begin
   FEngine.Parameters.Values['Probe'] := 'engine-probe';
   FEngine.Parameters.Values['Number'] := 42;
 
+  WriteMustacheTemplate;
   FServer := CreateServer;
   FServer.DefaultPort := PORT;
   FServer.Active := True;
@@ -1062,5 +1125,6 @@ initialization
   MARSRegister(TE2EResource);
   MARSRegister(TE2ETokenResource);
   MARSRegister(TE2EColdResource);
+  MARSRegister(TE2EMustacheResource);
 
 end.

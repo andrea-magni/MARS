@@ -193,7 +193,7 @@ So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, 
 `Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, `Tests.Cache`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
 the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler`, `Tests.Client.FPHttpTLS` (FPC only) and `Tests.TaurusTLS` (with `--taurustls`), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
-`ftTimeStampOffset` tests): 599 tests, 598 passing,
+`ftTimeStampOffset` tests): 601 tests, 600 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
@@ -369,7 +369,9 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
    `MARS.Core.Cache` (`Tests.Cache`) and the in-memory request log `MARS.Utils.ReqRespLogger.Memory` (a `TBufDataset`
    where Delphi has a `TFDMemTable`, `ftDateTime` for its `TimeStamp` field, no WebBroker details; tested by
-   `MemoryLogger` of `Tests.EndToEnd`).
+   `MemoryLogger` of `Tests.EndToEnd`). Server-side HTML with `MARS.dmustache` (Mustache templates of mORMot 2,
+   `mormot.core.mustache`; WebStencils is Delphi only), the same source for both compilers: `MustacheValue` and
+   `MustacheFile` of `Tests.EndToEnd`.
 6. **Platforms:** x86_64 Windows and Linux; Linux ARM64 (Docker on an Apple Silicon Mac, Dec 12 2026: the suite and
    the sample pass, SQLdb on MariaDB too; again on Dec 15 2026, all ten tests, see "Data access with SQLdb").
    FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float literal in `TValue.From` (internal error
