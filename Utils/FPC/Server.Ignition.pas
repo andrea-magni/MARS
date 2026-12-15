@@ -32,6 +32,7 @@ implementation
 uses
   MARS.Core.Engine
 , MARS.Core.MessageBodyWriters, MARS.Core.MessageBodyReaders
+, MARS.mORMotJWT.Token
 , Server.Resources
 ;
 
