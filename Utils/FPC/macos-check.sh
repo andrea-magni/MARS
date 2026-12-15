@@ -25,7 +25,8 @@ get() { # folder url
   mkdir -p "$SRC/$1.tmp" && curl -fsSL "$2" | tar xz --strip-components=1 -C "$SRC/$1.tmp" && mv "$SRC/$1.tmp" "$SRC/$1" \
     || fail "download of $1"
 }
-get fpc https://gitlab.com/freepascal.org/fpc/source/-/archive/$FPC_COMMIT/source-$FPC_COMMIT.tar.gz
+FPC_URL=https://gitlab.com/freepascal.org/fpc/source/-/archive/$FPC_COMMIT/source-$FPC_COMMIT.tar.gz
+get fpc $FPC_URL
 get Indy https://github.com/IndySockets/Indy/archive/$INDY_COMMIT.tar.gz
 get mORMot2 https://github.com/synopse/mORMot2/archive/$MORMOT_COMMIT.tar.gz
 get TaurusTLS https://github.com/TaurusTLS-Developers/TaurusTLS/archive/$TAURUSTLS_COMMIT.tar.gz
@@ -43,14 +44,25 @@ PP=$(ls $FPC/lib/fpc/*/ppca64 2>/dev/null | head -1)
 [ -x "$PP" ] || fail "ppca64 not found in $FPC"
 # -tunicodertl reads fpc-unicodertl.cfg in ../etc next to the compiler
 mkdir -p $FPC/lib/fpc/etc && printf -- '-dUNICODERTL\n-Municodestrings\n' > $FPC/lib/fpc/etc/fpc-unicodertl.cfg
+# unicodertl.ok holds the checksum of the patch the Unicode RTL and packages were built with: when the patch changes,
+# the FPC sources again (a tarball: no way back to the original files), the patch, the RTL and the packages again
+SUM=$(shasum "$HERE/fpc-unicodertl.patch" | cut -d' ' -f1)
+FRESH=
+if [ -f $W/unicodertl.ok ] && [ "$(cat $W/unicodertl.ok)" != "$SUM" ]; then
+  echo "== fpc-unicodertl.patch changed: the Unicode RTL and packages again"
+  rm -rf $SRC/fpc $W/unicodertl.ok $W/rtl.ok $W/packages.ok
+  get fpc $FPC_URL
+  FRESH=1
+fi
 if [ ! -f $W/unicodertl.ok ]; then
   echo "== Unicode RTL and packages (a few minutes; log $W/unicodertl-build.log)"
   # -N: the parts already applied by an earlier run are skipped; the check below says if the patch is all there
   sed 's/\r$//' "$HERE/fpc-unicodertl.patch" | (cd $SRC/fpc && patch -p1 -N -r - > /dev/null)
   grep -q "^LNFOGDBUNIT=System.LineInfo.Gdb" $SRC/fpc/rtl/darwin/Makefile || fail "fpc-unicodertl.patch"
+  grep -q "indirect result register" $SRC/fpc/packages/libffi/src/ffi.manager.pp || fail "fpc-unicodertl.patch (ffi.manager)"
   U="SUB_TARGET=unicodertl FPC_DOTTEDUNITS=1 PP=$PP INSTALL_PREFIX=$FPC"
   # the RTL already installed by an earlier run (System.SysUtils is there): not again
-  [ -f $(dirname $PP)/units/aarch64-darwin-unicodertl/rtl/System.SysUtils.ppu ] && touch $W/rtl.ok
+  [ -z "$FRESH" ] && [ -f $(dirname $PP)/units/aarch64-darwin-unicodertl/rtl/System.SysUtils.ppu ] && touch $W/rtl.ok
   if [ ! -f $W/rtl.ok ]; then
     (cd $SRC/fpc && make -C rtl clean all $U OPT="-XR$SDK" && make -C rtl install $U OPT="-XR$SDK") \
       > $W/unicodertl-build.log 2>&1 || { tail -40 $W/unicodertl-build.log; fail "Unicode RTL"; }
@@ -68,7 +80,7 @@ if [ ! -f $W/unicodertl.ok ]; then
     P=$(basename "$(dirname "$(dirname "$D")")"); mkdir -p $UD/$P && cp -R "$D"/. $UD/$P/
   done
   [ -f $UD/fcl-db/Data.Db.ppu ] || [ -n "$(ls $UD/fcl-db/*.ppu 2>/dev/null)" ] || fail "packages not installed in $UD"
-  touch $W/unicodertl.ok
+  echo "$SUM" > $W/unicodertl.ok
 fi
 
 # TaurusTLS links OpenSSL statically under FPC on macOS (TaurusTLSLinkDefines.inc): libssl.a, libcrypto.a of Homebrew

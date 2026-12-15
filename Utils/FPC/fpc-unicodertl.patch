@@ -213,6 +213,43 @@ diff --git a/packages/libffi/src/ffi.manager.pp b/packages/libffi/src/ffi.manage
  {$ELSE}
    Result := aManaged and (GetTypeData(aTypeInfo)^.RecSize > SizeOf(Pointer));
  {$ENDIF}
+@@ -725,7 +730,7 @@ procedure FFIInvoke(aCodeAddress: Pointer; const aArgs: TFunctionCallParameterAr
+             aResultType: PTypeInfo; aResultValue: Pointer; aFlags: TFunctionCallFlags);
+ var
+   ffidata: TFFIData;
+-  i: SizeInt;
++  i, n: SizeInt;
+   arginfos: array of TFunctionCallParameterInfo;
+   argvalues: array of Pointer;
+ begin
+@@ -734,10 +739,25 @@ procedure FFIInvoke(aCodeAddress: Pointer; const aArgs: TFunctionCallParameterAr
+ 
+   SetLength(arginfos, Length(aArgs));
+   SetLength(argvalues, Length(aArgs));
++  n := 0;
+   for i := 0 to High(aArgs) do begin
+-    arginfos[i] := aArgs[i].Info;
+-    argvalues[i] := aArgs[i].ValueRef;
++{$IF DEFINED(CPUAARCH64)}
++    { the hidden result of an unmanaged record or static array travels in X8, the indirect result register
++      of the ABI, not with the parameters (aarch64/cpupara.pas): libffi returns it from its type }
++    if (pfResult in aArgs[i].Info.ParamFlags) and Assigned(aArgs[i].Info.ParamType) and
++       (aArgs[i].Info.ParamType^.Kind in [tkRecord, tkObject, tkArray]) and
++       not IsManaged(aArgs[i].Info.ParamType) then begin
++      aResultType := aArgs[i].Info.ParamType;
++      aResultValue := aArgs[i].ValueRef;
++      Continue;
++    end;
++{$ENDIF}
++    arginfos[n] := aArgs[i].Info;
++    argvalues[n] := aArgs[i].ValueRef;
++    Inc(n);
+   end;
++  SetLength(arginfos, n);
++  SetLength(argvalues, n);
+   CreateCIF(arginfos, argvalues, aCallConv, aResultType, aResultValue, aFlags, ffidata);
+   try
+ {$ifopt R+}
 diff --git a/rtl/darwin/Makefile b/rtl/darwin/Makefile
 --- a/rtl/darwin/Makefile
 +++ b/rtl/darwin/Makefile

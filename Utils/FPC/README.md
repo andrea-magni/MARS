@@ -127,6 +127,12 @@ reference when it is managed and larger than 8 bytes, while the compiler passes 
 travels as a pointer where the method expects two registers, and every argument after it is shifted (garbage
 values, 500 from resources with a record body). `ConstRecordIsIndirect` now follows the compiler on aarch64. x86_64
 not affected. To report to FPC.
+On aarch64, `ffi.manager` passes the hidden result of a function returning a record (or a static array) with the
+parameters, after `Self`, while the compiler passes it in `X8`, the indirect result register of the ABI, when the type
+is not managed (`create_paraloc_info_intern` of `aarch64/cpupara.pas`): a record result above 16 bytes (not an HFA)
+shifts every argument (`Tests.Rtti`, a method returning a record of three `Int64`). `FFIInvoke` now leaves such a
+result to libffi, which returns it in `X8`. The callbacks (`TVirtualInterface`) are left as they are: MARS does not
+use them under FPC. x86_64 not affected. To report to FPC.
 On Win64, the native `TRttiMethod.Invoke` (`packages/rtl-objpas/src/x86_64/invoke.inc`) has no case for `tkChar`,
 `tkWChar` and `tkUChar`: a `Char` or `AnsiChar` argument raises "Failed to convert argument ... of type WideChar"
 (the callbacks of `TVirtualInterface` and `TMethodImplementation` the same). They now travel as a byte and a word.
@@ -135,7 +141,7 @@ These units can be rebuilt alone and copied over the installed `.ppu`/`.o` (thei
 `System.Rtti` keeps its interface checksum only when built as fpmake does, with `-Sc` and from a unit using the
 units of `rtl-objpas` in the order of the package (the names of its closures carry the index of the module), or
 every unit using it must be rebuilt.
-`fpc-unicodertl.patch` has the seven fixes, against the FPC commit of the Dockerfile: `patch -p1 <
+`fpc-unicodertl.patch` has the eight fixes, against the FPC commit of the Dockerfile: `patch -p1 <
 fpc-unicodertl.patch` in the FPC sources before building the Unicode RTL packages (the Dockerfile does).
 
 ## Building MARS
@@ -176,7 +182,7 @@ numbers to stack traces.
 ### macOS
 
 On an Apple Silicon Mac, `macos-check.sh` does it all natively, the same steps as the Dockerfile: it builds FPC trunk
-and its Unicode RTL once in `~/mars-fpc`, prepares Indy, mORMot 2 and TaurusTLS, builds this clone, runs the test
+and its Unicode RTL once in `~/mars-fpc` (the Unicode RTL and packages again when `fpc-unicodertl.patch` changes), prepares Indy, mORMot 2 and TaurusTLS, builds this clone, runs the test
 suite and checks the sample server. It needs the Xcode command line tools and, from Homebrew, `fpc` (3.2.4 builds
 trunk too, with `OVERRIDEVERSIONCHECK=1`) and `openssl@3` (TaurusTLS links OpenSSL statically under FPC on macOS):
 
