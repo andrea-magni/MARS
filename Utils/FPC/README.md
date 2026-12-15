@@ -291,7 +291,11 @@ On the client, `MARS.Client.SQLdb` has `TMARSSQLdbResource` and `TMARSSQLdbDataS
 Devart client components): GET fills `TBufDataset` instances from `application/json-sqldb`, POST sends whole datasets
 (`SendData`; no delta).
 `Tests.SQLdb` runs on SQLite: set `MARS_SQLITE_LIBRARY` to the path of the library when it is not on the path
-(without it the tests pass with a message). `MARS.MCP.Data` takes any `TDataSet`: a `TMCPDataResource` with
+(without it the tests pass with a message). The same tests run on MariaDB or MySQL with the `MARS_MARIADB_*`
+variables (the "MySQL 8.0" connector, `libmysqlclient.so.21` on Linux; on Windows it needs the `libmysql.dll` of a
+MySQL 8.0 client: MariaDB's and newer MySQL ones are refused): all ten passed in the Linux tests image
+(`docker-check.sh`, `feature/fpc` 95db680e, Dec 15 2026, ARM64 on an Apple Silicon Mac) against MariaDB 11.8 in
+Docker on the same host (`host.docker.internal`). `MARS.MCP.Data` takes any `TDataSet`: a `TMCPDataResource` with
 `[Context] FD: TMARSSQLdb` returns its queries from tools and resources (`Tests.SQLdb` has one); the arguments of a
 tool are not values of the request, so set them in the `AOnBeforeOpen` of `Query`.
 
@@ -343,9 +347,10 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
 6. **Platforms:** x86_64 Windows and Linux; Linux ARM64 (Docker on an Apple Silicon Mac, Dec 12 2026: the suite and
-   the sample pass, SQLdb on MariaDB too). FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float
-   literal in `TValue.From` (internal error 2006111510, `MARS.mORMotJWT.Token`), the `TValue` of a call built in
-   variables, not in its arguments (`EnumerateDictionaryOf`: an empty key lost its value). macOS untested.
+   the sample pass, SQLdb on MariaDB too; again on Dec 15 2026, all ten tests, see "Data access with SQLdb").
+   FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float literal in `TValue.From` (internal error
+   2006111510, `MARS.mORMotJWT.Token`), the `TValue` of a call built in variables, not in its arguments
+   (`EnumerateDictionaryOf`: an empty key lost its value). macOS untested.
 7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
    `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
    (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a
