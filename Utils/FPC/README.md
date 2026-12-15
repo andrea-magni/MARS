@@ -329,9 +329,9 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    plugged in with `SSLIOHandlerFactory` (MARS unchanged): `Tests.TaurusTLS` runs the native server over HTTPS and
    refuses an unknown certificate, verified under FPC on Win64 (the OpenSSL 3 DLLs next to the program); on Linux it runs in the
    Docker tests image (CI).
-5. **Missing pieces:** in the client components (the Indy client
-   builds and is tested) the fluent `Sync`/`Async` calls
-   (see the shortcut), `TMARSCustomClient.GetJSONAsync<T>` (untested). Done: data access with SQLdb (see
+5. **Missing pieces:** none known. Done: the client components (the Indy client builds and is tested), the fluent
+   `Sync`/`Async` calls of `TMARSClientResourceJSON` and `TMARSCustomClient.GetJSONAsync<T>` (`Tests.Client.Async`,
+   same code for both compilers); data access with SQLdb (see
    above, client components included; `JSONArrayToDataSet` creates a `TBufDataset` by its class, fcl-db has no RTTI for methods); `TMARSFPHttpClient` (`MARS.Client.Client.FPHttp`, on `TFPHTTPClient`;
    it checks the certificate of an HTTPS server, as `THTTPClient`; cookies kept by name only, see the shortcut;
    HTTPS tested by `Tests.Client.FPHttpTLS` against an HTTPS server of fcl-web, OpenSSL 3: on Windows

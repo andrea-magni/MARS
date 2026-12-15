@@ -61,6 +61,15 @@ type
     // the overloads of POST<R> and PUT<R> for an array of records, synchronous and asynchronous
     [Test]
     procedure ArrayOfRecordsPOSTAndPUT;
+    // the fluent calls of Sync and Async: a record, an array of records, a TJSONValue, GET; BeforeExecute gets the body
+    [Test]
+    procedure FluentSyncAndAsync;
+    // the class method GetJSONAsync<T>: the response as T; a failed request reaches OnException (and frees the
+    // client it created)
+    [Test]
+    procedure GetJSONAsyncClassMethod;
+    [Test]
+    procedure GetJSONAsyncFailure;
   end;
 
   [TestFixture('Client Async')]
@@ -227,6 +236,124 @@ begin
   LResult := FRequest.ResponseAsArray<TLoginResult>;
   Assert.AreEqual(2, Length(LResult));
   Assert.AreEqual('async', LResult[0].name);
+end;
+
+procedure TAsyncClientTestBase<C>.FluentSyncAndAsync;
+var
+  LData: TLoginData;
+  LArray: TArray<TLoginData>;
+  LJSON: TJSONObject;
+  LBodySize: Int64;
+  LAfter: Boolean;
+begin
+  FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
+  FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
+
+  FRequest.Resource := 'test/login';
+  LData.username := 'sync';
+  LData.password := 'secret';
+  LAfter := False;
+  LBodySize := 0;
+  FRequest.Sync.POST<TLoginData>(LData)
+    .AfterExecute(
+      procedure (AResponse: TStream)
+      begin
+        LAfter := True;
+      end
+    )
+    .BeforeExecute(
+      procedure (AContent: TMemoryStream)
+      begin
+        LBodySize := AContent.Size;
+      end
+    )
+    .Go;
+  Assert.IsTrue(LAfter, 'AfterExecute');
+  Assert.IsTrue(LBodySize > 0, 'BeforeExecute gets the body');
+  Assert.AreEqual('sync', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  LJSON := TJSONObject.Create;
+  try
+    LJSON.WriteStringValue('username', 'json');
+    FRequest.Sync.POST(LJSON).Go;
+  finally
+    LJSON.Free;
+  end;
+  Assert.AreEqual('json', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  LData.username := 'async';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.POST<TLoginData>(LData).OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.AreEqual('async', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  FRequest.Resource := 'test/logins';
+  SetLength(LArray, 2);
+  LArray[0].username := 'first';
+  LArray[1].username := 'second';
+  FRequest.Sync.PUT<TLoginData>(LArray).Go;
+  Assert.AreEqual('second', FRequest.ResponseAsArray<TLoginResult>[1].name);
+  LArray[1].username := 'async array';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.POST<TLoginData>(LArray).OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.AreEqual('async array', FRequest.ResponseAsArray<TLoginResult>[1].name);
+
+  FRequest.Resource := 'test/requestDump';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.GET.OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.IsTrue(FRequest.Response is TJSONObject, 'GET');
+end;
+
+procedure TAsyncClientTestBase<C>.GetJSONAsyncClassMethod;
+var
+  LMethod: string;
+begin
+  LMethod := '';
+  Wait(
+    procedure
+    begin
+      C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/requestDump', [], nil
+      , procedure (AResponse: TJSONObject)
+        begin
+          LMethod := AResponse.ReadStringValue('XProbe');
+          FDone := True;
+        end
+      , Failed()
+      );
+    end
+  );
+  Assert.AreEqual('(absent)', LMethod);
+end;
+
+procedure TAsyncClientTestBase<C>.GetJSONAsyncFailure;
+var
+  LWatch: TStopwatch;
+begin
+  FDone := False;
+  FError := '';
+  C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/notThere', [], nil
+  , procedure (AResponse: TJSONObject)
+    begin
+      FDone := True;
+    end
+  , Failed()
+  );
+  LWatch := TStopwatch.StartNew;
+  while not FDone and (LWatch.ElapsedMilliseconds < 10000) do
+    CheckSynchronize(10);
+  Assert.IsTrue(FDone, 'completed');
+  Assert.IsTrue(FError <> '', 'OnException');
 end;
 
 procedure TAsyncClientTestBase<C>.NotSynchronized;

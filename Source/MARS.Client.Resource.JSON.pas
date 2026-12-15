@@ -29,25 +29,15 @@ type
 
 
 {$REGION 'Fluent scaffolding'}
-// shortcut: the fluent calls pass overloaded and generic methods as method references, which FPC cannot
-// resolve; unused in MARS, its tests and demos: to port when someone needs them under FPC
-{$IFNDEF FPC}
-
   // A namespace for sync fluent calls to a JSON resource.
   // Keeps a short-lived reference to the resource and exposes endpoints
   // to start sync fluent calls.
   TMARSClientResourceJSONSync = record
   private
     FResource: TMARSClientResourceJSON;
-    type
-      TResourceMethod<T> = reference to procedure(const AArgument: T;
-        const ABeforeExecute: TProc<TMemoryStream> = nil;
-        const AAfterExecute: TMARSClientResponseProc = nil;
-        const AOnException: TMARSClientExecptionProc = nil);
-    // Implements all sync calls except the <R> methods with an array argument
-    // as there's no way to disambiguate them from those with a record argument.
-    function Call<T>(const AMethod: TResourceMethod<T>;
-      const AArgument: T): IMARSClientSyncParams;
+    // POST or PUT of what ABody writes, then the BeforeExecute of the call. The <R> methods only give the body: a
+    // closure in a generic method is not specialized by FPC from another unit
+    function Send(const AIsPUT: Boolean; const ABody: TProc<TMemoryStream>): IMARSClientSyncParams;
   public
     function POST(const AJSONValue: TJSONValue): IMARSClientSyncParams; overload;
     function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientSyncParams; overload;
@@ -63,23 +53,8 @@ type
   TMARSClientResourceJSONAsync = record
   private
     FResource: TMARSClientResourceJSON;
-    type
-      TResourceMethod<T> = reference to procedure(const AArgument: T;
-        const ABeforeExecute: TProc<TMemoryStream> = nil;
-        const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
-        const AOnException: TMARSClientExecptionProc = nil;
-        const ASynchronize: Boolean = True);
-      TResourceMethodNoArg = reference to procedure(
-        const ABeforeExecute: TProc<TMemoryStream> = nil;
-        const ACompletionHandler: TProc<TMARSClientCustomResource> = nil;
-        const AOnException: TMARSClientExecptionProc = nil;
-        const ASynchronize: Boolean = True);
-
-    // Implements all async calls except the <R> methods with an array argument
-    // as there's no way to disambiguate them from those with a record argument.
-    function Call<T>(const AMethod: TResourceMethod<T>;
-      const AArgument: T): IMARSClientAsyncParams; overload;
-    function CallNoArg(const AMethod: TResourceMethodNoArg): IMARSClientAsyncParams; overload;
+    // as TMARSClientResourceJSONSync.Send
+    function Send(const AIsPUT: Boolean; const ABody: TProc<TMemoryStream>): IMARSClientAsyncParams;
   public
     function POST(const AJSONValue: TJSONValue): IMARSClientAsyncParams; overload;
     function POST<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R): IMARSClientAsyncParams; overload;
@@ -89,8 +64,6 @@ type
     function PUT<R{$IFNDEF FPC}: record{$ENDIF}>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams; overload;
     function GET(): IMARSClientAsyncParams; overload;
   end;
-
-{$ENDIF}
 {$ENDREGION}
 
   [ComponentPlatformsAttribute(pidAllPlatforms)]
@@ -98,10 +71,8 @@ type
   private
     FResponse: TJSONValue;
     FNotifyList: TList<TNotifyEvent>;
-{$IFNDEF FPC} // FPC: no fluent calls
     function _GetAsync: TMARSClientResourceJSONAsync;
     function _GetSync: TMARSClientResourceJSONSync;
-{$ENDIF}
   protected
     procedure AfterGET(const AContent: TStream); override;
     procedure AfterPATCH(const AContent: TStream); override;
@@ -127,12 +98,10 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
 
-{$IFNDEF FPC} // FPC: no fluent calls
     // Endpoint for fluent sync calls.
     property Sync: TMARSClientResourceJSONSync read _GetSync;
     // Endpoint for fluent async calls.
     property Async: TMARSClientResourceJSONAsync read _GetAsync;
-{$ENDIF}
 
     procedure POST(const AJSONValue: TJSONValue;
       const ABeforeExecute: TProc<TMemoryStream> = nil;
@@ -365,12 +334,10 @@ begin
   inherited;
 end;
 
-{$IFNDEF FPC} // FPC: no fluent calls
 function TMARSClientResourceJSON._GetAsync: TMARSClientResourceJSONAsync;
 begin
   Result.FResource := Self;
 end;
-{$ENDIF}
 
 procedure TMARSClientResourceJSON.GetJSONResponse(out AJSONValue: TJSONValue;
   out AHasOwner: Boolean);
@@ -393,12 +360,10 @@ begin
     Result := FResponse.ToString;
 end;
 
-{$IFNDEF FPC} // FPC: no fluent calls
 function TMARSClientResourceJSON._GetSync: TMARSClientResourceJSONSync;
 begin
   Result.FResource := Self;
 end;
-{$ENDIF}
 
 function TMARSClientResourceJSON.HasJSONResponse: Boolean;
 begin
@@ -630,38 +595,48 @@ begin
 end;
 
 {$REGION 'Fluent scaffolding implementation'}
-{$IFNDEF FPC}
-{ TMARSClientResourceJSONAsync }
-
-function TMARSClientResourceJSONAsync.Call<T>(const AMethod: TResourceMethod<T>;
-  const AArgument: T): IMARSClientAsyncParams;
+// AJSONValue as the body (the caller keeps it)
+function JSONValueWriter(const AJSONValue: TJSONValue): TProc<TMemoryStream>;
 begin
-  Assert(Assigned(AMethod));
-
-  Result := TMARSClientAsyncParams.Create(
-    procedure (AParams: TMARSClientAsyncParams)
+  Result :=
+    procedure (AContent: TMemoryStream)
     begin
-      AMethod(AArgument,
-        AParams.BeforeExecuteHandler,
-        AParams.OnCompletionHandler,
-        AParams.OnExceptionHandler,
-        AParams.Synchronize);
-    end);
+      JSONValueToStream(AJSONValue, AContent);
+      AContent.Position := 0;
+    end;
 end;
 
-function TMARSClientResourceJSONAsync.CallNoArg(
-  const AMethod: TResourceMethodNoArg): IMARSClientAsyncParams;
+// the body, then the BeforeExecute of the fluent call
+function WithBeforeExecute(const ABody, ABeforeExecute: TProc<TMemoryStream>): TProc<TMemoryStream>;
 begin
-  Assert(Assigned(AMethod));
+  Result :=
+    procedure (AContent: TMemoryStream)
+    begin
+      ABody(AContent);
+      if Assigned(ABeforeExecute) then
+        ABeforeExecute(AContent);
+    end;
+end;
 
+{ TMARSClientResourceJSONAsync }
+
+function TMARSClientResourceJSONAsync.Send(const AIsPUT: Boolean;
+  const ABody: TProc<TMemoryStream>): IMARSClientAsyncParams;
+var
+  LResource: TMARSClientResourceJSON;
+begin
+  Assert(Assigned(FResource));
+
+  LResource := FResource;
   Result := TMARSClientAsyncParams.Create(
     procedure (AParams: TMARSClientAsyncParams)
     begin
-      AMethod(
-        AParams.BeforeExecuteHandler,
-        AParams.OnCompletionHandler,
-        AParams.OnExceptionHandler,
-        AParams.Synchronize);
+      if AIsPUT then
+        LResource.PUTAsync(WithBeforeExecute(ABody, AParams.BeforeExecuteHandler),
+          AParams.OnCompletionHandler, AParams.OnExceptionHandler, AParams.Synchronize)
+      else
+        LResource.POSTAsync(WithBeforeExecute(ABody, AParams.BeforeExecuteHandler),
+          AParams.OnCompletionHandler, AParams.OnExceptionHandler, AParams.Synchronize);
     end);
 end;
 
@@ -672,120 +647,48 @@ begin
   Assert(Assigned(FResource));
 
   LResource := FResource;
-  Result := CallNoArg(LResource.GETAsync);
+  Result := TMARSClientAsyncParams.Create(
+    procedure (AParams: TMARSClientAsyncParams)
+    begin
+      LResource.GETAsync(AParams.BeforeExecuteHandler,
+        AParams.OnCompletionHandler, AParams.OnExceptionHandler, AParams.Synchronize);
+    end);
 end;
 
-function TMARSClientResourceJSONAsync.POST(
-  const AJSONValue: TJSONValue): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONAsync.POST(const AJSONValue: TJSONValue): IMARSClientAsyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<TJSONValue>(LResource.POSTAsync, AJSONValue);
+  Result := Send(False, JSONValueWriter(AJSONValue));
 end;
 
 function TMARSClientResourceJSONAsync.POST<R>(const ARecord: R): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<R>(LResource.POSTAsync<R>, ARecord);
+  Result := Send(False, TMARSClientJSONRecordWriter<R>.Writer(ARecord, nil));
 end;
 
-function TMARSClientResourceJSONAsync.POST<R>(
-  const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONAsync.POST<R>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := TMARSClientAsyncParams.Create(
-    procedure (AParams: TMARSClientAsyncParams)
-    begin
-      LResource.POSTASync<R>(AArrayOfRecord,
-        AParams.BeforeExecuteHandler,
-        AParams.OnCompletionHandler,
-        AParams.OnExceptionHandler,
-        AParams.Synchronize);
-    end);
+  Result := Send(False, TMARSClientJSONRecordWriter<R>.ArrayWriter(AArrayOfRecord, nil));
 end;
 
-function TMARSClientResourceJSONAsync.PUT(
-  const AJSONValue: TJSONValue): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONAsync.PUT(const AJSONValue: TJSONValue): IMARSClientAsyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<TJSONValue>(LResource.PUTAsync, AJSONValue);
+  Result := Send(True, JSONValueWriter(AJSONValue));
 end;
 
-function TMARSClientResourceJSONAsync.PUT<R>(
-  const ARecord: R): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONAsync.PUT<R>(const ARecord: R): IMARSClientAsyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<R>(LResource.PUTAsync<R>, ARecord);
+  Result := Send(True, TMARSClientJSONRecordWriter<R>.Writer(ARecord, nil));
 end;
 
-function TMARSClientResourceJSONAsync.PUT<R>(
-  const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONAsync.PUT<R>(const AArrayOfRecord: TArray<R>): IMARSClientAsyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := TMARSClientAsyncParams.Create(
-    procedure (AParams: TMARSClientAsyncParams)
-    begin
-      LResource.PUTASync<R>(AArrayOfRecord,
-        AParams.BeforeExecuteHandler,
-        AParams.OnCompletionHandler,
-        AParams.OnExceptionHandler,
-        AParams.Synchronize);
-    end);
+  Result := Send(True, TMARSClientJSONRecordWriter<R>.ArrayWriter(AArrayOfRecord, nil));
 end;
 
 { TMARSClientResourceJSONSync }
 
-function TMARSClientResourceJSONSync.Call<T>(const AMethod: TResourceMethod<T>;
-  const AArgument: T): IMARSClientSyncParams;
-begin
-  Assert(Assigned(AMethod));
-
-  Result := TMARSClientSyncParams.Create(
-    procedure (AParams: TMARSClientSyncParams)
-    begin
-      AMethod(AArgument,
-        AParams.BeforeExecuteHandler,
-        AParams.AfterExecuteHandler,
-        AParams.OnExceptionHandler);
-    end);
-end;
-
-function TMARSClientResourceJSONSync.POST(
-  const AJSONValue: TJSONValue): IMARSClientSyncParams;
-var
-  LResource: TMARSClientResourceJSON;
-begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<TJSONValue>(LResource.POST, AJSONValue);
-end;
-
-function TMARSClientResourceJSONSync.POST<R>(
-  const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
+function TMARSClientResourceJSONSync.Send(const AIsPUT: Boolean;
+  const ABody: TProc<TMemoryStream>): IMARSClientSyncParams;
 var
   LResource: TMARSClientResourceJSON;
 begin
@@ -795,64 +698,44 @@ begin
   Result := TMARSClientSyncParams.Create(
     procedure (AParams: TMARSClientSyncParams)
     begin
-      LResource.POST<R>(AArrayOfRecord,
-        AParams.BeforeExecuteHandler,
-        AParams.AfterExecuteHandler,
-        AParams.OnExceptionHandler);
+      if AIsPUT then
+        LResource.PUT(WithBeforeExecute(ABody, AParams.BeforeExecuteHandler),
+          AParams.AfterExecuteHandler, AParams.OnExceptionHandler)
+      else
+        LResource.POST(WithBeforeExecute(ABody, AParams.BeforeExecuteHandler),
+          AParams.AfterExecuteHandler, AParams.OnExceptionHandler);
     end);
 end;
 
-function TMARSClientResourceJSONSync.PUT(
-  const AJSONValue: TJSONValue): IMARSClientSyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONSync.POST(const AJSONValue: TJSONValue): IMARSClientSyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<TJSONValue>(LResource.PUT, AJSONValue);
+  Result := Send(False, JSONValueWriter(AJSONValue));
 end;
 
-function TMARSClientResourceJSONSync.PUT<R>(
-  const ARecord: R): IMARSClientSyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONSync.POST<R>(const ARecord: R): IMARSClientSyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<R>(LResource.PUT<R>, ARecord);
+  Result := Send(False, TMARSClientJSONRecordWriter<R>.Writer(ARecord, nil));
 end;
 
-function TMARSClientResourceJSONSync.PUT<R>(
-  const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONSync.POST<R>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := TMARSClientSyncParams.Create(
-    procedure (AParams: TMARSClientSyncParams)
-    begin
-      LResource.PUT<R>(AArrayOfRecord,
-        AParams.BeforeExecuteHandler,
-        AParams.AfterExecuteHandler,
-        AParams.OnExceptionHandler);
-    end);
+  Result := Send(False, TMARSClientJSONRecordWriter<R>.ArrayWriter(AArrayOfRecord, nil));
 end;
 
-function TMARSClientResourceJSONSync.POST<R>(
-  const ARecord: R): IMARSClientSyncParams;
-var
-  LResource: TMARSClientResourceJSON;
+function TMARSClientResourceJSONSync.PUT(const AJSONValue: TJSONValue): IMARSClientSyncParams;
 begin
-  Assert(Assigned(FResource));
-
-  LResource := FResource;
-  Result := Call<R>(LResource.POST<R>, ARecord);
+  Result := Send(True, JSONValueWriter(AJSONValue));
 end;
-{$ENDIF}
+
+function TMARSClientResourceJSONSync.PUT<R>(const ARecord: R): IMARSClientSyncParams;
+begin
+  Result := Send(True, TMARSClientJSONRecordWriter<R>.Writer(ARecord, nil));
+end;
+
+function TMARSClientResourceJSONSync.PUT<R>(const AArrayOfRecord: TArray<R>): IMARSClientSyncParams;
+begin
+  Result := Send(True, TMARSClientJSONRecordWriter<R>.ArrayWriter(AArrayOfRecord, nil));
+end;
 {$ENDREGION}
 
 end.
