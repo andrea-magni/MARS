@@ -181,7 +181,7 @@ begin
   begin
     DoLog('Forked process id ' + getpid.ToString);
     // INIT FILESYSTEM PERMISSION MODE
-    umask(027);
+    umask($17); // octal 027 (Delphi has no octal literals): no write for the group, nothing for the others
 
     // ACQUIRE NEW SESSION ID
     Lsid := setsid;
