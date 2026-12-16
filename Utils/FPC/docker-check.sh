@@ -15,7 +15,7 @@ WORK=$(mktemp -d)
 trap 'docker rm -f mars-fpc-check mars-fpc-daemon >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 if [ "${1:-}" != --here ]; then
-  BRANCH=${1:-feature/fpc}
+  BRANCH=${1:-develop}
   REPO=${2:-https://github.com/andrea-magni/MARS.git}
   git clone --quiet --depth 1 --branch "$BRANCH" "$REPO" "$WORK/MARS"
   cd "$WORK/MARS"

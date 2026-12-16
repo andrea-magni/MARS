@@ -48,7 +48,7 @@ docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
 docker run --rm mars-fpc-tests
 ```
 
-`docker-check.sh` does both from a clean clone (a branch and a repository as arguments, `feature/fpc` of GitHub by
+`docker-check.sh` does both from a clean clone (a branch and a repository as arguments, `develop` of GitHub by
 default): it builds the two images, runs the test suite, calls the sample over HTTP and starts and stops the daemon,
 in the foreground (`docker stop`) and detached (`kill` of the forked process); exit code 0 when all passed.
 
@@ -422,5 +422,5 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    suite (all tests but the one ignored: 630 on Dec 15 2026, before `Tests.Cache` was removed) and the sample; the daemon is Linux only, as with Delphi.
 7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
    `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
-   (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a
+   (`docs/guide/free-pascal.md`). In `develop` since Dec 16 2026. Left: following FPC trunk until a
    release ships the Unicode RTL.
