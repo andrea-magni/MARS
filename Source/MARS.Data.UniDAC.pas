@@ -277,8 +277,7 @@ end;
 function TMARSUniDAC.Query(const ASQL: string;
   const ATransaction: TUniTransaction; const AContextOwned: Boolean): TUniQuery;
 begin
-  Result := CreateQuery(ASQL, ATransaction, AContextOwned);
-  Result.Open;
+  Result := Query(ASQL, ATransaction, AContextOwned, nil);
 end;
 
 class function TMARSUniDAC.CreateConnectionByConnectString(const AConnectString: string): TUniConnection;
