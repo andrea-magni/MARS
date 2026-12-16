@@ -311,7 +311,8 @@ begin
     LArgs[3] := TValue.From<Double>(LFloat);
 {$IF Defined(LINUX64) and not Defined(FPC)}
     // Delphi Linux64: TRttiMethod.Invoke reads the Double of a record of an integer and a Double returned in
-    // registers (RAX and XMM0 in the SysV ABI) from the wrong register: garbage (a bug of the Delphi RTL)
+    // registers (RAX and XMM0 in the SysV ABI) from the wrong register: garbage (a bug of the Delphi RTL,
+    // https://embt.atlassian.net/servicedesk/customer/portal/1/RSS-6574)
     if ASuffix <> 'RMix' then
 {$ENDIF}
     Assert.AreEqual(AShown + Tail(-1, '', LFloat),
