@@ -1,5 +1,5 @@
 ---
-description: "Data access in MARS-Curiosity, the Delphi REST library: ready integrations for FireDAC and Devart UniDAC, MyDAC and IBDAC on the same model (connection definitions, [Context] injection, parameters from the request, datasets as JSON, XML or native formats, client components, demos)."
+description: "Data access in MARS-Curiosity, the Delphi REST library: ready integrations for FireDAC and Devart UniDAC, MyDAC, IBDAC and SDAC on the same model (connection definitions, [Context] injection, parameters from the request, datasets as JSON, XML or native formats, client components, demos)."
 ---
 
 # Data Access
@@ -12,6 +12,7 @@ MARS does not bundle a data access library: it integrates the ones Delphi develo
 | [UniDAC](/features/unidac) (Devart) | all the UniDAC providers | `MARS.Data.UniDAC.*` | `MARS_UNIDAC` | `MARS.UniDAC` | `MARSClient.UniDAC` | [UniDACDemo](/demos/#unidacdemo) |
 | [MyDAC](/features/mydac) (Devart) | MySQL, MariaDB | `MARS.Data.MyDAC.*` | `MARS_MYDAC` | `MARS.MyDAC` | `MARSClient.MyDAC` | [MyDACDemo](/demos/#mydacdemo) |
 | [IBDAC](/features/ibdac) (Devart) | InterBase, Firebird | `MARS.Data.IBDAC.*` | `MARS_IBDAC` | `MARS.IBDAC` | `MARSClient.IBDAC` | [IBDACDemo](/demos/#ibdacdemo) |
+| [SDAC](/features/sdac) (Devart) | Microsoft SQL Server | `MARS.Data.SDAC.*` | `MARS_SDAC` | `MARS.SDAC` | `MARSClient.SDAC` | — |
 
 Any other library (an ORM, a different DAC) plugs in the same way through a [custom injection service](/server/injection#writing-a-custom-injection-service): see [Why MARS?](/guide/why-mars#your-data-access-your-choice).
 
@@ -24,6 +25,7 @@ Each integration is compiled only when its define is active. `MARS_FIREDAC` is d
 {.$define MARS_UNIDAC} // To enable MARS Devart UniDAC support
 {.$define MARS_MYDAC} // To enable MARS Devart MyDAC support
 {.$define MARS_IBDAC} // To enable MARS Devart IBDAC support
+{.$define MARS_SDAC} // To enable MARS Devart SDAC support
 ```
 
 Remove the dot to enable one for every project, then rebuild its packages. A single project can instead define it in its own options (*Project > Options > Delphi Compiler > Conditional defines*), as the demos do: the units come from the `Source` folder through the search path.
@@ -34,7 +36,7 @@ The setup builds the packages of a Devart library only if that library is instal
 
 ### Connection definitions
 
-Each integration reads named connection definitions from the parameters of the engine (the `.ini` file), in its own section: `FireDAC.<name>.*`, `UniDAC.<name>.*`, `MyDAC.<name>.*`, `IBDAC.<name>.*`. The ignition loads them once and releases them at shutdown:
+Each integration reads named connection definitions from the parameters of the engine (the `.ini` file), in its own section: `FireDAC.<name>.*`, `UniDAC.<name>.*`, `MyDAC.<name>.*`, `IBDAC.<name>.*`, `SDAC.<name>.*`. The ignition loads them once and releases them at shutdown:
 
 ```pascal
 FAvailableConnectionDefs := TMARSMyDAC.LoadConnectionDefs(FEngine.Parameters, 'MyDAC');
@@ -48,8 +50,8 @@ FireDAC turns each definition into a FireDAC connection definition (`FDManager`)
 
 Mark a field, a property or a method parameter of a resource with `[Context]` to receive:
 
-- a connection (`TFDConnection`, `TUniConnection`, `TMyConnection`, `TIBCConnection`);
-- or the helper of the library (`TMARSFireDAC`, `TMARSUniDAC`, `TMARSMyDAC`, `TMARSIBDAC`), the recommended choice.
+- a connection (`TFDConnection`, `TUniConnection`, `TMyConnection`, `TIBCConnection`, `TMSConnection`);
+- or the helper of the library (`TMARSFireDAC`, `TMARSUniDAC`, `TMARSMyDAC`, `TMARSIBDAC`, `TMARSSDAC`), the recommended choice.
 
 Both are created for the request and freed after it, with the queries and commands the helper created. The definition used is, in order of precedence:
 
@@ -131,7 +133,7 @@ A method that returns a dataset or an array of datasets needs nothing else: MARS
 | `application/xml` | `MARS.Data.MessageBodyWriters` (any `TDataSet`) | `<dataset><row><id>1</id>…</row></dataset>` |
 | `application/json-firedac` | FireDAC | an object with one member per dataset: the FireDAC binary format, zipped, Base64 |
 | `application/xml-firedac` | FireDAC | the FireDAC XML format |
-| `application/json-unidac`, `application/json-mydac`, `application/json-ibdac` | Devart | an object with one member per dataset: the XML of `TMemDataSet.SaveToXML`, zipped, Base64 |
+| `application/json-unidac`, `application/json-mydac`, `application/json-ibdac`, `application/json-sdac` | Devart | an object with one member per dataset: the XML of `TMemDataSet.SaveToXML`, zipped, Base64 |
 
 The JSON of records is for any client (a browser, another language); the native formats keep types and metadata and are what the Delphi client components use. In the JSON of records a null field is `null`, dates are ISO 8601 strings (following the [serialization options](/features/serialization#serialization-options)), a date with a time zone offset (`ftTimeStampOffset`: SQL Server `datetimeoffset`...) keeps its own offset (`"2026-07-15T09:30:15.123+03:00"`, `Z` for zero), and a field named with dots is a nested object: `address.city` and `address.zip` give `{"address": {"city": …, "zip": …}}` (`DataSetToJSONArray` and `RecordToJSONObject` in `MARS.Data.Utils`; [`JSONArrayToDataSet`](#plain-json-into-a-dataset) reads them back). The field names are the ones of the database: Firebird and InterBase write them in upper case (`"ID"`, `"NAME"`) unless the table uses quoted lower case identifiers.
 
@@ -184,13 +186,13 @@ end;
 | Library | Components | Local datasets |
 | --- | --- | --- |
 | FireDAC | `TMARSFDResource`, `TMARSFDDataSetResource` | `TFDMemTable` |
-| UniDAC, MyDAC, IBDAC | `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource` and the `…DataSetResource` ones | `TVirtualTable` |
+| UniDAC, MyDAC, IBDAC, SDAC | `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource`, `TMARSSDACResource` and the `…DataSetResource` ones | `TVirtualTable` |
 
 See [FireDAC Client](/client/firedac) and [Devart Client](/client/devart).
 
 ### Using two integrations in one server
 
-FireDAC and one Devart library, or MyDAC and IBDAC, work in the same server: the media types and the readers are distinct, and `[Connection]` is the same attribute for all of them. UniDAC together with MyDAC or IBDAC makes little sense (UniDAC already covers those databases) and their writers are registered for the same `TMemDataSet` type: enable only one of them.
+FireDAC and one Devart library, or MyDAC, IBDAC and SDAC, work in the same server: the media types and the readers are distinct, and `[Connection]` is the same attribute for all of them. UniDAC together with MyDAC, IBDAC or SDAC makes little sense (UniDAC already covers those databases) and their writers are registered for the same `TMemDataSet` type: enable only one of them.
 
 ## The demos
 

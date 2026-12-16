@@ -1,0 +1,47 @@
+package MARS.SDAC;
+
+{$R *.res}
+{$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
+{$ALIGN 8}
+{$ASSERTIONS ON}
+{$BOOLEVAL OFF}
+{$DEBUGINFO OFF}
+{$EXTENDEDSYNTAX ON}
+{$IMPORTEDDATA ON}
+{$IOCHECKS ON}
+{$LOCALSYMBOLS OFF}
+{$LONGSTRINGS ON}
+{$OPENSTRINGS ON}
+{$OPTIMIZATION ON}
+{$OVERFLOWCHECKS OFF}
+{$RANGECHECKS OFF}
+{$REFERENCEINFO OFF}
+{$SAFEDIVIDE OFF}
+{$STACKFRAMES OFF}
+{$TYPEDADDRESS OFF}
+{$VARSTRINGCHECKS ON}
+{$WRITEABLECONST OFF}
+{$MINENUMSIZE 1}
+{$IMAGEBASE $400000}
+{$DEFINE RELEASE}
+{$ENDIF IMPLICITBUILDING}
+{$DESCRIPTION 'MARS-Curiosity REST Library (SDAC)'}
+{$LIBSUFFIX AUTO}
+{$RUNONLY}
+{$IMPLICITBUILD OFF}
+
+requires
+  rtl,
+  dbrtl,
+  MARS.Core,
+  MARS.ReadersAndWriters,
+  sdac280,
+  dac280;
+
+contains
+  MARS.Data.SDAC.InjectionService in '..\..\Source\MARS.Data.SDAC.InjectionService.pas',
+  MARS.Data.SDAC in '..\..\Source\MARS.Data.SDAC.pas',
+  MARS.Data.SDAC.ReadersAndWriters in '..\..\Source\MARS.Data.SDAC.ReadersAndWriters.pas',
+  MARS.Data.SDAC.Utils in '..\..\Source\MARS.Data.SDAC.Utils.pas';
+
+end.

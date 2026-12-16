@@ -39,11 +39,11 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/rest/default/people
 - **JSON** to and from records, objects, arrays and datasets, with options per application; YAML and XML writers too.
 - **Security**: JWT authentication (Bearer header or cookie, key rotation, token renewal), role based authorization (`[RolesAllowed]`, `[Authenticated]`, `[PermitAll]`, `[DenyAll]`).
 - **OpenAPI 3** generated from your code, Swagger UI included; and the other way round, **[MARSgen](https://andrea-magni.github.io/MARS/guide/marsgen)**: Delphi types and MARS servers (or whole projects) from OpenAPI 3.0/3.1 documents, types from JSON samples, a conformance check of a server against its document.
-- **[Data access](https://andrea-magni.github.io/MARS/features/data-access)** with FireDAC and Devart UniDAC, MyDAC, IBDAC: return datasets as JSON, XML or native formats, parameters from the request, transactions, connections from the configuration; FireDAC clients send back deltas.
+- **[Data access](https://andrea-magni.github.io/MARS/features/data-access)** with FireDAC and Devart UniDAC, MyDAC, IBDAC, SDAC: return datasets as JSON, XML or native formats, parameters from the request, transactions, connections from the configuration; FireDAC clients send back deltas.
 - **MCP servers for AI agents**: expose Delphi methods and data as [Model Context Protocol](https://andrea-magni.github.io/MARS/features/mcp) tools, resources and prompts (Claude, ChatGPT, Copilot, local models), with roles and OAuth 2.1.
 - **Server-sent events**, HTML and templates (WebStencils, htmx), static files.
 - **Logging**: JSON request/response logs for Grafana/Loki; client side logging of every request.
-- **Client library**: RAD components to call MARS and any other REST API, typed records, tokens, async calls, dataset sync with FireDAC, UniDAC, MyDAC and IBDAC.
+- **Client library**: RAD components to call MARS and any other REST API, typed records, tokens, async calls, dataset sync with FireDAC, UniDAC, MyDAC, IBDAC and SDAC.
 - **Hosting**: console, VCL/FMX, Windows service, Linux daemon (systemd, Docker), IIS ISAPI, Apache module, FastCGI; Indy or Delphi Cross Socket with HTTPS. See [Deployment](https://andrea-magni.github.io/MARS/guide/deployment).
 - **Tooling**: setup with IDE integration, [TMS Smart Setup](https://andrea-magni.github.io/MARS/guide/installation#tms-smart-setup), the MARSCmd project bootstrapper (also [from the command line](https://andrea-magni.github.io/MARS/guide/installation#from-the-command-line)), [Agent Skills](https://andrea-magni.github.io/MARS/guide/agent-skills) for AI coding agents.
 

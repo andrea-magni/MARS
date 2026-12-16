@@ -42,7 +42,7 @@ features:
     linkText: Routes in code
   - icon: 🔥
     title: Datasets
-    details: First-class dataset support with FireDAC and Devart UniDAC, MyDAC, IBDAC, server and client, for powerful Delphi-to-Delphi data-aware servers.
+    details: First-class dataset support with FireDAC and Devart UniDAC, MyDAC, IBDAC, SDAC, server and client, for powerful Delphi-to-Delphi data-aware servers.
     link: /features/data-access
     linkText: Data access
   - icon: 📘

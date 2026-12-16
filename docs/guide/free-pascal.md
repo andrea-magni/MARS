@@ -33,7 +33,7 @@ The test suite of MARS runs with both compilers: more than 600 tests pass under 
 | --- | --- | --- |
 | HTTP server | `TMARShttpServerIndy` (WebBroker), `TMARShttpServerIndyNative`, DCS | `TMARShttpServerIndyNative` |
 | ISAPI, Apache, FastCGI | yes (WebBroker) | no |
-| Data access | [FireDAC](/features/firedac), [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac) | SQLdb |
+| Data access | [FireDAC](/features/firedac), [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [SDAC](/features/sdac) | SQLdb |
 | JWT | mORMot 2 or JOSE | mORMot 2 |
 | HTTP client | Indy, `System.Net` (Net, Http) | Indy, fphttpclient |
 | Linux daemon | `TMARSDaemon` on `TMARShttpServerIndy` | `TMARSDaemon` on `TMARShttpServerIndyNative` |

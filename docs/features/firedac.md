@@ -315,4 +315,4 @@ A data module as a resource: design the queries in the IDE (with `ConnectionName
 - [Data Access](/features/data-access): the model shared by all the integrations.
 - [FireDAC Client](/client/firedac): `TMARSFDResource` and `TMARSFDDataSetResource`.
 - [FireDACDemo](/demos/#firedacdemo): a complete server, client and tests on Firebird.
-- [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac): the Devart integrations.
+- [UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [SDAC](/features/sdac): the Devart integrations.

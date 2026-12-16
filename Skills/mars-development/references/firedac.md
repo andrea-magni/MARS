@@ -79,7 +79,7 @@ The base class is already annotated `Produces/Consumes` for both `APPLICATION_JS
 
 `TMARSFDDataModuleResource` (`MARS.Data.FireDAC.DataModule`): a data module as a resource, its published `TFDDataSet` fields returned by GET and updated by POST (deltas); `[RESTInclude]`/`[RESTExclude]`/`[RESTIncludeDefault]` choose them.
 
-For Devart UniDAC, MyDAC, IBDAC (same model, whole datasets instead of deltas) see `devart.md`.
+For Devart UniDAC, MyDAC, IBDAC, SDAC (same model, whole datasets instead of deltas) see `devart.md`.
 
 ## Client side
 

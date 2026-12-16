@@ -174,9 +174,9 @@ The [IBDACDemo](/demos/#ibdacdemo) has the complete method.
 
 ## With other integrations
 
-IBDAC works in the same server with FireDAC or MyDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with UniDAC.
+IBDAC works in the same server with FireDAC, MyDAC or SDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with UniDAC.
 
 ## See also
 
 - [Data Access](/features/data-access), [Devart Client](/client/devart), [IBDACDemo](/demos/#ibdacdemo).
-- [MyDAC](/features/mydac), [UniDAC](/features/unidac), [FireDAC](/features/firedac).
+- [MyDAC](/features/mydac), [SDAC](/features/sdac), [UniDAC](/features/unidac), [FireDAC](/features/firedac).

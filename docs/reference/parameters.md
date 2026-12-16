@@ -312,15 +312,16 @@ Connection definitions live in a section of the engine parameters, loaded by the
 | `UniDAC.<name>.<item>` or `UniDAC.<name>.ConnectString` | `TMARSUniDAC.LoadConnectionDefs(FEngine.Parameters, 'UniDAC')` | a UniDAC connect string (`Provider Name`, `Server`, `Database`, `User ID`, `Password`, …) |
 | `MyDAC.<name>.<item>` or `MyDAC.<name>.ConnectString` | `TMARSMyDAC.LoadConnectionDefs(FEngine.Parameters, 'MyDAC')` | a MyDAC connect string (`Server`, `Port`, `Database`, `User ID`, `Password`, …) |
 | `IBDAC.<name>.<item>` or `IBDAC.<name>.ConnectString` | `TMARSIBDAC.LoadConnectionDefs(FEngine.Parameters, 'IBDAC')` | an IBDAC connect string (`Server`, `Database`, `User ID`, `Password`, `Client Library`, `Charset`, …) |
+| `SDAC.<name>.<item>` or `SDAC.<name>.ConnectString` | `TMARSSDAC.LoadConnectionDefs(FEngine.Parameters, 'SDAC')` | an SDAC connect string (`Data Source`, `Initial Catalog`, `User ID`, `Password`, `Authentication`, …) |
 
 Application parameters (i.e. `DefaultApp.FireDAC.ConnectionDefName`) choose the definition injected without a `[Connection]` attribute:
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `FireDAC.ConnectionDefName`, `UniDAC.ConnectionDefName`, `MyDAC.ConnectionDefName`, `IBDAC.ConnectionDefName` | string | `MAIN_DB` | The definition of `[Context]` connections and helpers. |
-| `FireDAC.ConnectionExpandMacros`, `UniDAC.ConnectionExpandMacros`, `MyDAC.ConnectionExpandMacros`, `IBDAC.ConnectionExpandMacros` | Boolean | `False` | Resolve the definition name as a [context value](/features/data-access#parameters-and-macros-from-the-request) (i.e. `Token_Claim_tenant`). |
+| `FireDAC.ConnectionDefName`, `UniDAC.ConnectionDefName`, `MyDAC.ConnectionDefName`, `IBDAC.ConnectionDefName`, `SDAC.ConnectionDefName` | string | `MAIN_DB` | The definition of `[Context]` connections and helpers. |
+| `FireDAC.ConnectionExpandMacros`, `UniDAC.ConnectionExpandMacros`, `MyDAC.ConnectionExpandMacros`, `IBDAC.ConnectionExpandMacros`, `SDAC.ConnectionExpandMacros` | Boolean | `False` | Resolve the definition name as a [context value](/features/data-access#parameters-and-macros-from-the-request) (i.e. `Token_Claim_tenant`). |
 
-See [Data Access](/features/data-access) and the page of each library: [FireDAC](/features/firedac#enabling-firedac), [UniDAC](/features/unidac#connection-definitions), [MyDAC](/features/mydac#connection-definitions), [IBDAC](/features/ibdac#connection-definitions).
+See [Data Access](/features/data-access) and the page of each library: [FireDAC](/features/firedac#enabling-firedac), [UniDAC](/features/unidac#connection-definitions), [MyDAC](/features/mydac#connection-definitions), [IBDAC](/features/ibdac#connection-definitions), [SDAC](/features/sdac#connection-definitions).
 
 ## Reading and injecting parameters
 

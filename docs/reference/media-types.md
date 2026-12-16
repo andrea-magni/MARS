@@ -24,6 +24,7 @@ function GetData: TData;
 | `APPLICATION_JSON_UniDAC` (`MARS.Data.UniDAC.Utils`) | `application/json-unidac` |
 | `APPLICATION_JSON_MyDAC` (`MARS.Data.MyDAC.Utils`) | `application/json-mydac` |
 | `APPLICATION_JSON_IBDAC` (`MARS.Data.IBDAC.Utils`) | `application/json-ibdac` |
+| `APPLICATION_JSON_SDAC` (`MARS.Data.SDAC.Utils`) | `application/json-sdac` |
 | `TMediaType.APPLICATION_XHTML_XML` | `application/xhtml+xml` |
 | `TMediaType.APPLICATION_SVG_XML` | `application/svg+xml` |
 | `TMediaType.APPLICATION_ATOM_XML` | `application/atom+xml` |
@@ -55,7 +56,7 @@ on the textual files served by `TFileSystemResource` (see
 ## Notes
 
 - **`*/*`** (`WILDCARD`) matches any type; writers/readers registered for it act as fallbacks (lowest affinity).
-- **Dataset formats**: `…-firedac`, `…-unidac`, `…-mydac` and `…-ibdac` carry datasets in the native format of the data access library (for the Delphi client components); plain `application/json` carries them as an interoperable array of objects. See [Data Access](/features/data-access#writing-datasets).
+- **Dataset formats**: `…-firedac`, `…-unidac`, `…-mydac`, `…-ibdac` and `…-sdac` carry datasets in the native format of the data access library (for the Delphi client components); plain `application/json` carries them as an interoperable array of objects. See [Data Access](/features/data-access#writing-datasets).
 - **`text/event-stream`** is used by [Server-Sent Events](/features/sse).
 - **`application/x-yaml`** requires `MARS.YAML.ReadersAndWriters` to be registered (used by the [OpenAPI](/features/openapi) endpoint), on the platforms where `MARS_YAML` is defined: not on Linux and 64-bit macOS. See [YAML](/features/serialization#yaml).
 

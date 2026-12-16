@@ -1,18 +1,19 @@
 ---
-description: "Devart client of MARS-Curiosity: TMARSUniDACResource, TMARSMyDACResource and TMARSIBDACResource fetch datasets into TVirtualTables and post them back to the server."
+description: "Devart client of MARS-Curiosity: TMARSUniDACResource, TMARSMyDACResource, TMARSIBDACResource and TMARSSDACResource fetch datasets into TVirtualTables and post them back to the server."
 ---
 
-# Devart Client (UniDAC, MyDAC, IBDAC)
+# Devart Client (UniDAC, MyDAC, IBDAC, SDAC)
 
-When the server exposes datasets with a Devart integration ([UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac)), a Delphi client fetches them into `TVirtualTable`s (Devart's in-memory dataset), shows and edits them with the usual data-aware controls, and can send them back. The components are the same for the three libraries, with their own names:
+When the server exposes datasets with a Devart integration ([UniDAC](/features/unidac), [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [SDAC](/features/sdac)), a Delphi client fetches them into `TVirtualTable`s (Devart's in-memory dataset), shows and edits them with the usual data-aware controls, and can send them back. The components are the same for the three libraries, with their own names:
 
 | Library | Unit | Multi-dataset | Single dataset | Package |
 | --- | --- | --- | --- | --- |
 | UniDAC | `MARS.Client.UniDAC` | `TMARSUniDACResource` | `TMARSUniDACDataSetResource` | `MARSClient.UniDAC` |
 | MyDAC | `MARS.Client.MyDAC` | `TMARSMyDACResource` | `TMARSMyDACDataSetResource` | `MARSClient.MyDAC` |
 | IBDAC | `MARS.Client.IBDAC` | `TMARSIBDACResource` | `TMARSIBDACDataSetResource` | `MARSClient.IBDAC` |
+| SDAC | `MARS.Client.SDAC` | `TMARSSDACResource` | `TMARSSDACDataSetResource` | `MARSClient.SDAC` |
 
-They exchange datasets in the native format of the library (`application/json-unidac`, `-mydac`, `-ibdac`) and need the define of the library (`MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC`). The `MARSClient.<Library>Design` packages register them on the *MARS-Curiosity Client* page of the palette; they work as well when created in code, which needs no design package (the demos do so).
+They exchange datasets in the native format of the library (`application/json-unidac`, `-mydac`, `-ibdac`, `-sdac`) and need the define of the library (`MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC`, `MARS_SDAC`). The `MARSClient.<Library>Design` packages register them on the *MARS-Curiosity Client* page of the palette; they work as well when created in code, which needs no design package (the demos do so).
 
 ## Multi-dataset resource
 

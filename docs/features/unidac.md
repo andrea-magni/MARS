@@ -154,9 +154,9 @@ UniDAC has no delta: a client sends whole datasets in the native format ([`TMARS
 
 ## With other integrations
 
-UniDAC works in the same server with FireDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with MyDAC or IBDAC: UniDAC already covers those databases, and the writers of all three are registered for `TMemDataSet`.
+UniDAC works in the same server with FireDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with MyDAC, IBDAC or SDAC: UniDAC already covers those databases, and the writers of all three are registered for `TMemDataSet`.
 
 ## See also
 
 - [Data Access](/features/data-access), [Devart Client](/client/devart), [UniDACDemo](/demos/#unidacdemo).
-- [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [FireDAC](/features/firedac).
+- [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [SDAC](/features/sdac), [FireDAC](/features/firedac).

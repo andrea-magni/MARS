@@ -108,4 +108,4 @@ See [Authentication](/features/authentication) and [Authorization](/features/aut
 
 ## Server *and* client
 
-The same library contains a [client](/client/overview) made of RAD components (`TMARSClient`, `TMARSClientApplication`, `TMARSClientResource*`, `TMARSClientToken`). Their hierarchy mirrors the server's (Client → Application → Resource), so consuming a MARS server from Delphi feels symmetric — including automatic JSON ↔ record mapping and dataset synchronization (FireDAC, UniDAC, MyDAC, IBDAC).
+The same library contains a [client](/client/overview) made of RAD components (`TMARSClient`, `TMARSClientApplication`, `TMARSClientResource*`, `TMARSClientToken`). Their hierarchy mirrors the server's (Client → Application → Resource), so consuming a MARS server from Delphi feels symmetric — including automatic JSON ↔ record mapping and dataset synchronization (FireDAC, UniDAC, MyDAC, IBDAC, SDAC).

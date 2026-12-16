@@ -1,5 +1,5 @@
 ---
-description: "Frequently asked questions about MARS-Curiosity, the Delphi REST library: creating a REST server in Delphi, JSON, JWT authentication, OpenAPI, FireDAC and Devart UniDAC/MyDAC/IBDAC, CORS, HTTPS, Linux and Docker, REST clients, server-sent events, MCP servers for AI agents."
+description: "Frequently asked questions about MARS-Curiosity, the Delphi REST library: creating a REST server in Delphi, JSON, JWT authentication, OpenAPI, FireDAC and Devart UniDAC/MyDAC/IBDAC/SDAC, CORS, HTTPS, Linux and Docker, REST clients, server-sent events, MCP servers for AI agents."
 ---
 
 # FAQ
@@ -73,15 +73,15 @@ Raise `EMARSHttpException.Create('Not found', 404)`, or an `EMARSWithResponseExc
 
 ### How do I expose a database table or query?
 
-Inject `[Context] FD: TMARSFireDAC` and return the dataset (`Result := FD.Query('SELECT ...')`); clients can also send back changes as a delta. See [FireDAC & Datasets](/features/firedac). With Devart UniDAC, MyDAC or IBDAC it works the same way: see [Data Access](/features/data-access).
+Inject `[Context] FD: TMARSFireDAC` and return the dataset (`Result := FD.Query('SELECT ...')`); clients can also send back changes as a delta. See [FireDAC & Datasets](/features/firedac). With Devart UniDAC, MyDAC, IBDAC or SDAC it works the same way: see [Data Access](/features/data-access).
 
 ### Can I use my ORM or data access library?
 
-Yes. MARS has been designed to plug in whatever ORM or data access library you need, and not bundling one is a deliberate choice: use the one that fits your project. Register a custom injection service to hand your ORM session or repository to the resources with `[Context]`; FireDAC, UniDAC, MyDAC and IBDAC have ready integration ([Data Access](/features/data-access)). See [Parameters & Injection](/server/injection#writing-a-custom-injection-service) and [Why MARS?](/guide/why-mars#your-data-access-your-choice).
+Yes. MARS has been designed to plug in whatever ORM or data access library you need, and not bundling one is a deliberate choice: use the one that fits your project. Register a custom injection service to hand your ORM session or repository to the resources with `[Context]`; FireDAC, UniDAC, MyDAC, IBDAC and SDAC have ready integration ([Data Access](/features/data-access)). See [Parameters & Injection](/server/injection#writing-a-custom-injection-service) and [Why MARS?](/guide/why-mars#your-data-access-your-choice).
 
-### Does MARS work with UniDAC, MyDAC or IBDAC?
+### Does MARS work with UniDAC, MyDAC, IBDAC or SDAC?
 
-Yes, with ready integrations for Devart UniDAC, MyDAC (MySQL, MariaDB) and IBDAC (InterBase, Firebird), on the same model as FireDAC: enable `MARS_UNIDAC`, `MARS_MYDAC` or `MARS_IBDAC`, inject `[Context] MyDAC: TMARSMyDAC` (or `TMARSUniDAC`, `TMARSIBDAC`) and return `MyDAC.Query(...)`. The Delphi client has components for them too. See [Data Access](/features/data-access) and the demos [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo).
+Yes, with ready integrations for Devart UniDAC, MyDAC (MySQL, MariaDB), IBDAC (InterBase, Firebird) and SDAC (SQL Server), on the same model as FireDAC: enable `MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC` or `MARS_SDAC`, inject `[Context] MyDAC: TMARSMyDAC` (or `TMARSUniDAC`, `TMARSIBDAC`, `TMARSSDAC`) and return `MyDAC.Query(...)`. The Delphi client has components for them too. See [Data Access](/features/data-access) and the demos [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo).
 
 ### How do I generate OpenAPI (Swagger) documentation?
 
@@ -159,7 +159,7 @@ Use the asynchronous methods (`GETAsync`, `POSTAsync`, ...): the request runs in
 
 ### How do I edit database data in a Delphi client?
 
-Fetch the datasets of the server into local datasets, bind them to the controls, then send them back: with FireDAC, `TMARSFDResource` fills `TFDMemTable`s and posts only the changes (the delta, applied with `ApplyUpdates`); with UniDAC, MyDAC and IBDAC, `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource` fill `TVirtualTable`s and post them whole. See [FireDAC Client](/client/firedac), [Devart Client](/client/devart) and the [data access demos](/demos/#data-access-demos).
+Fetch the datasets of the server into local datasets, bind them to the controls, then send them back: with FireDAC, `TMARSFDResource` fills `TFDMemTable`s and posts only the changes (the delta, applied with `ApplyUpdates`); with UniDAC, MyDAC, IBDAC and SDAC, `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource`, `TMARSSDACResource` fill `TVirtualTable`s and post them whole. See [FireDAC Client](/client/firedac), [Devart Client](/client/devart) and the [data access demos](/demos/#data-access-demos).
 
 ### How do I log the client requests?
 

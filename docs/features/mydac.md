@@ -214,9 +214,9 @@ end;
 
 ## With other integrations
 
-MyDAC works in the same server with FireDAC or IBDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with UniDAC.
+MyDAC works in the same server with FireDAC, IBDAC or SDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with UniDAC.
 
 ## See also
 
 - [Data Access](/features/data-access), [Devart Client](/client/devart), [MyDACDemo](/demos/#mydacdemo).
-- [IBDAC](/features/ibdac), [UniDAC](/features/unidac), [FireDAC](/features/firedac).
+- [IBDAC](/features/ibdac), [SDAC](/features/sdac), [UniDAC](/features/unidac), [FireDAC](/features/firedac).

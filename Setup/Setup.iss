@@ -400,13 +400,16 @@ var
   LProjectName: string;
 begin
   LProjectName := ExtractFileName(AProject.FileName);
-  //Compile the UniDAC, MyDAC and IBDAC packages (server and client) only if the Devart package is installed
+  //Compile the UniDAC, MyDAC, IBDAC and SDAC packages (server and client) only if the Devart package is installed
   if SameText(LProjectName, 'MARS.UniDAC.dproj') or SameText(LProjectName, 'MARSClient.UniDAC.dproj')
     or SameText(LProjectName, 'MARSClient.UniDACDesign.dproj') then
     Result := _IsDevartPackageInstalled(AProject, AInfo, 'unidac')
   else if SameText(LProjectName, 'MARS.MyDAC.dproj') or SameText(LProjectName, 'MARSClient.MyDAC.dproj')
     or SameText(LProjectName, 'MARSClient.MyDACDesign.dproj') then
     Result := _IsDevartPackageInstalled(AProject, AInfo, 'mydac')
+  else if SameText(LProjectName, 'MARS.SDAC.dproj') or SameText(LProjectName, 'MARSClient.SDAC.dproj')
+    or SameText(LProjectName, 'MARSClient.SDACDesign.dproj') then
+    Result := _IsDevartPackageInstalled(AProject, AInfo, 'sdac')
   else if SameText(LProjectName, 'MARS.IBDAC.dproj') or SameText(LProjectName, 'MARSClient.IBDAC.dproj')
     or SameText(LProjectName, 'MARSClient.IBDACDesign.dproj') then
     Result := _IsDevartPackageInstalled(AProject, AInfo, 'ibdac')

@@ -13,6 +13,7 @@
 {.$define MARS_UNIDAC} // To enable MARS Devart UniDAC support
 {.$define MARS_MYDAC} // To enable MARS Devart MyDAC support
 {.$define MARS_IBDAC} // To enable MARS Devart IBDAC support
+{.$define MARS_SDAC} // To enable MARS Devart SDAC support
 {.$define MARS_JSON_LEGACY} // To revert to Rest.JSON serializer/deserializer for JSON and TObject descendants
 {$define MARS_WEBSTENCILS}
 

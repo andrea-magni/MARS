@@ -1,6 +1,6 @@
 # Components
 
-The MARS client is component-based, so you can build a consumer visually. After [installing](/guide/installation) the `MARSClient.CoreDesign` (and `MARSClient.FireDACDesign`, or the `MARSClient.UniDACDesign`/`MyDACDesign`/`IBDACDesign` of a Devart library) packages, the components appear on the **MARS-Curiosity Client** palette page.
+The MARS client is component-based, so you can build a consumer visually. After [installing](/guide/installation) the `MARSClient.CoreDesign` (and `MARSClient.FireDACDesign`, or the `MARSClient.UniDACDesign`/`MyDACDesign`/`IBDACDesign`/`SDACDesign` of a Devart library) packages, the components appear on the **MARS-Curiosity Client** palette page.
 
 ## The component tree
 
@@ -65,7 +65,7 @@ The specialized resource types add convenience on top:
 | `TMARSClientResourceFormUrlEncoded` | urlencoded forms | `FormUrlEncoded` parameters |
 | `TMARSClientResourceSSE` | server-sent events | `Open`/`Close`, `OnMessage` |
 | `TMARSFDResource` / `TMARSFDDataSetResource` | FireDAC datasets | dataset sync & deltas ([FireDAC Client](/client/firedac)) |
-| `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource` (and `…DataSetResource`) | Devart datasets (`TVirtualTable`) | dataset sync, whole datasets back ([Devart Client](/client/devart)) |
+| `TMARSUniDACResource`, `TMARSMyDACResource`, `TMARSIBDACResource`, `TMARSSDACResource` (and `…DataSetResource`) | Devart datasets (`TVirtualTable`) | dataset sync, whole datasets back ([Devart Client](/client/devart)) |
 
 ## Token — `TMARSClientToken`
 
