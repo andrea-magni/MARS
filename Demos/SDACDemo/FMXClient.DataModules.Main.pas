@@ -107,7 +107,9 @@ end;
 
 procedure TMainDataModule.NewCustomer;
 begin
-  // no id: the server assigns a new one (identity column)
+  // no id: the server assigns a new one (identity column); the dataset of the server marks it as
+  // required (not null)
+  CustomersTable.FieldByName('id').Required := False;
   CustomersTable.Append;
   CustomersTable.FieldByName('name').AsString := 'New customer';
   CustomersTable.FieldByName('credit').AsCurrency := 0;
