@@ -24,6 +24,9 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - dmustache: a template file without BOM was read as ANSI, which mangled the letters outside ASCII of a UTF-8 template; template files are now read as UTF-8 ([#398](https://github.com/andrea-magni/MARS/issues/398))
 - Client components: an exception raised by the success handler (`AAfterExecute`, the completion handler of the asynchronous calls) went to `AOnException`/`OnError` as if the request had failed. **Behaviour change:** they now get the errors of the request only; the handler's exception reaches the caller, or the main thread for asynchronous calls (the application's error handling in VCL and FMX) ([#384](https://github.com/andrea-magni/MARS/issues/384))
 
+**Removed**
+- `MARS.JsonDataObjects.ReadersAndWriters`: the reader and writer for `TJsonBaseObject` of JsonDataObjects, in no package, demo or test; keep a copy of the unit if you use it ([#401](https://github.com/andrea-magni/MARS/issues/401))
+
 **Added**
 - MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows and Linux (x86_64 and ARM64). Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
