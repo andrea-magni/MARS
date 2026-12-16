@@ -42,6 +42,7 @@ procedure TMARSMetadataInjectionService.GetValue(const ADestination: TRttiObject
 var
   LReader: TMARSMetadataReader;
   LValue: TInjectionValue;
+  LApp: TMARSApplicationMetadata;
 begin
   LReader := TMARSMetadataReader.Create(AActivation.Engine);
   try
@@ -57,13 +58,19 @@ begin
     LValue := TInjectionValue.Create(LReader.Metadata, True)
   else if ADestination.GetRttiType.IsObjectOfType(TMARSApplicationMetadata) then
   begin
+  // Linux64 with $A8 or lower (i.e. a project option): a TValue captured by an anonymous method sits at an 8-byte
+  // boundary of the closure frame, while the RTL ($A16) writes it with vmovaps, an access violation on real x86-64
+  // CPUs: the closures capture only references
+    LApp := nil;
     LReader.Metadata.ForEachApplication(
       procedure (AMetaApp: TMARSApplicationMetadata)
       begin
         if AMetaApp.Name = AActivation.Application.Name then
-          LValue := TInjectionValue.Create(AMetaApp, True)
+          LApp := AMetaApp;
       end
     );
+    if Assigned(LApp) then
+      LValue := TInjectionValue.Create(LApp, True);
   end;
 
   AValue := LValue;

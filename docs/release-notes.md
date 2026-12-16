@@ -25,6 +25,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - Client components: an exception raised by the success handler (`AAfterExecute`, the completion handler of the asynchronous calls) went to `AOnException`/`OnError` as if the request had failed. **Behaviour change:** they now get the errors of the request only; the handler's exception reaches the caller, or the main thread for asynchronous calls (the application's error handling in VCL and FMX) ([#384](https://github.com/andrea-magni/MARS/issues/384))
 - UniDAC: `CloseConnectionDefs` removed every connection definition instead of the given ones, and the definitions were read and written without the lock that IBDAC and MyDAC hold ([#404](https://github.com/andrea-magni/MARS/issues/404))
 - UniDAC: `Query(SQL, Transaction, False)` leaked the query when it failed to open ([#405](https://github.com/andrea-magni/MARS/issues/405))
+- Linux64: with a record field alignment below 16 (`$A8` or lower, i.e. `DCC_Alignment=1` in the project), every request failed with an access violation at address 0 on real x86-64 CPUs (not under emulation): a `TValue` captured by an anonymous method in the parameter injection was not 16-byte aligned, as the RTL expects ([#406](https://github.com/andrea-magni/MARS/issues/406))
 
 **Removed**
 - `MARS.JsonDataObjects.ReadersAndWriters`: the reader and writer for `TJsonBaseObject` of JsonDataObjects, in no package, demo or test; keep a copy of the unit if you use it ([#401](https://github.com/andrea-magni/MARS/issues/401))

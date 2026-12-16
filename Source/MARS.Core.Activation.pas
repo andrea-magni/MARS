@@ -209,13 +209,11 @@ function TMARSActivation.GetMethodArgument(const AParam: TRttiParameter): TValue
 var
   LParamValue: TValue;
 begin
-
-  AParam.HasAttribute<ContextAttribute>(
-    procedure (AContextAttr: ContextAttribute)
-    begin
-      LParamValue := GetContextValue(AParam).Value;
-    end
-  );
+  // Linux64 with $A8 or lower (i.e. a project option): a TValue captured by an anonymous method sits at an 8-byte
+  // boundary of the closure frame, while the RTL ($A16) writes it with vmovaps, an access violation on real x86-64
+  // CPUs: the closures capture only references
+  if AParam.HasAttribute<ContextAttribute> then
+    LParamValue := GetContextValue(AParam).Value;
 
   if LParamValue.IsEmpty then
     TValue.Make(nil, AParam.ParamType.Handle, LParamValue);

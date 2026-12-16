@@ -39,35 +39,41 @@ procedure TMARSActivationInjectionService.GetValue(const ADestination: TRttiObje
   const AActivation: IMARSActivation; out AValue: TInjectionValue);
 var
   LType: TRttiType;
-  LValue: TInjectionValue;
+  LParam: RequestParamAttribute;
+  LParams: RequestParamsAttribute;
+  LConfigParam: ConfigParamAttribute;
 begin
   LType := ADestination.GetRttiType;
-
-  LValue.Clear;
+  // Linux64 with $A8 or lower (i.e. a project option): a TValue captured by an anonymous method sits at an 8-byte
+  // boundary of the closure frame, while the RTL ($A16) writes it with vmovaps, an access violation on real x86-64
+  // CPUs: the closures capture only references
+  LParam := nil;
+  LParams := nil;
+  LConfigParam := nil;
 
   if ADestination.HasAttribute<RequestParamAttribute>(
     procedure (AParam: RequestParamAttribute)
     begin
-      LValue := TInjectionValue.Create(AParam.GetValue(ADestination, AActivation), ADestination.HasAttribute<IsReference>);
+      LParam := AParam;
     end
   ) then
-    AValue := LValue
+    AValue := TInjectionValue.Create(LParam.GetValue(ADestination, AActivation), ADestination.HasAttribute<IsReference>)
 
   else if ADestination.HasAttribute<RequestParamsAttribute>(
     procedure (AParam: RequestParamsAttribute)
     begin
-      LValue := TInjectionValue.Create(AParam.GetValue(ADestination, AActivation), ADestination.HasAttribute<IsReference>);
+      LParams := AParam;
     end
   ) then
-    AValue := LValue
+    AValue := TInjectionValue.Create(LParams.GetValue(ADestination, AActivation), ADestination.HasAttribute<IsReference>)
 
   else if ADestination.HasAttribute<ConfigParamAttribute>(
-    procedure (AConfigParam: ConfigParamAttribute)
+    procedure (AParam: ConfigParamAttribute)
     begin
-      LValue := TInjectionValue.Create(AConfigParam.GetValue(ADestination, AActivation), False);
+      LConfigParam := AParam;
     end
   ) then
-    AValue := LValue
+    AValue := TInjectionValue.Create(LConfigParam.GetValue(ADestination, AActivation), False)
 
   else if (LType is TRttiInterfaceType) and (LType.Handle = TypeInfo(IMARSRequest)) then
     AValue := TInjectionValue.Create(TValue.From<IMARSRequest>(AActivation.Request), True)
