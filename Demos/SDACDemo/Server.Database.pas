@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  System.SysUtils, Winapi.ActiveX
+  System.SysUtils{$IFDEF MSWINDOWS}, Winapi.ActiveX{$ENDIF}
 , MSAccess
 , MARS.Data.SDAC
 ;
@@ -44,9 +44,11 @@ var
 begin
   // no activation here: TMARSSDAC works without one, as long as the statements do not use
   // PathParam_*, QueryParam_*, Token_* and the like
-  // SDAC connects through OLE DB (COM): MARS initializes COM in the threads of the requests,
-  // this code runs in the thread that starts the server
+{$IFDEF MSWINDOWS}
+  // on Windows SDAC connects through OLE DB (COM): COM.Initialize=true (Server.ini) initializes
+  // it in the threads of the requests, this code runs in the thread that starts the server
   CoInitialize(nil);
+{$ENDIF}
   LSDAC := TMARSSDAC.Create(AConnectionDefName);
   try
     LSDAC.ExecuteSQL(
@@ -79,7 +81,9 @@ begin
       );
   finally
     LSDAC.Free;
+{$IFDEF MSWINDOWS}
     CoUninitialize;
+{$ENDIF}
   end;
 end;
 

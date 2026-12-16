@@ -162,6 +162,8 @@ Outside a transaction the statements run in auto-commit mode (the default of the
 
 ::: tip COM
 SDAC connects through OLE DB, a COM interface: COM must be initialized in the thread that uses it, and the threads of the HTTP servers do not have it. Set the `COM.Initialize=true` engine parameter (Windows): the engine initializes COM for each request. Code that uses SDAC in another thread (the main thread of a console server, i.e. in the ignition, or a thread of yours) calls `CoInitialize` (`Winapi.ActiveX`) first. See [Engine parameters](/reference/parameters#engine-parameters).
+
+On Linux (Linux64: the daemon, the console server, the Apache module) SDAC connects in Direct mode, over TCP, without OLE DB: no COM there, keep `CoInitialize` in `{$IFDEF MSWINDOWS}`. The library path of Linux64 must list `Lib\Linux64` of SDAC: the installer may not add it.
 :::
 
 ## Receiving datasets
