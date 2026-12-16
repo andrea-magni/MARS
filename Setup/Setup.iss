@@ -363,6 +363,160 @@ begin
     Log(Format('_OnTryPrepareProjectUninstallation: Failed to prepare the project "%s"', [AProjectItem.Project.FileName]));
 end;
 
+const
+  // the Devart libraries MARS supports: the define in Source\MARS.inc is MARS_<id>, the runtime
+  // package <id lowercase><suffix>.bpl; UniDAC (index 0) covers the databases of the others
+  DevartLibraryIds = 'UNIDAC;MYDAC;IBDAC;SDAC';
+  DevartLibraryNames = 'UniDAC (any database);MyDAC (MySQL, MariaDB);IBDAC (InterBase, Firebird);SDAC (SQL Server)';
+  // the bpl suffixes of the RAD Studio versions in Packages (10.4, 11, 12, 13)
+  DevartBplSuffixes = '270;280;290;370';
+  DevartPreviousDataKey = 'DevartLibraries';
+
+var
+  _FDevartPage: TInputOptionWizardPage;
+
+/// <summary> True if the runtime package of the Devart library AId (i.e. 'MYDAC') is found for
+/// any RAD Studio version: in the Windows system folders, in the bin folder of RAD Studio or in
+/// the PATH (the Devart installers can put it in a folder of their own) </summary>
+function _IsDevartLibraryFound(const AId: string): Boolean;
+var
+  LSuffixes: TArrayOfString;
+  LFileName: string;
+  I, J: Integer;
+begin
+  Result := False;
+  LSuffixes := SplitString(DevartBplSuffixes, ';');
+  for I := 0 to GetArrayLength(LSuffixes) - 1 do
+  begin
+    LFileName := Lowercase(AId) + LSuffixes[I] + '.bpl';
+    Result := FileExists(AddBackslash(ExpandConstant('{sys}')) + LFileName)
+      or (IsWin64 and FileExists(AddBackslash(ExpandConstant('{syswow64}')) + LFileName))
+      or (FileSearch(LFileName, GetEnv('PATH')) <> '');
+    for J := 0 to GetArrayLength(FRADStudioInfos) - 1 do
+      Result := Result or FileExists(AddBackslash(AddBackslash(FRADStudioInfos[J].RootDir) + 'bin') + LFileName);
+    if Result then
+      Exit;
+  end;
+end;
+
+/// <summary> UniDAC or the others: the writers of all of them are registered for TMemDataSet </summary>
+procedure _DevartPageClickCheck(Sender: TObject);
+var
+  I: Integer;
+begin
+  I := _FDevartPage.CheckListBox.ItemIndex;
+  if (I < 0) or not _FDevartPage.Values[I] then
+    Exit;
+  if I = 0 then
+  begin
+    _FDevartPage.Values[1] := False;
+    _FDevartPage.Values[2] := False;
+    _FDevartPage.Values[3] := False;
+  end
+  else
+    _FDevartPage.Values[0] := False;
+end;
+
+<event('InitializeWizard')>
+procedure _InitializeWizardDevartPage;
+var
+  LIds, LNames, LPrevious: TArrayOfString;
+  LFound: Boolean;
+  I: Integer;
+begin
+  _FDevartPage := CreateInputOptionPage(wpSelectDir, 'Devart libraries',
+    'Which Devart data access libraries should {#LibraryName} support?',
+    'The setup enables the MARS_<library> define in Source\MARS.inc for each library checked, and builds its packages '
+    + 'when the library is installed for the RAD Studio version. UniDAC already covers the databases of the others: '
+    + 'enable UniDAC or any of the others, not both.', False, False);
+  LIds := SplitString(DevartLibraryIds, ';');
+  LNames := SplitString(DevartLibraryNames, ';');
+  // the choice of the previous install, or the libraries found (UniDAC only if alone)
+  LPrevious := SplitString(GetPreviousData(DevartPreviousDataKey, '?'), ';');
+  for I := 0 to GetArrayLength(LIds) - 1 do
+  begin
+    LFound := _IsDevartLibraryFound(LIds[I]);
+    if LFound then
+      _FDevartPage.Add(LNames[I])
+    else
+      _FDevartPage.Add(LNames[I] + ' - not found');
+    if (GetArrayLength(LPrevious) = 1) and (LPrevious[0] = '?') then
+      _FDevartPage.Values[I] := LFound
+    else
+      _FDevartPage.Values[I] := ContainsString(LPrevious, LIds[I], False);
+  end;
+  if _FDevartPage.Values[0] and (_FDevartPage.Values[1] or _FDevartPage.Values[2] or _FDevartPage.Values[3]) then
+    _FDevartPage.Values[0] := False;
+  _FDevartPage.CheckListBox.OnClickCheck := @_DevartPageClickCheck;
+end;
+
+function _SelectedDevartLibraries: string;
+var
+  LIds: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  LIds := SplitString(DevartLibraryIds, ';');
+  for I := 0 to GetArrayLength(LIds) - 1 do
+    if _FDevartPage.Values[I] then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + LIds[I];
+    end;
+end;
+
+/// <summary> True if the Devart library AId (i.e. 'MYDAC') is checked in the Devart page </summary>
+function _IsDevartLibrarySelected(const AId: string): Boolean;
+begin
+  Result := ContainsString(SplitString(_SelectedDevartLibraries, ';'), AId, False);
+end;
+
+<event('RegisterPreviousData')>
+procedure _RegisterPreviousDataDevart(APreviousDataKey: Integer);
+begin
+  // '' (no library) is a choice too: not the '?' of a first install
+  SetPreviousData(APreviousDataKey, DevartPreviousDataKey, _SelectedDevartLibraries);
+end;
+
+/// <summary> MARS_<library> on or off in {app}\Source\MARS.inc, as chosen in the Devart page </summary>
+function _ApplyDevartDefines: Boolean;
+var
+  LFileName: string;
+  LAnsiText: AnsiString;
+  LText: string;
+  LIds: TArrayOfString;
+  I: Integer;
+begin
+  LFileName := ExpandConstant('{app}\Source\MARS.inc');
+  // ASCII: MARS.inc has no other characters
+  Result := LoadStringFromFile(LFileName, LAnsiText);
+  if not Result then
+  begin
+    Log('_ApplyDevartDefines: cannot read ' + LFileName);
+    Exit;
+  end;
+  LText := String(LAnsiText);
+  LIds := SplitString(DevartLibraryIds, ';');
+  for I := 0 to GetArrayLength(LIds) - 1 do
+    if _FDevartPage.Values[I] then
+      StringChangeEx(LText, '{.$define MARS_' + LIds[I] + '}', '{$define MARS_' + LIds[I] + '}', True)
+    else
+      StringChangeEx(LText, '{$define MARS_' + LIds[I] + '}', '{.$define MARS_' + LIds[I] + '}', True);
+  Result := SaveStringToFile(LFileName, AnsiString(LText), False);
+  Log('Devart libraries enabled in MARS.inc: ' + _SelectedDevartLibraries);
+end;
+
+<event('CurStepChanged')>
+procedure _CurStepChangedDevartDefines(ACurStep: TSetupStep);
+begin
+  // runs before the main CurStepChanged (Setup.Main.inc), that builds the packages
+  if ACurStep = ssPostInstall then
+    if not _ApplyDevartDefines then
+      SuppressibleMsgBox('The setup could not update ' + ExpandConstant('{app}\Source\MARS.inc')
+        + ': enable the defines of the Devart libraries there.', mbError, MB_OK, IDOK);
+end;
+
 /// <summary> True if the runtime package APackageName (i.e. 'unidac', 'mydac') of Devart is installed
 /// for the RAD Studio version of AProject </summary>
 function _IsDevartPackageInstalled(const AProject: TRADStudioProject; const AInfo: TRADStudioInfo; const APackageName: string): Boolean;
@@ -406,19 +560,20 @@ var
   LProjectName: string;
 begin
   LProjectName := ExtractFileName(AProject.FileName);
-  //Compile the UniDAC, MyDAC, IBDAC and SDAC packages (server and client) only if the Devart package is installed
+  //Compile the UniDAC, MyDAC, IBDAC and SDAC packages (server and client) only if the library is checked in the
+  //Devart page and its runtime package is installed
   if SameText(LProjectName, 'MARS.UniDAC.dproj') or SameText(LProjectName, 'MARSClient.UniDAC.dproj')
     or SameText(LProjectName, 'MARSClient.UniDACDesign.dproj') then
-    Result := _IsDevartPackageInstalled(AProject, AInfo, 'unidac')
+    Result := _IsDevartLibrarySelected('UNIDAC') and _IsDevartPackageInstalled(AProject, AInfo, 'unidac')
   else if SameText(LProjectName, 'MARS.MyDAC.dproj') or SameText(LProjectName, 'MARSClient.MyDAC.dproj')
     or SameText(LProjectName, 'MARSClient.MyDACDesign.dproj') then
-    Result := _IsDevartPackageInstalled(AProject, AInfo, 'mydac')
+    Result := _IsDevartLibrarySelected('MYDAC') and _IsDevartPackageInstalled(AProject, AInfo, 'mydac')
   else if SameText(LProjectName, 'MARS.SDAC.dproj') or SameText(LProjectName, 'MARSClient.SDAC.dproj')
     or SameText(LProjectName, 'MARSClient.SDACDesign.dproj') then
-    Result := _IsDevartPackageInstalled(AProject, AInfo, 'sdac')
+    Result := _IsDevartLibrarySelected('SDAC') and _IsDevartPackageInstalled(AProject, AInfo, 'sdac')
   else if SameText(LProjectName, 'MARS.IBDAC.dproj') or SameText(LProjectName, 'MARSClient.IBDAC.dproj')
     or SameText(LProjectName, 'MARSClient.IBDACDesign.dproj') then
-    Result := _IsDevartPackageInstalled(AProject, AInfo, 'ibdac')
+    Result := _IsDevartLibrarySelected('IBDAC') and _IsDevartPackageInstalled(AProject, AInfo, 'ibdac')
   else
     Result := True;
 end;

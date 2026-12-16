@@ -30,7 +30,7 @@ Each integration is compiled only when its define is active. `MARS_FIREDAC` is d
 
 Remove the dot to enable one for every project, then rebuild its packages. A single project can instead define it in its own options (*Project > Options > Delphi Compiler > Conditional defines*), as the demos do: the units come from the `Source` folder through the search path.
 
-The setup builds the packages of a Devart library only if that library is installed; Smart Setup does not build them (Devart libraries are not available there). See [Installation](/guide/installation).
+The setup has a page for the Devart libraries: the ones it finds are checked (UniDAC or the others, not both), it enables their defines in `Source\MARS.inc` and builds their packages, and an upgrade proposes the choice of the previous install. Smart Setup does not build them (Devart libraries are not available there). See [Installation](/guide/installation).
 
 ## The common model
 
