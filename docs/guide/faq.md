@@ -81,7 +81,7 @@ Yes. MARS has been designed to plug in whatever ORM or data access library you n
 
 ### Does MARS work with UniDAC, MyDAC, IBDAC or SDAC?
 
-Yes, with ready integrations for Devart UniDAC, MyDAC (MySQL, MariaDB), IBDAC (InterBase, Firebird) and SDAC (SQL Server), on the same model as FireDAC: enable `MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC` or `MARS_SDAC`, inject `[Context] MyDAC: TMARSMyDAC` (or `TMARSUniDAC`, `TMARSIBDAC`, `TMARSSDAC`) and return `MyDAC.Query(...)`. The Delphi client has components for them too. See [Data Access](/features/data-access) and the demos [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo).
+Yes, with ready integrations for Devart UniDAC, MyDAC (MySQL, MariaDB), IBDAC (InterBase, Firebird) and SDAC (SQL Server), on the same model as FireDAC: enable `MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC` or `MARS_SDAC`, inject `[Context] MyDAC: TMARSMyDAC` (or `TMARSUniDAC`, `TMARSIBDAC`, `TMARSSDAC`) and return `MyDAC.Query(...)`. The Delphi client has components for them too. See [Data Access](/features/data-access) and the demos [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo), [SDACDemo](/demos/#sdacdemo).
 
 ### How do I generate OpenAPI (Swagger) documentation?
 

@@ -1,0 +1,144 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{6E23DEFF-F737-42C3-B8AD-2549B8F67C93}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="SDACDemoServerApplication.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerFMXApplication.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerService.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerConsoleApplication.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerDaemon.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerApacheModule.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerFCGI.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoServerISAPI.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoClient.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="SDACDemoTests.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="SDACDemoServerApplication">
+        <MSBuild Projects="SDACDemoServerApplication.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerApplication:Clean">
+        <MSBuild Projects="SDACDemoServerApplication.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerApplication:Make">
+        <MSBuild Projects="SDACDemoServerApplication.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerFMXApplication">
+        <MSBuild Projects="SDACDemoServerFMXApplication.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerFMXApplication:Clean">
+        <MSBuild Projects="SDACDemoServerFMXApplication.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerFMXApplication:Make">
+        <MSBuild Projects="SDACDemoServerFMXApplication.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerService">
+        <MSBuild Projects="SDACDemoServerService.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerService:Clean">
+        <MSBuild Projects="SDACDemoServerService.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerService:Make">
+        <MSBuild Projects="SDACDemoServerService.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerConsoleApplication">
+        <MSBuild Projects="SDACDemoServerConsoleApplication.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerConsoleApplication:Clean">
+        <MSBuild Projects="SDACDemoServerConsoleApplication.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerConsoleApplication:Make">
+        <MSBuild Projects="SDACDemoServerConsoleApplication.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerDaemon">
+        <MSBuild Projects="SDACDemoServerDaemon.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerDaemon:Clean">
+        <MSBuild Projects="SDACDemoServerDaemon.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerDaemon:Make">
+        <MSBuild Projects="SDACDemoServerDaemon.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerApacheModule">
+        <MSBuild Projects="SDACDemoServerApacheModule.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerApacheModule:Clean">
+        <MSBuild Projects="SDACDemoServerApacheModule.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerApacheModule:Make">
+        <MSBuild Projects="SDACDemoServerApacheModule.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerFCGI">
+        <MSBuild Projects="SDACDemoServerFCGI.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerFCGI:Clean">
+        <MSBuild Projects="SDACDemoServerFCGI.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerFCGI:Make">
+        <MSBuild Projects="SDACDemoServerFCGI.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoServerISAPI">
+        <MSBuild Projects="SDACDemoServerISAPI.dproj"/>
+    </Target>
+    <Target Name="SDACDemoServerISAPI:Clean">
+        <MSBuild Projects="SDACDemoServerISAPI.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoServerISAPI:Make">
+        <MSBuild Projects="SDACDemoServerISAPI.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoClient">
+        <MSBuild Projects="SDACDemoClient.dproj"/>
+    </Target>
+    <Target Name="SDACDemoClient:Clean">
+        <MSBuild Projects="SDACDemoClient.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoClient:Make">
+        <MSBuild Projects="SDACDemoClient.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="SDACDemoTests">
+        <MSBuild Projects="SDACDemoTests.dproj"/>
+    </Target>
+    <Target Name="SDACDemoTests:Clean">
+        <MSBuild Projects="SDACDemoTests.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="SDACDemoTests:Make">
+        <MSBuild Projects="SDACDemoTests.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="SDACDemoServerApplication;SDACDemoServerFMXApplication;SDACDemoServerService;SDACDemoServerConsoleApplication;SDACDemoServerDaemon;SDACDemoServerApacheModule;SDACDemoServerFCGI;SDACDemoServerISAPI;SDACDemoClient;SDACDemoTests"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="SDACDemoServerApplication:Clean;SDACDemoServerFMXApplication:Clean;SDACDemoServerService:Clean;SDACDemoServerConsoleApplication:Clean;SDACDemoServerDaemon:Clean;SDACDemoServerApacheModule:Clean;SDACDemoServerFCGI:Clean;SDACDemoServerISAPI:Clean;SDACDemoClient:Clean;SDACDemoTests:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="SDACDemoServerApplication:Make;SDACDemoServerFMXApplication:Make;SDACDemoServerService:Make;SDACDemoServerConsoleApplication:Make;SDACDemoServerDaemon:Make;SDACDemoServerApacheModule:Make;SDACDemoServerFCGI:Make;SDACDemoServerISAPI:Make;SDACDemoClient:Make;SDACDemoTests:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

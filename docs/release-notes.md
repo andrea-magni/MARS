@@ -34,7 +34,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 **Added**
 - MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows, Linux (x86_64 and ARM64) and macOS ARM64. Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
-- Devart SDAC (Microsoft SQL Server) integration: `TMARSSDAC`, `[Context]` injection of `TMSConnection`, datasets as JSON, XML or `application/json-sdac`, the client components `TMARSSDACResource` and `TMARSSDACDataSetResource`; packages `MARS.SDAC`, `MARSClient.SDAC`, `MARSClient.SDACDesign`, define `MARS_SDAC`. [SDAC](/features/sdac) ([#407](https://github.com/andrea-magni/MARS/issues/407))
+- Devart SDAC (Microsoft SQL Server) integration: `TMARSSDAC`, `[Context]` injection of `TMSConnection`, datasets as JSON, XML or `application/json-sdac`, the client components `TMARSSDACResource` and `TMARSSDACDataSetResource`; packages `MARS.SDAC`, `MARSClient.SDAC`, `MARSClient.SDACDesign`, define `MARS_SDAC`. [SDAC](/features/sdac), [SDACDemo](/demos/#sdacdemo) ([#407](https://github.com/andrea-magni/MARS/issues/407))
 
 ## 2.2.0 {#v2-2-0}
 

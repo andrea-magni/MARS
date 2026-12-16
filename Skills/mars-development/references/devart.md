@@ -9,7 +9,7 @@ Four integrations with the same model as FireDAC (see `firedac.md`), one per Dev
 | IBDAC | InterBase, Firebird | `MARS.Data.IBDAC.*` | `MARS_IBDAC` | `TMARSIBDAC` | `TIBCConnection` | `TIBCQuery` / `TIBCSQL` / `TIBCTransaction` | `application/json-ibdac` (`APPLICATION_JSON_IBDAC`) |
 | SDAC | SQL Server | `MARS.Data.SDAC.*` | `MARS_SDAC` | `TMARSSDAC` | `TMSConnection` | `TMSQuery` / `TMSSQL` / `TMSTransaction` | `application/json-sdac` (`APPLICATION_JSON_SDAC`) |
 
-The defines are off in `MARS.inc`: enable one there (and rebuild the packages `MARS.<Lib>`, `MARSClient.<Lib>`, `MARSClient.<Lib>Design`) or in the project options. Working demos: `Demos/UniDACDemo`, `Demos/MyDACDemo`, `Demos/IBDACDemo` (the same app as `Demos/FireDACDemo`). Docs: https://andrea-magni.github.io/MARS/features/data-access
+The defines are off in `MARS.inc`: enable one there (and rebuild the packages `MARS.<Lib>`, `MARSClient.<Lib>`, `MARSClient.<Lib>Design`) or in the project options. Working demos: `Demos/UniDACDemo`, `Demos/MyDACDemo`, `Demos/IBDACDemo`, `Demos/SDACDemo` (the same app as `Demos/FireDACDemo`). Docs: https://andrea-magni.github.io/MARS/features/data-access
 
 ## Setup
 
@@ -76,7 +76,7 @@ end;
 ## Library differences
 
 - **MyDAC**: one transaction per connection; queries/commands have no `Transaction` property, the `ATransaction` arguments only check the connection. New key: `last_insert_id()` on the same connection. Upsert: `insert ... on duplicate key update`.
-- **SDAC**: one transaction per connection, as MyDAC; `CreateTransaction` returns a local one (a plain `TMSTransaction` is MSDTC). OLE DB is COM: outside the request threads call `CoInitialize` first. New record: `insert ... output inserted.* values ...` in `Query`. Connect string items `Data Source`, `Initial Catalog`, `User ID`, `Password` (or `Authentication=Windows`).
+- **SDAC**: one transaction per connection, as MyDAC; `CreateTransaction` returns a local one (a plain `TMSTransaction` is MSDTC). OLE DB is COM: set the engine parameter `COM.Initialize=true` (COM per request) and call `CoInitialize` in other threads (i.e. the ignition). New record: `insert ... output inserted.* values ...` in `Query`. Connect string items `Data Source`, `Initial Catalog`, `User ID`, `Password` (or `Authentication=Windows`).
 - **IBDAC**: real transactions (assigned to queries/commands); without a transaction the helper sets `AutoCommit`. `RETURNING` values are in output params `RET_<column>`. Field names come in upper case (`"ID"` in JSON). DDL is visible only to transactions started after its commit: run it in its own `InTransaction`. Identity columns reject an explicit `null`. Upsert: `update or insert ... matching (id)`.
 - **UniDAC**: the provider unit must be linked; `SpecificOptions` in `AfterCreateConnection`; SQL depends on the provider.
 - Enable only one of UniDAC and MyDAC/IBDAC/SDAC (UniDAC covers those databases; writers registered for the same `TMemDataSet`). MyDAC + IBDAC + SDAC + FireDAC coexist.

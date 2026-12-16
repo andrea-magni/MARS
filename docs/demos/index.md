@@ -157,10 +157,10 @@ end;
 
 ## Data access demos
 
-`FireDACDemo`, `UniDACDemo`, `MyDACDemo` and `IBDACDemo` are the same application written with each [data access integration](/features/data-access), created with MARSCmd from `MARSTemplate` (all the hosts, the client, the tests). Compare them file by file: only the library changes.
+`FireDACDemo`, `UniDACDemo`, `MyDACDemo`, `IBDACDemo` and `SDACDemo` are the same application written with each [data access integration](/features/data-access), created with MARSCmd from `MARSTemplate` (all the hosts, the client, the tests). Compare them file by file: only the library changes.
 
 - **Server**: a `customers` resource (`Server.Resources.Customers.pas`) on a CUSTOMERS table (id, name, city, credit). `Server.Database.pas` creates the table, with six customers, the first time the server starts (and the database file too, with Firebird); in `FireDACDemo`, a stored procedure too.
-- **Client** (FMX): loads the customers and the totals by city into two grids, edits them (*New*, *Save*) and reloads them. The form is the same in the four demos; the data module uses the client components of the library.
+- **Client** (FMX): loads the customers and the totals by city into two grids, edits them (*New*, *Save*) and reloads them. The form is the same in all the demos; the data module uses the client components of the library.
 - **Tests** (DUnitX): the endpoints of `customers`, executed in process on the database of `Server.ini`; the tests add the records they need and delete them.
 
 | Endpoint | Shows |
@@ -174,10 +174,10 @@ end;
 | `POST customers/import` (Devart) | datasets in the body (`TArray<TMemDataSet>`), an upsert |
 | `GET`/`POST customersdata` (FireDAC) | `TMARSFDDatasetResource`: datasets and deltas (`ApplyUpdates`) |
 
-To run a demo, set the connection of its database in `bin\Server.ini` (the `MAIN_DB` definition: server, user, password), start the server (i.e. the console flavor, command `start`), then the client or the tests. The Devart demos define `MARS_UNIDAC`, `MARS_MYDAC` or `MARS_IBDAC` in their projects: the library must be installed, nothing to change in `MARS.inc`.
+To run a demo, set the connection of its database in `bin\Server.ini` (the `MAIN_DB` definition: server, user, password), start the server (i.e. the console flavor, command `start`), then the client or the tests. The Devart demos define `MARS_UNIDAC`, `MARS_MYDAC`, `MARS_IBDAC` or `MARS_SDAC` in their projects: the library must be installed, nothing to change in `MARS.inc`.
 
 ```pascal
-// the same in the four demos, with TMARSFireDAC, TMARSUniDAC, TMARSMyDAC, TMARSIBDAC
+// the same in the five demos, with TMARSFireDAC, TMARSUniDAC, TMARSMyDAC, TMARSIBDAC, TMARSSDAC
 function TCustomersResource.GetCustomer: TMyQuery;
 begin
   Result := MyDAC.Query('select * from customers where id = :PathParam_id');
@@ -210,6 +210,10 @@ end;
 ## IBDACDemo
 
 [IBDAC](/features/ibdac) on Firebird: `IBDAC.MAIN_DB` in `Server.ini`; on a local server, `Server.Database` creates the database file `{bin}\IBDACDEMO.FDB` when it is missing. The client uses [`TMARSIBDACResource`](/client/devart); `customers/import` inserts new customers without the key (an identity column) and updates the others with `update or insert ... matching (id)`. The key of a new customer comes from `returning id`, in the `RET_id` parameter. Firebird writes field names in upper case: the JSON has `"ID"`, `"NAME"`, ….
+
+## SDACDemo
+
+[SDAC](/features/sdac) on Microsoft SQL Server: `SDAC.MAIN_DB` in `Server.ini` (`Data Source`, the `mars_demo` database, to create with `CREATE DATABASE mars_demo`, `User ID` and `Password` or `Authentication=Windows`). SDAC connects through OLE DB, a COM interface: `Server.ini` sets `COM.Initialize=true`, and `Server.Database` calls `CoInitialize` for the setup it runs at startup. The client uses [`TMARSSDACResource`](/client/devart); `customers/import` updates the customers by id and inserts the others without it (an identity column). The key of a new customer comes from `insert ... output inserted.*`.
 
 ## MARS and Embarcadero KAI
 

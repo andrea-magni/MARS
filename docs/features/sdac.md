@@ -4,7 +4,7 @@ description: "Devart SDAC (Microsoft SQL Server) in MARS-Curiosity, the Delphi R
 
 # SDAC
 
-The `MARS.Data.SDAC.*` units integrate **Devart SDAC** (Microsoft SQL Server) with MARS: connection definitions in the configuration, `[Context]` injection of the connection or of the `TMARSSDAC` helper, parameters filled from the request, datasets written as JSON, XML or the SDAC native format and read back from the body. The [Data Access](/features/data-access) page describes the model, the same of FireDAC, UniDAC, SDAC and IBDAC.
+The `MARS.Data.SDAC.*` units integrate **Devart SDAC** (Microsoft SQL Server) with MARS: connection definitions in the configuration, `[Context]` injection of the connection or of the `TMARSSDAC` helper, parameters filled from the request, datasets written as JSON, XML or the SDAC native format and read back from the body. The [Data Access](/features/data-access) page describes the model, the same of FireDAC, UniDAC, MyDAC and IBDAC; the [SDACDemo](/demos/#sdacdemo) puts everything together.
 
 ## Requirements
 
@@ -74,7 +74,7 @@ The rules are the ones of [Data Access](/features/data-access#injection): `[Conn
 | Member | Purpose |
 | --- | --- |
 | `Query(sql)` and overloads | Opens a `TMSQuery` owned by the request: return it from the method. Overloads take a transaction, the ownership, a callback before `Open`, a callback when ready. |
-| `CreateQuery`, `CreateCommand` (`TMSSQL`), `CreateTransaction` (`TMSTransaction`) | The objects, with parameters and macros already filled. |
+| `CreateQuery`, `CreateCommand` (`TMSSQL`), `CreateTransaction` (`TMSTransaction`, unit `MSTransaction`) | The objects, with parameters and macros already filled. |
 | `ExecuteSQL(sql, transaction, before, after)` | Executes a statement, returns the number of affected rows. |
 | `OpenStoredProc`, `ExecStoredProc`, `CreateStoredProc` (`TMSStoredProc`) | Stored procedures: the rows (owned by the request), or the affected rows and the output parameters; input parameters filled from the request. As in [Data Access](/features/data-access#the-helper). |
 | `InTransaction(proc)` | Commit when `proc` ends, rollback when it raises an exception. |
@@ -160,7 +160,9 @@ SDAC.InTransaction(
 
 Outside a transaction the statements run in auto-commit mode (the default of the server).
 
-SDAC connects through OLE DB, a COM interface: MARS initializes COM in the threads that handle the requests. Code that uses SDAC in another thread (the main thread of a console server, i.e. in the ignition, or a thread of yours) calls `CoInitialize` (`Winapi.ActiveX`) first.
+::: tip COM
+SDAC connects through OLE DB, a COM interface: COM must be initialized in the thread that uses it, and the threads of the HTTP servers do not have it. Set the `COM.Initialize=true` engine parameter (Windows): the engine initializes COM for each request. Code that uses SDAC in another thread (the main thread of a console server, i.e. in the ignition, or a thread of yours) calls `CoInitialize` (`Winapi.ActiveX`) first. See [Engine parameters](/reference/parameters#engine-parameters).
+:::
 
 ## Receiving datasets
 
@@ -216,5 +218,5 @@ SDAC works in the same server with FireDAC, MyDAC or IBDAC: distinct media types
 
 ## See also
 
-- [Data Access](/features/data-access), [Devart Client](/client/devart).
+- [Data Access](/features/data-access), [Devart Client](/client/devart), [SDACDemo](/demos/#sdacdemo).
 - [MyDAC](/features/mydac), [IBDAC](/features/ibdac), [UniDAC](/features/unidac), [FireDAC](/features/firedac).

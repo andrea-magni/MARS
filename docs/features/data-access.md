@@ -12,7 +12,7 @@ MARS does not bundle a data access library: it integrates the ones Delphi develo
 | [UniDAC](/features/unidac) (Devart) | all the UniDAC providers | `MARS.Data.UniDAC.*` | `MARS_UNIDAC` | `MARS.UniDAC` | `MARSClient.UniDAC` | [UniDACDemo](/demos/#unidacdemo) |
 | [MyDAC](/features/mydac) (Devart) | MySQL, MariaDB | `MARS.Data.MyDAC.*` | `MARS_MYDAC` | `MARS.MyDAC` | `MARSClient.MyDAC` | [MyDACDemo](/demos/#mydacdemo) |
 | [IBDAC](/features/ibdac) (Devart) | InterBase, Firebird | `MARS.Data.IBDAC.*` | `MARS_IBDAC` | `MARS.IBDAC` | `MARSClient.IBDAC` | [IBDACDemo](/demos/#ibdacdemo) |
-| [SDAC](/features/sdac) (Devart) | Microsoft SQL Server | `MARS.Data.SDAC.*` | `MARS_SDAC` | `MARS.SDAC` | `MARSClient.SDAC` | — |
+| [SDAC](/features/sdac) (Devart) | Microsoft SQL Server | `MARS.Data.SDAC.*` | `MARS_SDAC` | `MARS.SDAC` | `MARSClient.SDAC` | [SDACDemo](/demos/#sdacdemo) |
 
 Any other library (an ORM, a different DAC) plugs in the same way through a [custom injection service](/server/injection#writing-a-custom-injection-service): see [Why MARS?](/guide/why-mars#your-data-access-your-choice).
 
@@ -196,4 +196,4 @@ FireDAC and one Devart library, or MyDAC, IBDAC and SDAC, work in the same serve
 
 ## The demos
 
-The four demos ([FireDACDemo](/demos/#firedacdemo), [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo)) are the same application written with each library: a `customers` resource (list, filter, CRUD, two datasets in one response, a transaction), the creation of the database at startup, a client that edits the customers and a test project. Comparing them shows what changes from one library to another — very little.
+The five demos ([FireDACDemo](/demos/#firedacdemo), [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo), [SDACDemo](/demos/#sdacdemo)) are the same application written with each library: a `customers` resource (list, filter, CRUD, two datasets in one response, a transaction), the creation of the database at startup, a client that edits the customers and a test project. Comparing them shows what changes from one library to another — very little.

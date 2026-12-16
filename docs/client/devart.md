@@ -89,5 +89,5 @@ Any client can read the same resources as plain JSON (`Accept: application/json`
 ## See also
 
 - [Data Access](/features/data-access): the model on the server.
-- [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo): the FMX client of each demo loads, edits and saves the customers with these components.
+- [UniDACDemo](/demos/#unidacdemo), [MyDACDemo](/demos/#mydacdemo), [IBDACDemo](/demos/#ibdacdemo), [SDACDemo](/demos/#sdacdemo): the FMX client of each demo loads, edits and saves the customers with these components.
 - [FireDAC Client](/client/firedac): the same with FireDAC, which has deltas.
