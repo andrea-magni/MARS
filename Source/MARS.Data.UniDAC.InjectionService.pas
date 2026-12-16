@@ -53,57 +53,8 @@ uses
 function TMARSUniDACInjectionService.GetConnectionDefName(
   const ADestination: TRttiObject;
   const AActivation: IMARSActivation): string;
-var
-  LConnectionDefName: string;
-  LExpandMacros: Boolean;
 begin
-  LConnectionDefName := '';
-  LExpandMacros := False;
-
-  // field, property or method param annotation
-  ADestination.HasAttribute<ConnectionAttribute>(
-    procedure (AAttrib: ConnectionAttribute)
-    begin
-      LConnectionDefName := AAttrib.ConnectionDefName;
-      LExpandMacros := AAttrib.ExpandMacros;
-    end
-  );
-
-  // second chance: method annotation
-  if (LConnectionDefName = '') then
-    TRttiHelper.IfHasAttribute<ConnectionAttribute>(AActivation.MethodAttributes,
-      procedure (AAttrib: ConnectionAttribute)
-      begin
-        LConnectionDefName := AAttrib.ConnectionDefName;
-        LExpandMacros := AAttrib.ExpandMacros;
-      end
-    );
-
-  // third chance: resource annotation
-  if (LConnectionDefName = '') then
-    TRttiHelper.IfHasAttribute<ConnectionAttribute>(AActivation.ResourceAttributes,
-      procedure (AAttrib: ConnectionAttribute)
-      begin
-        LConnectionDefName := AAttrib.ConnectionDefName;
-        LExpandMacros := AAttrib.ExpandMacros;
-      end
-    );
-
-  // last chance: application parameters
-  if (LConnectionDefName = '') then
-  begin
-    LConnectionDefName := AActivation.Application.Parameters.ByName(
-      UniDAC_ConnectionDefName_PARAM, UniDAC_ConnectionDefName_PARAM_DEFAULT
-    ).AsString;
-    LExpandMacros := AActivation.Application.Parameters.ByName(
-      UniDAC_ConnectionExpandMacros_PARAM, UniDAC_ConnectionExpandMacros_PARAM_DEFAULT
-    ).AsBoolean;
-  end;
-
-  if LExpandMacros then
-    LConnectionDefName := TMARSUniDAC.GetContextValue(LConnectionDefName, AActivation, ftString).AsString;
-
-  Result := LConnectionDefName;
+  Result := TMARSUniDAC.ConnectionDefNameFor(ADestination, AActivation, 'UniDAC');
 end;
 
 procedure TMARSUniDACInjectionService.GetValue(const ADestination: TRttiObject;

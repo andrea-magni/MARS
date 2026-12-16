@@ -29,6 +29,7 @@ uses
 , MARS.Core.URL
 , MARS.Utils.Parameters
 , MARS.Core.Activation.Interfaces
+, MARS.Data.Access
 , MARS.Data.UniDAC.Utils
 ;
 
@@ -37,18 +38,9 @@ type
 
   MARSUniDACAttribute = class(TCustomAttribute);
 
-  ConnectionAttribute = class(MARSUniDACAttribute)
-  private
-    FConnectionDefName: string;
-    FExpandMacros: Boolean;
-  public
-    constructor Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-    property ConnectionDefName: string read FConnectionDefName;
-    property ExpandMacros: Boolean read FExpandMacros;
-  end;
+  ConnectionAttribute = MARS.Data.Access.ConnectionAttribute;
 
-  // unambiguous name of ConnectionAttribute, i.e. [UniDACConnection('DEFNAME')], for units that
-  // use more than one MARS data access integration (all of them declare ConnectionAttribute)
+  // another name of ConnectionAttribute (MARS.Data.Access, the same class for all the data access integrations)
   UniDACConnectionAttribute = ConnectionAttribute;
 
   SQLStatementAttribute = class(MARSUniDACAttribute)
@@ -61,8 +53,7 @@ type
     property SQLStatement: string read FSQLStatement;
   end;
 
-  TContextValueProviderProc = reference to procedure (const AActivation: IMARSActivation;
-    const AName: string; const ADesiredType: TFieldType; out AValue: TValue);
+  TContextValueProviderProc = MARS.Data.Access.TContextValueProviderProc;
 
   TAfterCreateConnectionProc = reference to procedure(const AConnection: TUniConnection; const AActivation: IMARSActivation);
 
@@ -78,25 +69,17 @@ type
     property ApplyUpdatesRes: TMARSUniApplyUpdatesRes read FApplyUpdatesRes;
   end;
 
-  TMARSUniDAC = class
+  TMARSUniDAC = class(TMARSDataAccess)
   private
-    FConnectionDefName: string;
     FConnection: TUniConnection;
-    FActivation: IMARSActivation;
     class var FConnectionDefs: TDictionary<string, string>;
   protected
     procedure DoUpdateError(DataSet: TDataSet; E: EDatabaseError;
   UpdateKind: TUpdateKind; var UpdateAction: TUpdateAction);
-    procedure SetConnectionDefName(const Value: string); virtual;
+    procedure SetConnectionDefName(const Value: string); override;
     function GetConnection: TUniConnection; virtual;
-    class var FContextValueProviders: TArray<TContextValueProviderProc>;
     class var FAfterCreateConnection: TAfterCreateConnectionProc;
   public
-    const PARAM_AND_MACRO_DELIMITER = '_';
-
-    class function GetContextValue(const AName: string; const AActivation: IMARSActivation;
-      const ADesiredType: TFieldType = ftUnknown): TValue; virtual;
-
     procedure InjectParamValues(const ACommand: TUniSQL;
       const AOnlyIfEmpty: Boolean = True); overload; virtual;
     procedure InjectParamValues(const AParams: TUniParams;
@@ -111,8 +94,6 @@ type
     procedure InjectMacroAndParamValues(const ACommand: TUniSQL; const AOnlyIfEmpty: Boolean = True); overload;
     procedure InjectMacroAndParamValues(const ACommand: TUniQuery; const AOnlyIfEmpty: Boolean = True); overload;
 
-    constructor Create(const AConnectionDefName: string;
-      const AActivation: IMARSActivation = nil); virtual;
     destructor Destroy; override;
 
     // Need to understand better before I do coding about below -Ertan
@@ -168,13 +149,9 @@ type
       const AOnBeforeOpen: TProc<TUniQuery>;
       const AOnDataSetReady: TProc<TUniQuery>); overload; virtual;
 
-    function SetName<T: TComponent>(const AComponent: T; const AName: string): T; overload;
-
     procedure InTransaction(const ADoSomething: TProc<TUniTransaction>);
 
     property Connection: TUniConnection read GetConnection;
-    property ConnectionDefName: string read FConnectionDefName write SetConnectionDefName;
-    property Activation: IMARSActivation read FActivation;
 
     class function LoadConnectionDefs(const AParameters: TMARSParameters;
       const ASliceName: string = ''): TArray<string>;
@@ -185,7 +162,6 @@ type
 
     class constructor CreateClass;
     class destructor DestroyClass;
-    class procedure AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
     class property AfterCreateConnection: TAfterCreateConnectionProc read FAfterCreateConnection write FAfterCreateConnection;
   end;
 
@@ -335,15 +311,6 @@ begin
   end;
 end;
 
-{ ConnectionAttribute }
-
-constructor ConnectionAttribute.Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-begin
-  inherited Create;
-  FConnectionDefName := AConnectionDefName;
-  FExpandMacros := AExpandMacros;
-end;
-
 { SQLStatementAttribute }
 
 constructor SQLStatementAttribute.Create(AName, ASQLStatement: string);
@@ -354,12 +321,6 @@ begin
 end;
 
 { TMARSUniDAC }
-
-class procedure TMARSUniDAC.AddContextValueProvider(
-  const AContextValueProviderProc: TContextValueProviderProc);
-begin
-  FContextValueProviders := FContextValueProviders + [TContextValueProviderProc(AContextValueProviderProc)];
-end;
 
 function DataSetByName(const ADataSets: TArray<TVirtualTable>; const AName: string): TVirtualTable;
 var
@@ -460,17 +421,8 @@ begin
   FConnectionDefs.Clear;
 end;
 
-constructor TMARSUniDAC.Create(const AConnectionDefName: string;
-  const AActivation: IMARSActivation);
-begin
-  inherited Create();
-  ConnectionDefName := AConnectionDefName;
-  FActivation := AActivation;
-end;
-
 class constructor TMARSUniDAC.CreateClass;
 begin
-  FContextValueProviders := [];
   FAfterCreateConnection := nil;
   FConnectionDefs := TDictionary<string, string>.Create();
 end;
@@ -636,68 +588,6 @@ begin
   Result := FConnection;
 end;
 
-class function TMARSUniDAC.GetContextValue(const AName: string; const AActivation: IMARSActivation;
-  const ADesiredType: TFieldType): TValue;
-var
-  LFirstToken, LSecondToken: string;
-  LHasThirdToken: Boolean;
-  LSecondTokenAndAll, LThirdTokenAndAll: string;
-  LNameTokens: TArray<string>;
-  LFirstDelim, LSecondDelim: Integer;
-
-  LIndex: Integer;
-  LCustomProvider: TContextValueProviderProc;
-begin
-  Result := TValue.Empty;
-  LNameTokens := AName.Split([PARAM_AND_MACRO_DELIMITER]);
-  if Length(LNameTokens) < 2 then
-    Exit;
-
-  LFirstToken := LNameTokens[0];
-  LSecondToken := LNameTokens[1];
-  LFirstDelim := AName.IndexOf(PARAM_AND_MACRO_DELIMITER);
-  LSecondTokenAndAll := AName.Substring(LFirstDelim + 1);
-  LHasThirdToken := Length(LNameTokens) > 2;
-  if LHasThirdToken then
-  begin
-    LSecondDelim := AName.IndexOf(PARAM_AND_MACRO_DELIMITER, LFirstDelim + Length(PARAM_AND_MACRO_DELIMITER));
-    LThirdTokenAndAll := AName.Substring(LSecondDelim + 1);
-  end;
-
-  if SameText(LFirstToken, 'Token') then
-  begin
-    Result := ReadPropertyValue(AActivation.Token, LSecondToken);
-
-    if SameText(LSecondToken, 'HasRole') and LHasThirdToken then
-      Result := AActivation.Token.HasRole(LThirdTokenAndAll)
-    else if SameText(LSecondToken, 'Claim') and LHasThirdToken then
-      Result := AActivation.Token.Claims.ByNameText(LThirdTokenAndAll);
-  end
-  else if SameText(LFirstToken, 'PathParam') then
-  begin
-    LIndex := AActivation.URLPrototype.GetPathParamIndex(LSecondTokenAndAll);
-    if (LIndex > -1) and (LIndex < Length(AActivation.URL.PathTokens)) then
-      Result := AActivation.URL.PathTokens[LIndex] { TODO -oAndrea : Try to convert according to ADesiredType }
-    else
-      raise EMARSUniDACException.CreateFmt('PathParam not found: %s', [LSecondTokenAndAll]);
-  end
-  else if SameText(LFirstToken, 'QueryParam') then
-    Result := AActivation.URL.QueryTokenByName(LSecondTokenAndAll)
-  else if SameText(LFirstToken, 'FormParam') then
-    Result := AActivation.Request.GetFormParamValue(LSecondTokenAndAll)
-  else if SameText(LFirstToken, 'Request') then
-    Result := ReadPropertyValue(AActivation.Request.AsObject, LSecondTokenAndAll)
-//  else if SameText(LFirstToken, 'Response') then
-//    Result := ReadPropertyValue(AActivation.Response, LSecondToken)
-  else if SameText(LFirstToken, 'URL') then
-    Result := ReadPropertyValue(AActivation.URL, LSecondTokenAndAll)
-  else if SameText(LFirstToken, 'URLPrototype') then
-    Result := ReadPropertyValue(AActivation.URLPrototype, LSecondTokenAndAll)
-  else // last chance, custom injection
-    for LCustomProvider in FContextValueProviders do
-      LCustomProvider(AActivation, AName, ADesiredType, Result);
-end;
-
 procedure TMARSUniDAC.InjectMacroAndParamValues(
   const ACommand: TUniSQL; const AOnlyIfEmpty: Boolean);
 begin
@@ -800,17 +690,11 @@ end;
 
 procedure TMARSUniDAC.SetConnectionDefName(const Value: string);
 begin
-  if FConnectionDefName <> Value then
+  if ConnectionDefName <> Value then
   begin
     FreeAndNil(FConnection);
-    FConnectionDefName := Value;
+    inherited;
   end;
-end;
-
-function TMARSUniDAC.SetName<T>(const AComponent: T; const AName: string): T;
-begin
-  AComponent.Name := AName;
-  Result := AComponent;
 end;
 
 { TMARSFDMemTable }

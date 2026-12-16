@@ -25,6 +25,7 @@ uses
 , FireDAC.Comp.Client, FireDAC.Comp.UI, FireDAC.Comp.DataSet
 
 , MARS.Core.Activation.Interfaces, MARS.Core.Application.Interfaces
+, MARS.Data.Access
 , MARS.Core.Attributes, MARS.Core.Classes, MARS.Core.Declarations, MARS.Core.Exceptions
 , MARS.Core.JSON, MARS.Core.MediaType
 , MARS.Core.Registry, MARS.Core.Token, MARS.Core.URL, MARS.Utils.Parameters
@@ -36,15 +37,7 @@ type
 
   MARSFireDACAttribute = class(TCustomAttribute);
 
-  ConnectionAttribute = class(MARSFireDACAttribute)
-  private
-    FConnectionDefName: string;
-    FExpandMacros: Boolean;
-  public
-    constructor Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-    property ConnectionDefName: string read FConnectionDefName;
-    property ExpandMacros: Boolean read FExpandMacros;
-  end;
+  ConnectionAttribute = MARS.Data.Access.ConnectionAttribute;
 
   SQLStatementAttribute = class(MARSFireDACAttribute)
   private
@@ -56,9 +49,7 @@ type
     property SQLStatement: string read FSQLStatement;
   end;
 
-  TContextValueProviderProc = reference to procedure (const AActivation: IMARSActivation;
-    const AName: string; const ADesiredType: TFieldType; out AValue: TValue);
-
+  TContextValueProviderProc = MARS.Data.Access.TContextValueProviderProc;
 
   TMARSFDMemTable = class(TFDMemTable)
   private
@@ -75,25 +66,17 @@ type
   TFDConnectionClass = class of TFDConnection;
   TAfterCreateConnectionProc = reference to procedure(const AConnection: TFDConnection; const AActivation: IMARSActivation);
 
-  TMARSFireDAC = class
+  TMARSFireDAC = class(TMARSDataAccess)
   private
-    FConnectionDefName: string;
     FConnection: TFDConnection;
-    FActivation: IMARSActivation;
   protected
     procedure DoUpdateError(ASender: TDataSet; AException: EFDException;
       ARow: TFDDatSRow; ARequest: TFDUpdateRequest; var AAction: TFDErrorAction);
-    procedure SetConnectionDefName(const Value: string); virtual;
+    procedure SetConnectionDefName(const Value: string); override;
     function GetConnection: TFDConnection; virtual;
-    class var FContextValueProviders: TArray<TContextValueProviderProc>;
     class var FAfterCreateConnection: TAfterCreateConnectionProc;
     class var FCustomFDConnectionClass: TFDConnectionClass;
   public
-    const PARAM_AND_MACRO_DELIMITER = '_';
-
-    class function GetContextValue(const AName: string; const AActivation: IMARSActivation;
-      const ADesiredType: TFieldType = ftUnknown): TValue; virtual;
-
     procedure InjectParamValues(const ACommand: TFDCustomCommand;
       const AOnlyIfEmpty: Boolean = True); virtual;
     procedure InjectMacroValues(const ACommand: TFDCustomCommand;
@@ -101,8 +84,6 @@ type
 
     procedure InjectMacroAndParamValues(const ACommand: TFDCustomCommand; const AOnlyIfEmpty: Boolean = True);
 
-    constructor Create(const AConnectionDefName: string;
-      const AActivation: IMARSActivation = nil); virtual;
     destructor Destroy; override;
 
     function ApplyUpdates(const ADelta: TFDMemTable; const ATableAdapter: TFDTableAdapter;
@@ -154,13 +135,9 @@ type
       const AOnBeforeOpen: TProc<TFDQuery>;
       const AOnDataSetReady: TProc<TFDQuery>); overload; virtual;
 
-    function SetName<T: TComponent>(const AComponent: T; const AName: string): T; overload;
-
     procedure InTransaction(const ADoSomething: TProc<TFDTransaction>);
 
     property Connection: TFDConnection read GetConnection;
-    property ConnectionDefName: string read FConnectionDefName write SetConnectionDefName;
-    property Activation: IMARSActivation read FActivation;
 
     class function LoadConnectionDefs(const AParameters: TMARSParameters;
       const ASliceName: string = ''): TArray<string>;
@@ -170,7 +147,6 @@ type
     class function GetFDConnectionClass: TFDConnectionClass;
 
     class constructor CreateClass;
-    class procedure AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
     class property AfterCreateConnection: TAfterCreateConnectionProc read FAfterCreateConnection write FAfterCreateConnection;
     class property CustomFDConnectionClass: TFDConnectionClass read FCustomFDConnectionClass write FCustomFDConnectionClass;
   end;
@@ -186,7 +162,6 @@ uses
 , MARS.Data.FireDAC.ReadersAndWriters
 , MARS.Core.Activation
 ;
-
 
 function MacroDataTypeToFieldType(const AMacroDataType: TFDMacroDataType): TFieldType;
 begin
@@ -205,7 +180,6 @@ begin
       Result := ftUnknown;
   end;
 end;
-
 
 function GetAsTStrings(const AParameters: TMARSParameters): TStrings;
 var
@@ -324,15 +298,6 @@ begin
   end;
 end;
 
-{ ConnectionAttribute }
-
-constructor ConnectionAttribute.Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-begin
-  inherited Create;
-  FConnectionDefName := AConnectionDefName;
-  FExpandMacros := AExpandMacros;
-end;
-
 { SQLStatementAttribute }
 
 constructor SQLStatementAttribute.Create(AName, ASQLStatement: string);
@@ -343,12 +308,6 @@ begin
 end;
 
 { TMARSFireDAC }
-
-class procedure TMARSFireDAC.AddContextValueProvider(
-  const AContextValueProviderProc: TContextValueProviderProc);
-begin
-  FContextValueProviders := FContextValueProviders + [TContextValueProviderProc(AContextValueProviderProc)];
-end;
 
 function DataSetByName(const ADataSets: TArray<TFDDataSet>; const AName: string): TFDDataSet;
 var
@@ -408,7 +367,6 @@ begin
   end;
 end;
 
-
 function TMARSFireDAC.ApplyUpdates(ADataSets: TArray<TFDDataSet>;
   ADeltas: TArray<TFDMemTable>;
   AOnBeforeApplyUpdates: TProc<TFDDataSet, TFDMemTable>): TArray<TMARSFDApplyUpdatesRes>;
@@ -459,17 +417,8 @@ begin
     FDManager.CloseConnectionDef(LConnectionDefName);
 end;
 
-constructor TMARSFireDAC.Create(const AConnectionDefName: string;
-  const AActivation: IMARSActivation);
-begin
-  inherited Create();
-  ConnectionDefName := AConnectionDefName;
-  FActivation := AActivation;
-end;
-
 class constructor TMARSFireDAC.CreateClass;
 begin
-  FContextValueProviders := [];
   FAfterCreateConnection := nil;
   FCustomFDConnectionClass := nil;
 end;
@@ -611,20 +560,8 @@ end;
 function TMARSFireDAC.GetConnection: TFDConnection;
 begin
   if not Assigned(FConnection) then
-    FConnection := CreateConnectionByDefName(ConnectionDefName, FActivation);
+    FConnection := CreateConnectionByDefName(ConnectionDefName, Activation);
   Result := FConnection;
-end;
-
-class function TMARSFireDAC.GetContextValue(const AName: string; const AActivation: IMARSActivation;
-  const ADesiredType: TFieldType): TValue;
-var
-  LCustomProvider: TContextValueProviderProc;
-begin
-  Result := TMARSActivation.GetValueByName(AName, AActivation);
-
-  if Result.IsEmpty then   // last chance, custom injection
-    for LCustomProvider in FContextValueProviders do
-      LCustomProvider(AActivation, AName, ADesiredType, Result);
 end;
 
 class function TMARSFireDAC.GetFDConnectionClass: TFDConnectionClass;
@@ -675,7 +612,6 @@ begin
   end;
 end;
 
-
 procedure TMARSFireDAC.InTransaction(const ADoSomething: TProc<TFDTransaction>);
 var
   LTransaction: TFDTransaction;
@@ -700,17 +636,11 @@ end;
 
 procedure TMARSFireDAC.SetConnectionDefName(const Value: string);
 begin
-  if FConnectionDefName <> Value then
+  if ConnectionDefName <> Value then
   begin
     FreeAndNil(FConnection);
-    FConnectionDefName := Value;
+    inherited;
   end;
-end;
-
-function TMARSFireDAC.SetName<T>(const AComponent: T; const AName: string): T;
-begin
-  AComponent.Name := AName;
-  Result := AComponent;
 end;
 
 { TMARSFDMemTable }

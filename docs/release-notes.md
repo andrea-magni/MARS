@@ -6,6 +6,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 
 **Changed**
 - `MARS.inc`: the Delphi defines (`MARS_FIREDAC`, `MARS_FASTREPORT`, `MARS_YAML`...) are now in the `{$else}` branch of an `{$ifdef FPC}`, for the experimental [Free Pascal](/guide/free-pascal) build. Same result with Delphi; if you edited `MARS.inc` in your installation, apply your changes again inside that branch ([#379](https://github.com/andrea-magni/MARS/issues/379))
+- Data access: `TMARSFireDAC`, `TMARSSQLdb`, `TMARSIBDAC`, `TMARSMyDAC` and `TMARSUniDAC` descend from `TMARSDataAccess` (new unit `MARS.Data.Access`, package MARS.ReadersAndWriters), which holds what they had in common. `[Connection]` is now one attribute for all the integrations, so a unit can use two of them; the context value providers are one list for all of them (`AddContextValueProvider` of any class adds to it). [Data Access](/features/data-access) ([#403](https://github.com/andrea-magni/MARS/issues/403))
 
 **Fixed**
 - Numbers with a decimal dot (JSON values, the `q` factor of media types, strings to `TValue`) are parsed with `TFormatSettings.Invariant` instead of `TFormatSettings.Create('en')`: same separators, but no lookup of a locale name in the operating system on every call, which depends on the locales installed on Linux and macOS. ([#380](https://github.com/andrea-magni/MARS/issues/380))

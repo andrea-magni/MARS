@@ -181,6 +181,7 @@
         <DCCReference Include="MARS.Core.dcp"/>
         <DCCReference Include="..\..\Source\MARS.Core.MessageBodyWriters.pas"/>
         <DCCReference Include="..\..\Source\MARS.Data.MessageBodyWriters.pas"/>
+        <DCCReference Include="..\..\Source\MARS.Data.Access.pas"/>
         <DCCReference Include="..\..\Source\MARS.Core.MessageBodyReaders.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

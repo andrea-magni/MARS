@@ -69,7 +69,7 @@ end;
 
 `[Connection('Token_Claim_tenant', True)]` (second argument `ExpandMacros`) takes the name of the definition from the request, i.e. one database per tenant: the name is resolved as a [context value](#parameters-and-macros-from-the-request).
 
-All the integrations declare an attribute named `ConnectionAttribute`: when a unit uses two of them, the last unit in the `uses` clause wins. Delphi does not accept unit-qualified attribute names, so the Devart units also declare an unambiguous alias: `[UniDACConnection('NAME')]`, `[MyDACConnection('NAME')]`, `[IBDACConnection('NAME')]`.
+`[Connection]` is one attribute for all the integrations (`ConnectionAttribute` of `MARS.Data.Access`, which each integration unit also declares as an alias): a unit that uses two of them, i.e. FireDAC and MyDAC, can use it for both. The older names of the Devart units are the same attribute: `[UniDACConnection('NAME')]`, `[MyDACConnection('NAME')]`, `[IBDACConnection('NAME')]`.
 
 ### The helper
 
@@ -85,7 +85,7 @@ The helpers have the same members (with the types of their library):
 | `SetName<T>(component, name)` | Names a dataset (the name of its member in a multi-dataset response). |
 | `Connection` | The connection, created on first use. |
 | `AfterCreateConnection` (class property) | Called for every new connection: options that are not part of the definition. |
-| `AddContextValueProvider` (class method) | Adds your own [context values](#parameters-and-macros-from-the-request). |
+| `AddContextValueProvider` (class method) | Adds your own [context values](#parameters-and-macros-from-the-request), for all the integrations. |
 
 ### Parameters and macros from the request
 
@@ -106,7 +106,7 @@ The helper fills the parameters and the macros of every query and command it cre
 Result := MyDAC.Query('select * from customers where id = :PathParam_id');
 ```
 
-Parameters with other names are left alone (set them in the `before` callback), and a parameter is filled only when it is still null. `AddContextValueProvider` adds names of your own:
+Parameters with other names are left alone (set them in the `before` callback), and a parameter is filled only when it is still null. `AddContextValueProvider` adds names of your own, for all the integrations (`TMARSFireDAC.AddContextValueProvider` and `TMARSMyDAC.AddContextValueProvider` add to the same list):
 
 ```pascal
 TMARSMyDAC.AddContextValueProvider(
@@ -190,7 +190,7 @@ See [FireDAC Client](/client/firedac) and [Devart Client](/client/devart).
 
 ### Using two integrations in one server
 
-FireDAC and one Devart library, or MyDAC and IBDAC, work in the same server: the media types and the readers are distinct, and the aliases (`[MyDACConnection]`, `[IBDACConnection]`) solve the clash of `ConnectionAttribute`. UniDAC together with MyDAC or IBDAC makes little sense (UniDAC already covers those databases) and their writers are registered for the same `TMemDataSet` type: enable only one of them.
+FireDAC and one Devart library, or MyDAC and IBDAC, work in the same server: the media types and the readers are distinct, and `[Connection]` is the same attribute for all of them. UniDAC together with MyDAC or IBDAC makes little sense (UniDAC already covers those databases) and their writers are registered for the same `TMemDataSet` type: enable only one of them.
 
 ## The demos
 

@@ -69,7 +69,7 @@ protected
 end;
 ```
 
-The rules are the ones of [Data Access](/features/data-access#injection): `[Connection]`/`[IBDACConnection]` on the field, the method or the resource, then the `IBDAC.ConnectionDefName` parameter of the application (`DefaultApp.IBDAC.ConnectionDefName=MAIN_DB`); `IBDAC.ConnectionExpandMacros` (or the second argument of the attribute) resolves the name as a context value. `[IBDACConnection]` is the same attribute as `[Connection]`, with a name that does not clash with the FireDAC, UniDAC and MyDAC ones.
+The rules are the ones of [Data Access](/features/data-access#injection): `[Connection]`/`[IBDACConnection]` on the field, the method or the resource, then the `IBDAC.ConnectionDefName` parameter of the application (`DefaultApp.IBDAC.ConnectionDefName=MAIN_DB`); `IBDAC.ConnectionExpandMacros` (or the second argument of the attribute) resolves the name as a context value. `[IBDACConnection]` is another name of `[Connection]`, the attribute of all the integrations.
 
 ## The `TMARSIBDAC` helper
 
@@ -174,7 +174,7 @@ The [IBDACDemo](/demos/#ibdacdemo) has the complete method.
 
 ## With other integrations
 
-IBDAC works in the same server with FireDAC or MyDAC: distinct media types, distinct readers (chosen by `[Consumes]`), `[IBDACConnection]` against the clash of `ConnectionAttribute`. Do not enable it together with UniDAC.
+IBDAC works in the same server with FireDAC or MyDAC: distinct media types, distinct readers (chosen by `[Consumes]`), one `[Connection]` attribute. Do not enable it together with UniDAC.
 
 ## See also
 

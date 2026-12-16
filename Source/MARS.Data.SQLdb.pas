@@ -36,6 +36,7 @@ uses MARS.FPC.Compat,
   System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti, System.SyncObjs
 , Data.DB, Data.Sqldb
 , MARS.Core.Activation.Interfaces
+, MARS.Data.Access
 , MARS.Core.Exceptions
 , MARS.Utils.Parameters
 , MARS.Data.SQLdb.Utils
@@ -48,31 +49,19 @@ type
 
   MARSSQLdbAttribute = class(TCustomAttribute);
 
-  ConnectionAttribute = class(MARSSQLdbAttribute)
-  private
-    FConnectionDefName: string;
-    FExpandMacros: Boolean;
-  public
-    constructor Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-    property ConnectionDefName: string read FConnectionDefName;
-    // the name of the definition is a value of the request (path, query... parameter of that name)
-    property ExpandMacros: Boolean read FExpandMacros;
-  end;
+  ConnectionAttribute = MARS.Data.Access.ConnectionAttribute;
 
-  // unambiguous name of ConnectionAttribute, for units that use more than one integration
+  // another name of ConnectionAttribute (MARS.Data.Access, the same class for all the data access integrations)
   SQLdbConnectionAttribute = ConnectionAttribute;
 
-  TContextValueProviderProc = reference to procedure (const AActivation: IMARSActivation;
-    const AName: string; const ADesiredType: TFieldType; out AValue: TValue);
+  TContextValueProviderProc = MARS.Data.Access.TContextValueProviderProc;
 
   TAfterCreateConnectionProc = reference to procedure(const AConnection: TSQLConnector;
     const AActivation: IMARSActivation);
 
-  TMARSSQLdb = class
+  TMARSSQLdb = class(TMARSDataAccess)
   private
-    FConnectionDefName: string;
     FConnection: TSQLConnector;
-    FActivation: IMARSActivation;
     class var FConnectionDefs: TObjectDictionary<string, TStrings>;
     class var FPool: TObjectDictionary<string, TObjectList<TSQLConnector>>; // idle connections, by definition
     class var FLock: TCriticalSection;
@@ -80,21 +69,16 @@ type
     class function PoolSize(const AConnectionDefName: string): Integer;
     class procedure DropPool(const AConnectionDefName: string);
   protected
-    procedure SetConnectionDefName(const Value: string); virtual;
+    procedure SetConnectionDefName(const Value: string); override;
     function GetConnection: TSQLConnector; virtual;
     // the transaction of a query or command: the one given, or the default one of the connection
     function TransactionOrDefault(const ATransaction: TSQLTransaction): TSQLTransaction;
-    class var FContextValueProviders: TArray<TContextValueProviderProc>;
     class var FAfterCreateConnection: TAfterCreateConnectionProc;
   public
-    class function GetContextValue(const AName: string; const AActivation: IMARSActivation;
-      const ADesiredType: TFieldType = ftUnknown): TValue; virtual;
-
     // the values of the request (path, query, form... parameters with the same name) into the
     // input parameters
     procedure InjectParamValues(const AParams: TParams; const AOnlyIfEmpty: Boolean = True); virtual;
 
-    constructor Create(const AConnectionDefName: string; const AActivation: IMARSActivation = nil); virtual;
     destructor Destroy; override;
 
     // without a transaction: the default one of the connection, and the statement is committed
@@ -118,14 +102,10 @@ type
     procedure Query(const ASQL: string; const ATransaction: TSQLTransaction;
       const AOnBeforeOpen: TProc<TSQLQuery>; const AOnDataSetReady: TProc<TSQLQuery>); overload; virtual;
 
-    function SetName<T: TComponent>(const AComponent: T; const AName: string): T;
-
     // committed when ADoSomething returns, rolled back when it raises
     procedure InTransaction(const ADoSomething: TProc<TSQLTransaction>);
 
     property Connection: TSQLConnector read GetConnection;
-    property ConnectionDefName: string read FConnectionDefName write SetConnectionDefName;
-    property Activation: IMARSActivation read FActivation;
 
     // the definitions under ASliceName (i.e. 'SQLdb'): one per slice, its name the name of the slice
     class function LoadConnectionDefs(const AParameters: TMARSParameters;
@@ -144,7 +124,6 @@ type
 
     class constructor CreateClass;
     class destructor DestroyClass;
-    class procedure AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
     class property AfterCreateConnection: TAfterCreateConnectionProc read FAfterCreateConnection write FAfterCreateConnection;
   end;
 
@@ -157,20 +136,10 @@ uses
 , MARS.Data.SQLdb.ReadersAndWriters
 ;
 
-{ ConnectionAttribute }
-
-constructor ConnectionAttribute.Create(AConnectionDefName: string; const AExpandMacros: Boolean);
-begin
-  inherited Create;
-  FConnectionDefName := AConnectionDefName;
-  FExpandMacros := AExpandMacros;
-end;
-
 { TMARSSQLdb }
 
 class constructor TMARSSQLdb.CreateClass;
 begin
-  FContextValueProviders := [];
   FAfterCreateConnection := nil;
   FConnectionDefs := TObjectDictionary<string, TStrings>.Create([doOwnsValues]);
   FPool := TObjectDictionary<string, TObjectList<TSQLConnector>>.Create([doOwnsValues]);
@@ -387,37 +356,25 @@ begin
     LConnection.Free;
 end;
 
-class procedure TMARSSQLdb.AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
-begin
-  FContextValueProviders := FContextValueProviders + [AContextValueProviderProc];
-end;
-
-constructor TMARSSQLdb.Create(const AConnectionDefName: string; const AActivation: IMARSActivation);
-begin
-  inherited Create;
-  ConnectionDefName := AConnectionDefName;
-  FActivation := AActivation;
-end;
-
 destructor TMARSSQLdb.Destroy;
 begin
-  ReleaseConnection(FConnectionDefName, FConnection); // what is still active is rolled back
+  ReleaseConnection(ConnectionDefName, FConnection); // what is still active is rolled back
   inherited;
 end;
 
 procedure TMARSSQLdb.SetConnectionDefName(const Value: string);
 begin
-  if FConnectionDefName <> Value then
+  if ConnectionDefName <> Value then
   begin
-    ReleaseConnection(FConnectionDefName, FConnection);
-    FConnectionDefName := Value;
+    ReleaseConnection(ConnectionDefName, FConnection);
+    inherited;
   end;
 end;
 
 function TMARSSQLdb.GetConnection: TSQLConnector;
 begin
   if not Assigned(FConnection) then
-    FConnection := AcquireConnection(ConnectionDefName, FActivation);
+    FConnection := AcquireConnection(ConnectionDefName, Activation);
   Result := FConnection;
 end;
 
@@ -431,17 +388,6 @@ begin
   end
   else
     Result := Connection.Transaction;
-end;
-
-class function TMARSSQLdb.GetContextValue(const AName: string; const AActivation: IMARSActivation;
-  const ADesiredType: TFieldType): TValue;
-var
-  LCustomProvider: TContextValueProviderProc;
-begin
-  Result := TMARSActivation.GetValueByName(AName, AActivation);
-  if Result.IsEmpty then // last chance, custom injection
-    for LCustomProvider in FContextValueProviders do
-      LCustomProvider(AActivation, AName, ADesiredType, Result);
 end;
 
 procedure TMARSSQLdb.InjectParamValues(const AParams: TParams; const AOnlyIfEmpty: Boolean);
@@ -585,12 +531,6 @@ begin
   finally
     LTransaction.Free;
   end;
-end;
-
-function TMARSSQLdb.SetName<T>(const AComponent: T; const AName: string): T;
-begin
-  AComponent.Name := AName;
-  Result := AComponent;
 end;
 
 end.

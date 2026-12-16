@@ -17,6 +17,7 @@ uses
 , DBAccess, MyAccess
 // MARS
 , MARS.Core.Activation.Interfaces
+, MARS.Data.Access
 , MARS.Core.Exceptions
 , MARS.Utils.Parameters
 , MARS.Data.MyDAC.Utils
@@ -27,18 +28,9 @@ type
 
   MARSMyDACAttribute = class(TCustomAttribute);
 
-  ConnectionAttribute = class(MARSMyDACAttribute)
-  private
-    FConnectionDefName: string;
-    FExpandMacros: Boolean;
-  public
-    constructor Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-    property ConnectionDefName: string read FConnectionDefName;
-    property ExpandMacros: Boolean read FExpandMacros;
-  end;
+  ConnectionAttribute = MARS.Data.Access.ConnectionAttribute;
 
-  // unambiguous name of ConnectionAttribute, i.e. [MyDACConnection('DEFNAME')], for units that
-  // use more than one MARS data access integration (all of them declare ConnectionAttribute)
+  // another name of ConnectionAttribute (MARS.Data.Access, the same class for all the data access integrations)
   MyDACConnectionAttribute = ConnectionAttribute;
 
   SQLStatementAttribute = class(MARSMyDACAttribute)
@@ -51,29 +43,20 @@ type
     property SQLStatement: string read FSQLStatement;
   end;
 
-  TContextValueProviderProc = reference to procedure (const AActivation: IMARSActivation;
-    const AName: string; const ADesiredType: TFieldType; out AValue: TValue);
+  TContextValueProviderProc = MARS.Data.Access.TContextValueProviderProc;
 
   TAfterCreateConnectionProc = reference to procedure(const AConnection: TMyConnection; const AActivation: IMARSActivation);
 
-  TMARSMyDAC = class
+  TMARSMyDAC = class(TMARSDataAccess)
   private
-    FConnectionDefName: string;
     FConnection: TMyConnection;
-    FActivation: IMARSActivation;
     class var FConnectionDefs: TDictionary<string, string>;
   protected
     procedure CheckTransaction(const ATransaction: TMyTransaction); virtual;
-    procedure SetConnectionDefName(const Value: string); virtual;
+    procedure SetConnectionDefName(const Value: string); override;
     function GetConnection: TMyConnection; virtual;
-    class var FContextValueProviders: TArray<TContextValueProviderProc>;
     class var FAfterCreateConnection: TAfterCreateConnectionProc;
   public
-    const PARAM_AND_MACRO_DELIMITER = '_';
-
-    class function GetContextValue(const AName: string; const AActivation: IMARSActivation;
-      const ADesiredType: TFieldType = ftUnknown): TValue; virtual;
-
     procedure InjectParamValues(const AParams: TDAParams;
       const AOnlyIfEmpty: Boolean = True); virtual;
     procedure InjectMacroValues(const AMacros: TMacros;
@@ -82,8 +65,6 @@ type
     procedure InjectMacroAndParamValues(const ACommand: TCustomDASQL; const AOnlyIfEmpty: Boolean = True); overload;
     procedure InjectMacroAndParamValues(const ADataSet: TCustomDADataSet; const AOnlyIfEmpty: Boolean = True); overload;
 
-    constructor Create(const AConnectionDefName: string;
-      const AActivation: IMARSActivation = nil); virtual;
     destructor Destroy; override;
 
     function CreateCommand(const ASQL: string = ''; const ATransaction: TMyTransaction = nil;
@@ -127,13 +108,9 @@ type
       const AOnBeforeOpen: TProc<TMyQuery>;
       const AOnDataSetReady: TProc<TMyQuery>); overload; virtual;
 
-    function SetName<T: TComponent>(const AComponent: T; const AName: string): T; overload;
-
     procedure InTransaction(const ADoSomething: TProc<TMyTransaction>);
 
     property Connection: TMyConnection read GetConnection;
-    property ConnectionDefName: string read FConnectionDefName write SetConnectionDefName;
-    property Activation: IMARSActivation read FActivation;
 
     class function LoadConnectionDefs(const AParameters: TMARSParameters;
       const ASliceName: string = ''): TArray<string>;
@@ -144,7 +121,6 @@ type
 
     class constructor CreateClass;
     class destructor DestroyClass;
-    class procedure AddContextValueProvider(const AContextValueProviderProc: TContextValueProviderProc);
     class property AfterCreateConnection: TAfterCreateConnectionProc read FAfterCreateConnection write FAfterCreateConnection;
   end;
 
@@ -303,15 +279,6 @@ begin
   end;
 end;
 
-{ ConnectionAttribute }
-
-constructor ConnectionAttribute.Create(AConnectionDefName: string; const AExpandMacros: Boolean = False);
-begin
-  inherited Create;
-  FConnectionDefName := AConnectionDefName;
-  FExpandMacros := AExpandMacros;
-end;
-
 { SQLStatementAttribute }
 
 constructor SQLStatementAttribute.Create(AName, ASQLStatement: string);
@@ -331,12 +298,6 @@ begin
     raise EMARSMyDACException.Create('The transaction does not belong to the connection of this TMARSMyDAC instance');
 end;
 
-class procedure TMARSMyDAC.AddContextValueProvider(
-  const AContextValueProviderProc: TContextValueProviderProc);
-begin
-  FContextValueProviders := FContextValueProviders + [TContextValueProviderProc(AContextValueProviderProc)];
-end;
-
 class procedure TMARSMyDAC.CloseConnectionDefs(
   const AConnectionDefNames: TArray<string>);
 var
@@ -351,17 +312,8 @@ begin
   end;
 end;
 
-constructor TMARSMyDAC.Create(const AConnectionDefName: string;
-  const AActivation: IMARSActivation);
-begin
-  inherited Create();
-  ConnectionDefName := AConnectionDefName;
-  FActivation := AActivation;
-end;
-
 class constructor TMARSMyDAC.CreateClass;
 begin
-  FContextValueProviders := [];
   FAfterCreateConnection := nil;
   FConnectionDefs := TDictionary<string, string>.Create();
 end;
@@ -504,20 +456,8 @@ end;
 function TMARSMyDAC.GetConnection: TMyConnection;
 begin
   if not Assigned(FConnection) then
-    FConnection := CreateConnectionByDefName(ConnectionDefName, FActivation);
+    FConnection := CreateConnectionByDefName(ConnectionDefName, Activation);
   Result := FConnection;
-end;
-
-class function TMARSMyDAC.GetContextValue(const AName: string; const AActivation: IMARSActivation;
-  const ADesiredType: TFieldType): TValue;
-var
-  LCustomProvider: TContextValueProviderProc;
-begin
-  Result := TMARSActivation.GetValueByName(AName, AActivation);
-
-  if Result.IsEmpty then   // last chance, custom injection
-    for LCustomProvider in FContextValueProviders do
-      LCustomProvider(AActivation, AName, ADesiredType, Result);
 end;
 
 procedure TMARSMyDAC.InjectMacroAndParamValues(
@@ -602,17 +542,11 @@ end;
 
 procedure TMARSMyDAC.SetConnectionDefName(const Value: string);
 begin
-  if FConnectionDefName <> Value then
+  if ConnectionDefName <> Value then
   begin
     FreeAndNil(FConnection);
-    FConnectionDefName := Value;
+    inherited;
   end;
-end;
-
-function TMARSMyDAC.SetName<T>(const AComponent: T; const AName: string): T;
-begin
-  AComponent.Name := AName;
-  Result := AComponent;
 end;
 
 {$ELSE}

@@ -51,55 +51,8 @@ uses
 
 class function TMARSSQLdbInjectionService.GetConnectionDefName(const ADestination: TRttiObject;
   const AActivation: IMARSActivation): string;
-var
-  LConnectionDefName: string;
-  LExpandMacros: Boolean;
 begin
-  LConnectionDefName := '';
-  LExpandMacros := False;
-
-  // field, property or method parameter
-  ADestination.HasAttribute<ConnectionAttribute>(
-    procedure (AAttrib: ConnectionAttribute)
-    begin
-      LConnectionDefName := AAttrib.ConnectionDefName;
-      LExpandMacros := AAttrib.ExpandMacros;
-    end
-  );
-
-  // the method
-  if LConnectionDefName = '' then
-    TRttiHelper.IfHasAttribute<ConnectionAttribute>(AActivation.MethodAttributes,
-      procedure (AAttrib: ConnectionAttribute)
-      begin
-        LConnectionDefName := AAttrib.ConnectionDefName;
-        LExpandMacros := AAttrib.ExpandMacros;
-      end
-    );
-
-  // the resource
-  if LConnectionDefName = '' then
-    TRttiHelper.IfHasAttribute<ConnectionAttribute>(AActivation.ResourceAttributes,
-      procedure (AAttrib: ConnectionAttribute)
-      begin
-        LConnectionDefName := AAttrib.ConnectionDefName;
-        LExpandMacros := AAttrib.ExpandMacros;
-      end
-    );
-
-  // the application parameters
-  if LConnectionDefName = '' then
-  begin
-    LConnectionDefName := AActivation.Application.Parameters.ByName(
-      SQLdb_ConnectionDefName_PARAM, SQLdb_ConnectionDefName_PARAM_DEFAULT).AsString;
-    LExpandMacros := AActivation.Application.Parameters.ByName(
-      SQLdb_ConnectionExpandMacros_PARAM, SQLdb_ConnectionExpandMacros_PARAM_DEFAULT).AsBoolean;
-  end;
-
-  if LExpandMacros then
-    LConnectionDefName := TMARSSQLdb.GetContextValue(LConnectionDefName, AActivation, ftString).AsString;
-
-  Result := LConnectionDefName;
+  Result := TMARSSQLdb.ConnectionDefNameFor(ADestination, AActivation, 'SQLdb');
 end;
 
 procedure TMARSSQLdbInjectionService.GetValue(const ADestination: TRttiObject;
