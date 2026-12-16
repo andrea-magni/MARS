@@ -10,7 +10,7 @@ unit MARS.Core.Activation.Interfaces;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections, Rtti, Diagnostics
+  System.SysUtils, System.Classes, System.Generics.Collections, System.Rtti, System.Diagnostics
 , MARS.Core.URL, MARS.Core.Token
 , MARS.Core.Engine.Interfaces
 , MARS.Core.Application.Interfaces

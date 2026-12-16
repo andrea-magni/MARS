@@ -8,7 +8,7 @@ unit MARS.Utils.ReqRespLogger.Interfaces;
 interface
 
 uses
-    Rtti
+    System.Rtti
   , MARS.Core.Engine.Interfaces
 ;
 

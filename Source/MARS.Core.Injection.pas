@@ -9,8 +9,8 @@ unit MARS.Core.Injection;
 
 interface
 
-uses
-    Classes, SysUtils, Generics.Collections, Rtti, TypInfo
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+    System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti, System.TypInfo
   , MARS.Core.Declarations
   , MARS.Core.Injection.Interfaces
   , MARS.Core.Injection.Types

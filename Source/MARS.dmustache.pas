@@ -10,7 +10,7 @@ unit MARS.dmustache;
 interface
 
 uses
-  System.Classes, System.SysUtils, Rtti
+  System.Classes, System.SysUtils, System.Rtti
 
 , MARS.Core.Application.Interfaces
 , MARS.Core.Attributes
@@ -71,7 +71,7 @@ type
 implementation
 
 uses
-  IOUTils
+  System.IOUtils
   , MARS.Core.Utils
   , MARS.Rtti.Utils
   , MARS.dmustache.InjectionService
@@ -121,7 +121,7 @@ end;
 
 function TMARSdmustache.GetTemplateFileName(const AFileName: string): string;
 begin
-  if IsRelativePath(AFileName) then
+  if TPath.IsRelativePath(AFileName) then
     Result := TPath.Combine(GetTemplatesFolder, AFileName)
   else
     Result := AFileName;
@@ -151,7 +151,8 @@ var
 begin
   LTemplate := TStringList.Create;
   try
-    LTemplate.LoadFromFile(GetTemplateFileName(ATemplateFileName));
+    // UTF-8 with or without BOM (Delphi took a file without BOM as ANSI)
+    LTemplate.LoadFromFile(GetTemplateFileName(ATemplateFileName), TEncoding.UTF8);
     if TSynMustache.TryRenderJson(StringToUTF8(LTemplate.Text), StringToUTF8(AJSON), LOutput) then
       Result := UTF8ToString(LOutput)
     else

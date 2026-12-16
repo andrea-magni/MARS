@@ -8,20 +8,29 @@ unit MARS.Utils.ReqRespLogger.Memory;
 
 interface
 
-uses
-  Classes, SysUtils, Diagnostics
-  , Data.DB, FireDAC.Comp.Client, FireDAC.Stan.Param, FireDAC.Comp.DataSet
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.Diagnostics
+  , Data.DB
+{$IFDEF FPC}
+  , Data.BufDataset
+{$ELSE}
+  , FireDAC.Comp.Client, FireDAC.Stan.Param, FireDAC.Comp.DataSet
+  , Web.HttpApp, MARS.http.Server.Indy
+{$ENDIF}
   , MARS.Utils.ReqRespLogger.Interfaces
-  , Web.HttpApp, SyncObjs, Rtti
+  , System.SyncObjs, System.Rtti
   , MARS.Core.Activation
   , MARS.Core.Activation.Interfaces
-  , MARS.Core.RequestAndResponse.Interfaces, MARS.http.Server.Indy
+  , MARS.Core.RequestAndResponse.Interfaces
 ;
 
 type
+  // the table of the log: FireDAC under Delphi, fcl-db under FPC
+  TMARSReqRespMemTable = {$IFDEF FPC}TBufDataset{$ELSE}TFDMemTable{$ENDIF};
+
   TMARSReqRespLoggerMemory=class(TInterfacedObject, IMARSReqRespLogger)
   private
-    FMemory: TFDMemTable;
+    FMemory: TMARSReqRespMemTable;
     FCriticalSection: TCriticalSection;
     class var _Instance: TMARSReqRespLoggerMemory;
   public
@@ -48,6 +57,7 @@ type
     class destructor ClassDestroy;
   end;
 
+{$IFNDEF FPC} // WebBroker (MARS.http.Server.Indy): more about the request and the response
   TMARSWebRequestHelper = class helper for TMARSWebRequest
   public
     procedure ToDataSet(const ADataSet: TDataSet);
@@ -57,6 +67,7 @@ type
   public
     procedure ToDataSet(const ADataSet: TDataSet);
   end;
+{$ENDIF}
 
 
 implementation
@@ -76,7 +87,7 @@ begin
   TMARSActivation.RegisterBeforeInvoke(
     procedure (const AR: IMARSActivation; out AIsAllowed: Boolean)
     begin
-      if not AR.Engine.Parameters.ByName('MemoryLogging.Enabled').AsBoolean then
+      if not AR.Engine.Parameters.ByName('MemoryLogging.Enabled', False).AsBoolean then
         Exit;
 
       TMARSReqRespLoggerMemory.Instance.LogIncoming(AR);
@@ -86,7 +97,7 @@ begin
   TMARSActivation.RegisterAfterInvoke(
     procedure (const AR: IMARSActivation)
     begin
-      if not AR.Engine.Parameters.ByName('MemoryLogging.Enabled').AsBoolean then
+      if not AR.Engine.Parameters.ByName('MemoryLogging.Enabled', False).AsBoolean then
         Exit;
 
       TMARSReqRespLoggerMemory.Instance.LogOutgoing(AR);
@@ -106,7 +117,12 @@ procedure TMARSReqRespLoggerMemory.Clear;
 begin
   FCriticalSection.Enter;
   try
+{$IFDEF FPC} // no EmptyDataSet in TBufDataset
+    FMemory.Close;
+    FMemory.CreateDataset;
+{$ELSE}
     FMemory.EmptyDataSet;
+{$ENDIF}
   finally
     FCriticalSection.Leave;
   end;
@@ -119,9 +135,10 @@ begin
 
   FCriticalSection.Enter;
   try
-    FMemory := TFDMemTable.Create(nil);
+    FMemory := TMARSReqRespMemTable.Create(nil);
     try
-      FMemory.FieldDefs.Add('TimeStamp', ftTimeStamp);
+      // FPC has no field class for ftTimeStamp
+      FMemory.FieldDefs.Add('TimeStamp', {$IFDEF FPC}ftDateTime{$ELSE}ftTimeStamp{$ENDIF});
       FMemory.FieldDefs.Add('Engine', ftString, 255);
       FMemory.FieldDefs.Add('Application', ftString, 255);
       FMemory.FieldDefs.Add('ActivationID', ftString, 100);
@@ -143,7 +160,7 @@ begin
       FMemory.FieldDefs.Add('ExecutionTime', ftInteger);
       FMemory.CreateDataSet;
     except
-      FMemory.Free;
+      FreeAndNil(FMemory); // Destroy runs too
       raise;
     end;
   finally
@@ -170,14 +187,18 @@ end;
 
 function TMARSReqRespLoggerMemory.GetMemorySnapshot: TDataset;
 var
-  LSnapshot: TFDMemTable;
+  LSnapshot: TMARSReqRespMemTable;
 begin
-  LSnapshot := TFDMemTable.Create(nil);
+  LSnapshot := TMARSReqRespMemTable.Create(nil);
   try
     ReadMemory(
       procedure (AMemory: TDataSet)
       begin
+{$IFDEF FPC}
+        LSnapshot.CopyFromDataset(AMemory);
+{$ELSE}
         LSnapShot.Data := (AMemory as TFDMemTable).Data;
+{$ENDIF}
       end
     );
     Result := LSnapshot;
@@ -279,9 +300,11 @@ begin
 
       // the WebBroker request has more to tell; any other server (DCS) through the interface
       // (the cast to TMARSWebRequest raised there: every request was a 500)
+{$IFNDEF FPC}
       if TObject(AR.Request) is TMARSWebRequest then
         TMARSWebRequest(TObject(AR.Request)).ToDataSet(FMemory)
       else
+{$ENDIF}
         RequestToDataSet(AR.Request, FMemory);
       FMemory.Post;
       Trim(AR);
@@ -315,9 +338,11 @@ begin
       if Assigned( AR.Token ) then
         FMemory.FieldByName('TokenClaims').AsString := AR.Token.Claims.ToString;
 
+{$IFNDEF FPC}
       if TObject(AR.Response) is TMARSWebResponse then
         TMARSWebResponse(TObject(AR.Response)).ToDataSet(FMemory)
       else
+{$ENDIF}
       begin
         RequestToDataSet(AR.Request, FMemory);
         ResponseToDataSet(AR.Response, FMemory);
@@ -344,6 +369,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 { TWebRequestHelper }
 
 procedure TMARSWebRequestHelper.ToDataSet(const ADataSet: TDataSet);
@@ -422,5 +448,6 @@ begin
   end;
   ADataSet.FieldByName('Cookie').AsString := LCookies;
 end;
+{$ENDIF}
 
 end.

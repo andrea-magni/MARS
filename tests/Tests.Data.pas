@@ -1,20 +1,39 @@
 unit Tests.Data;
 
+// The dataset utilities of MARS.Data.Utils on the EMPLOYEES table of the FireDAC demo database;
+// with FPC on a TBufDataset (fcl-db) with the first columns of that table.
+
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , DUnitX.TestFramework
+{$IFDEF FPC}
+, Data.DB, Data.BufDataset
+{$ELSE}
 , FireDAC.Stan.Param, FireDAC.Comp.Client, FireDAC.Comp.DataSet, FireDAC.ConsoleUI.Wait, FireDAC.Phys.SQLite
+{$ENDIF}
 , MARS.Core.URL, MARS.Core.Utils, MARS.Data.Utils
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
+  {$IFDEF FPC}
+  TFDMemTable = TBufDataset;
+  {$ENDIF}
+
   [TestFixture('Data')]
   TMARSDataTest = class(TObject)
   private
+    {$IFDEF FPC}
+    FDQuery1: TBufDataset;
+    {$ELSE}
     FDConnection: TFDConnection;
     FDQuery1, FDQuery2, FDQuery3: TFDCustomQuery;
+    {$ENDIF}
   public
     [Setup]
     procedure Setup;
@@ -31,16 +50,20 @@ type
 implementation
 
 uses
-  IOUtils, Data.DB, System.JSON, Generics.Collections
+  System.IOUtils{$IFNDEF FPC}, Data.DB{$ENDIF}, System.JSON, System.Generics.Collections
 , MARS.Core.JSON, MARS.Core.Activation.Interfaces
+{$IFNDEF FPC}
 , Tests.FireDAC
+{$ENDIF}
 ;
 
 { TMARSDataTest }
 
 procedure TMARSDataTest.UtilsDataSetToXMLEscapesValues;
+var
+  LTable: TFDMemTable;
 begin
-  var LTable := TFDMemTable.Create(nil);
+  LTable := TFDMemTable.Create(nil);
   try
     LTable.FieldDefs.Add('Name', ftString, 50);
     LTable.CreateDataSet;
@@ -53,20 +76,24 @@ begin
 end;
 
 procedure TMARSDataTest.UtilsDataSetToJSONArray;
+var
+  LNumericField: TNumericField;
+  LJSON: TJSONArray;
+  LFirstElement: TJSONValue;
 begin
   Assert.IsTrue(FDQuery1.FieldByName('EmployeeID') is TNumericField, 'EmployeeID is TNumericField');
 
-  var LNumericField := FDQuery1.FieldByName('EmployeeID') as TNumericField;
+  LNumericField := FDQuery1.FieldByName('EmployeeID') as TNumericField;
 
   LNumericField.DisplayFormat := '000';
 
-  var LJSON := DataSetToJSONArray(FDQuery1);
+  LJSON := DataSetToJSONArray(FDQuery1);
   Assert.IsNotNull(LJSON, 'Serialization to JSON');
   Assert.InheritsFrom(LJSON.ClassType, TJSONArray, 'JSON is TJSONArray');
   Assert.IsTrue(LJSON.Count > 0, 'Array is not empty');
   try
 
-    var LFirstElement := LJSON.Items[0];
+    LFirstElement := LJSON.Items[0];
     Assert.InheritsFrom(LFirstElement.ClassType, TJSONObject, 'Element is TJSONObject');
 
     Assert.IsTrue(LFirstElement.P['EmployeeID'].ClassType = TJSONNumber, 'Numeric field should be TJSONNumber but it is not');
@@ -76,8 +103,11 @@ begin
 end;
 
 procedure TMARSDataTest.UtilsDataSetToJSONArrayEx;
+var
+  LJSON: TJSONArray;
+  LFirstElement: TJSONValue;
 begin
-  var LJSON := DataSetToJSONArray(
+  LJSON := DataSetToJSONArray(
     FDQuery1
   , nil
   , function (const AArray: TJSONArray; const AElement: TJSONObject): Boolean
@@ -111,7 +141,7 @@ begin
   Assert.IsTrue(LJSON.Count > 0, 'Array is not empty');
   try
 
-    var LFirstElement := LJSON.Items[0];
+    LFirstElement := LJSON.Items[0];
     Assert.InheritsFrom(LFirstElement.ClassType, TJSONObject, 'Element is TJSONObject');
 
     Assert.IsTrue(LFirstElement.P['customBool'] is TJSONBool, 'customBool pair with boolean value is missing');
@@ -124,19 +154,25 @@ begin
 end;
 
 procedure TMARSDataTest.UtilsDataSetToJSONArrayEx2;
+var
+  LJSON: TJSONArray;
+  LFirstElement: TJSONValue;
 begin
-  var LJSON := DataSetToJSONArray(
+  LJSON := DataSetToJSONArray(
     FDQuery1
   , nil
   , function (const AArray: TJSONArray; const AElement: TJSONObject): Boolean
-    var LOtherFields: TJSONArray;
+    var
+      LOtherFields: TJSONArray;
+      LField: TField;
+      LElement: TJSONObject;
     begin
       LOtherFields := TJSONArray.Create;
-      for var LField in FDQuery1.Fields do
+      for LField in FDQuery1.Fields do
       begin
         if LField.Index > 5 then
         begin
-          var LElement := TJSONObject.Create;
+          LElement := TJSONObject.Create;
           LElement.WriteStringValue('fieldName', LField.FieldName);
           FieldToJSONObject(LElement, 'value', LField);
           LOtherFields.Add(LElement);
@@ -160,7 +196,7 @@ begin
   Assert.IsTrue(LJSON.Count > 0, 'Array is not empty');
   try
 
-    var LFirstElement := LJSON.Items[0];
+    LFirstElement := LJSON.Items[0];
     Assert.InheritsFrom(LFirstElement.ClassType, TJSONObject, 'Element is TJSONObject');
 
     Assert.IsTrue(LFirstElement.P['otherFields'].ClassType = TJSONArray, 'otherFields pair with array value is missing');
@@ -174,6 +210,39 @@ begin
 end;
 
 
+{$IFDEF FPC}
+procedure TMARSDataTest.Setup;
+begin
+  // the first columns of EMPLOYEES (FDDemo.sdb)
+  FDQuery1 := TBufDataset.Create(nil);
+  try
+    FDQuery1.FieldDefs.Add('EmployeeID', ftInteger);
+    FDQuery1.FieldDefs.Add('LastName', ftString, 20);
+    FDQuery1.FieldDefs.Add('FirstName', ftString, 10);
+    FDQuery1.FieldDefs.Add('Title', ftString, 30);
+    FDQuery1.FieldDefs.Add('TitleOfCourtesy', ftString, 25);
+    FDQuery1.FieldDefs.Add('BirthDate', ftDateTime);
+    FDQuery1.FieldDefs.Add('HireDate', ftDateTime);
+    FDQuery1.FieldDefs.Add('Address', ftString, 60);
+    FDQuery1.FieldDefs.Add('City', ftString, 15);
+    FDQuery1.CreateDataset;
+    FDQuery1.AppendRecord([1, 'Davolio', 'Nancy', 'Sales Representative', 'Ms.',
+      EncodeDate(1948, 12, 8), EncodeDate(1992, 5, 1), '507 - 20th Ave. E. Apt. 2A', 'Seattle']);
+    FDQuery1.AppendRecord([2, 'Fuller', 'Andrew', 'Vice President, Sales', 'Dr.',
+      EncodeDate(1952, 2, 19), EncodeDate(1992, 8, 14), '908 W. Capital Way', 'Tacoma']);
+    FDQuery1.First;
+    FDQuery1.Name := 'EmployeesQuery';
+  except
+    FreeAndNil(FDQuery1);
+    raise;
+  end;
+end;
+
+procedure TMARSDataTest.TearDown;
+begin
+  FreeAndNil(FDQuery1);
+end;
+{$ELSE}
 procedure TMARSDataTest.Setup;
 begin
   FDConnection := TFDConnection.Create(nil);
@@ -227,6 +296,7 @@ begin
   FreeAndNil(FDQuery3);
   FreeAndNil(FDConnection);
 end;
+{$ENDIF}
 
 
 initialization

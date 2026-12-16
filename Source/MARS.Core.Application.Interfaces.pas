@@ -10,8 +10,8 @@ unit MARS.Core.Application.Interfaces;
 
 interface
 
-uses
-    SysUtils, Classes, Rtti, Generics.Collections
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+    System.SysUtils, System.Classes, System.Rtti, System.Generics.Collections
   , MARS.Core.Classes, MARS.Core.URL, MARS.Core.Exceptions, MARS.Utils.Parameters
   , MARS.Core.Registry.Utils
 ;

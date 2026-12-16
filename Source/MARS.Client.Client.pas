@@ -10,7 +10,7 @@ unit MARS.Client.Client;
 interface
 
 uses
-  SysUtils, Classes
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes
 , MARS.Core.JSON
 , MARS.Core.Utils
 , MARS.Core.MediaType
@@ -46,6 +46,13 @@ type
   TMARSClientBeforeExecuteProc = reference to procedure (const AURL: string;
     const AClient: TMARSCustomClient);
 
+  // the completion handler of GetJSONAsync<T>: the response as T. A method of a generic class, not a closure in a
+  // generic method, which FPC cannot specialize from another unit
+  TMARSClientJSONResponseHandler<T: TJSONValue> = class
+  public
+    class function Handler(const ACompletionHandler: TProc<T>): TProc<TJSONValue>;
+  end;
+
   TMARSProxyConfig = class(TPersistent)
   private
     FPort: Integer;
@@ -79,6 +86,11 @@ type
     FLogCustomHeaders: TStringList;
     procedure SetProxyConfig(const Value: TMARSProxyConfig);
     procedure SetLogOptions(const Value: TMARSClientLogOptions);
+    // GetJSONAsync<T>: frees the client, application and resource it creates when the call ends, failed or not
+    class procedure DoGetJSONAsync(const AEngineURL, AAppName, AResourceName: string;
+      const APathParams: TArray<string>; const AQueryParams: TStrings;
+      const ACompletionHandler: TProc<TJSONValue>; const AOnException: TMARSClientExecptionProc;
+      const AToken: string; const ASynchronize: Boolean);
   protected
     class var FBeforeExecuteProcs: TArray<TMARSClientBeforeExecuteProc>;
     class var FLoggers: TArray<TMARSClientLogProc>;
@@ -248,7 +260,8 @@ function MARSQueryParam(const AName: string; const AValue: string = ''): TMARSQu
 implementation
 
 uses
-  Rtti, TypInfo, DateUtils, Diagnostics, NetEncoding
+  System.Generics.Collections,
+  System.Rtti, System.TypInfo, System.DateUtils, System.Diagnostics, System.NetEncoding
 , MARS.Core.URL
 , MARS.Client.CustomResource
 , MARS.Client.Resource
@@ -770,17 +783,35 @@ begin
   end;
 end;
 
+class function TMARSClientJSONResponseHandler<T>.Handler(const ACompletionHandler: TProc<T>): TProc<TJSONValue>;
+begin
+  Result :=
+    procedure (AResponse: TJSONValue)
+    begin
+      if Assigned(ACompletionHandler) then
+        ACompletionHandler(AResponse as T);
+    end;
+end;
+
 class procedure TMARSCustomClient.GetJSONAsync<T>(const AEngineURL, AAppName,
   AResourceName: string; const APathParams: TArray<string>;
   const AQueryParams: TStrings; const ACompletionHandler: TProc<T>;
   const AOnException: TMARSClientExecptionProc; const AToken: string;
   const ASynchronize: Boolean);
+begin
+  DoGetJSONAsync(AEngineURL, AAppName, AResourceName, APathParams, AQueryParams,
+    TMARSClientJSONResponseHandler<T>.Handler(ACompletionHandler), AOnException, AToken, ASynchronize);
+end;
+
+class procedure TMARSCustomClient.DoGetJSONAsync(const AEngineURL, AAppName, AResourceName: string;
+  const APathParams: TArray<string>; const AQueryParams: TStrings;
+  const ACompletionHandler: TProc<TJSONValue>; const AOnException: TMARSClientExecptionProc;
+  const AToken: string; const ASynchronize: Boolean);
 var
   LClient: TMARSCustomClient;
   LResource: TMARSClientResourceJSON;
   LApp: TMARSClientApplication;
   LIndex: Integer;
-  LFinalURL: string;
 begin
   LClient := Create(nil);
   try
@@ -802,22 +833,30 @@ begin
         if Assigned(AQueryParams) then
           LResource.QueryParams.Assign(AQueryParams);
 
-        LFinalURL := LResource.URL;
         LResource.SpecificToken := AToken;
         LResource.GETAsync(
           nil
         , procedure (AResource: TMARSClientCustomResource)
           begin
             try
-              if Assigned(ACompletionHandler) then
-                ACompletionHandler((AResource as TMARSClientResourceJSON).Response as T);
+              ACompletionHandler((AResource as TMARSClientResourceJSON).Response);
             finally
               LResource.Free;
               LApp.Free;
               LClient.Free;
             end;
           end
-        , AOnException
+        , procedure (AException: Exception)
+          begin
+            try
+              if Assigned(AOnException) then
+                AOnException(AException);
+            finally
+              LResource.Free;
+              LApp.Free;
+              LClient.Free;
+            end;
+          end
         , ASynchronize
         );
         except
@@ -1112,13 +1151,14 @@ end;
 class function TMARSCustomClient.FormUrlEncodedContent(const AFormUrlEncoded: TMARSParameters): TStringStream;
 var
   LPairs: TArray<string>;
+var
+  LItem: TPair<string, TValue>;
 begin
   LPairs := [];
   if Assigned(AFormUrlEncoded) then
     // the names and values of AsStrings, as the Net and Http clients send them with POST
-    for var LItem in AFormUrlEncoded do
-      LPairs := LPairs + [TNetEncoding.URL.EncodeForm(LItem.Key, [], TEncoding.UTF8) + '='
-        + TNetEncoding.URL.EncodeForm(LItem.Value.ToString, [], TEncoding.UTF8)];
+    for LItem in AFormUrlEncoded do
+      LPairs := LPairs + [URLEncodeForm(LItem.Key) + '=' + URLEncodeForm(LItem.Value.ToString)];
   Result := TStringStream.Create(string.Join('&', LPairs), TEncoding.ASCII, False);
 end;
 

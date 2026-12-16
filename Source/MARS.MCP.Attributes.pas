@@ -10,7 +10,7 @@ unit MARS.MCP.Attributes;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Core.Attributes
 ;
 

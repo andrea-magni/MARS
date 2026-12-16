@@ -10,7 +10,7 @@ unit MARS.Client.Resource;
 interface
 
 uses
-  SysUtils, Classes
+  System.SysUtils, System.Classes
 
 , MARS.Client.CustomResource
 , MARS.Client.Utils

@@ -344,7 +344,7 @@ begin
   end;
   {$ENDIF}
 end;
-{$WARN SYMBOL_PLATFORM DEFAULT}
+{$WARN SYMBOL_PLATFORM ON}
 
 // the sign of ADigits * 10^AExponent - AMultiplier * 2^APower2
 function CompareDecimalBinary(const ADigits: TFloatTextBig; const AExponent: Integer;

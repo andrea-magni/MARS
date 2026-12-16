@@ -9,8 +9,8 @@ unit MARS.Core.Activation;
 
 interface
 
-uses
-  SysUtils, Classes, Generics.Collections, Rtti, Diagnostics
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Generics.Collections, System.Rtti, System.Diagnostics
 
 , MARS.Core.Classes, MARS.Core.URL, MARS.Core.MediaType
 , MARS.Core.Application.Interfaces
@@ -20,6 +20,7 @@ uses
 , MARS.Core.MessageBodyWriter, MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.Routes
 ;
+{$I MARS.FPC.RTTI.inc}
 
 type
   TMARSActivation = class;
@@ -191,7 +192,7 @@ type
 implementation
 
 uses
-  TypInfo, StrUtils, Generics.Defaults
+  System.TypInfo, System.StrUtils, System.Generics.Defaults
 , MARS.Core.Attributes, MARS.Core.Response, MARS.Core.MessageBodyReader
 , MARS.Core.Exceptions, MARS.Core.Utils, MARS.Utils.Parameters, MARS.Utils.JWT, MARS.Rtti.Utils
 , MARS.Core.Injection, MARS.Core.Activation.InjectionService
@@ -558,6 +559,7 @@ var
   LReturnType: TRttiType;
   LBodyStreamProvider: IMessageBodyStreamProvider;
   LServerSideEventsProvider: IMessageServerSideEventsProvider;
+  LWritableMediaTypes: TArray<string>;
 begin
   // 1 - TMARSResponse (override)
   if (not AValue.IsEmpty) // workaround for IsInstanceOf returning True on empty value (https://quality.embarcadero.com/browse/RSP-15301)
@@ -582,7 +584,7 @@ begin
         // No writer at all (or a server-chosen content type): a server error, 500.
         if not ARewriteAccept then
         begin
-          var LWritableMediaTypes := TMARSMessageBodyRegistry.Instance.GetWritableMediaTypes(Self, LReturnType);
+          LWritableMediaTypes := TMARSMessageBodyRegistry.Instance.GetWritableMediaTypes(Self, LReturnType);
           if Length(LWritableMediaTypes) > 0 then
             raise EMARSHttpException.CreateFmt('Not Acceptable: %s produces %s'
               , [GetEndpointName, string.Join(', ', LWritableMediaTypes)], 406);
@@ -658,14 +660,14 @@ begin
       TMARSRouteTable(Application.RouteTable).ExecuteResource(Self,
         procedure
         begin
-          FMethodResult := FMethod.Invoke(FResourceInstance, FMethodArguments);
+          FMethodResult := TRttiHelper.Invoke(FMethod, FResourceInstance, FMethodArguments);
           if LHasMethodResult then
             SerializeMethodResult(LContentType);
         end
       )
     else
     begin
-      FMethodResult := FMethod.Invoke(FResourceInstance, FMethodArguments);
+      FMethodResult := TRttiHelper.Invoke(FMethod, FResourceInstance, FMethodArguments);
       if LHasMethodResult then
         SerializeMethodResult(LContentType);
     end;
@@ -893,7 +895,7 @@ begin
       LReturnValue: TValue;
     begin
       Result := True;
-      LReturnValue := AMethod.Invoke(FResourceInstance, []);
+      LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, []);
       if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         Result := LReturnValue.AsBoolean;
     end
@@ -959,7 +961,8 @@ procedure TMARSActivation.CheckResource;
 var
   LFound: Boolean;
   LResourcesKeys: TArray<string>;
-  LURLBasePath, LURLPath, LURLRelativePath, LAppResourcePath: TArray<string>;
+  // TMARSStringArray: the type of its helper (FPC: each unit has its own TArray<string>)
+  LURLBasePath, LURLPath, LURLRelativePath, LAppResourcePath: TMARSStringArray;
   LAppResourceKey: string;
   LURLRelativePathLength, LAppResourcePathLength: Integer;
   LCompareFunc: TStringCompareFunc;
@@ -993,7 +996,7 @@ begin
   // with more segments first, and among those with the same 
   // number of segments, the ones without wildcards first
   // so the most specific match always wins.
-  TArray.Sort<string>(LResourcesKeys, TComparer<string>.Construct(
+  {$IFDEF FPC}TArrayHelper<string>.Sort{$ELSE}TArray.Sort<string>{$ENDIF}(LResourcesKeys, TComparer<string>.Construct(
     function(const ALeft, ARight: string): Integer
     begin
       Result :=
@@ -1071,7 +1074,7 @@ function TMARSActivation.MatchRoute: Boolean;
 var
   LTable: TMARSRouteTable;
   LRoute: TMARSRoute;
-  LURLBasePath, LURLPath, LURLRelativePath: TArray<string>;
+  LURLBasePath, LURLPath, LURLRelativePath: TMARSStringArray;
   LAllowedMethods: string;
 begin
   Result := False;
@@ -1107,6 +1110,16 @@ begin
     FContext.Add(AValue);
 end;
 
+// FPC: SetValue of an empty TValue raises (Delphi writes the default of the type)
+function ValueOrDefault(const AValue: TValue; const AType: TRttiType): TValue;
+begin
+  Result := AValue;
+{$IFDEF FPC}
+  if Result.IsEmpty and Assigned(AType) then
+    TValue.Make(nil, AType.Handle, Result);
+{$ENDIF}
+end;
+
 procedure TMARSActivation.ContextInjection();
 var
   LType: TRttiType;
@@ -1118,7 +1131,7 @@ begin
     function (AField: TRttiField; AAttrib: ContextAttribute): Boolean
     begin
       Result := True; // enumerate all
-      AField.SetValue(FResourceInstance, GetContextValue(AField).Value);
+      AField.SetValue(FResourceInstance, ValueOrDefault(GetContextValue(AField).Value, AField.FieldType));
     end
   );
 
@@ -1127,7 +1140,7 @@ begin
     function (AProperty: TRttiProperty; AAttrib: ContextAttribute): Boolean
     begin
       Result := True; // enumerate all
-      AProperty.SetValue(FResourceInstance, GetContextValue(AProperty).Value);
+      AProperty.SetValue(FResourceInstance, ValueOrDefault(GetContextValue(AProperty).Value, AProperty.PropertyType));
     end
   );
 end;
@@ -1265,7 +1278,7 @@ begin
         LReturnValue: TValue;
       begin
         Result := True;
-        LReturnValue := AMethod.Invoke(FResourceInstance, []);
+        LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, []);
         if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
         begin
           LResult := LReturnValue.AsBoolean;
@@ -1299,7 +1312,7 @@ begin
         Result := True;
         if TRttiHelper.MethodParametersMatch<Exception>(AMethod) then
         begin
-          LReturnValue := AMethod.Invoke(FResourceInstance, [E]);
+          LReturnValue := TRttiHelper.Invoke(AMethod, FResourceInstance, [E]);
           if Assigned(AMethod.ReturnType) and (AMethod.ReturnType.Handle = TypeInfo(Boolean)) then
             Result := LReturnValue.AsBoolean;
         end;

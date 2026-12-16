@@ -1,18 +1,23 @@
 unit Tests.Client.Log;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, StrUtils, SyncObjs
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.StrUtils, System.SyncObjs
 , DUnitX.TestFramework
 
 , MARS.Core.Utils, MARS.Core.MediaType
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFDEF FPC}, MARS.Client.Client.FPHttp{$ELSE}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
 , MARS.Client.Log
-, MARS.Client.Resource, MARS.Client.Resource.SSE
+, MARS.Client.Resource
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}, MARS.Client.Resource.SSE{$IFEND} // FPC: TMARSHttpClient = TMARSFPHttpClient
 
 , Tests.Client
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 const
   LOGIN_BODY = '{"username":"andrea","password":"test-only-password"}'; // a test fixture
@@ -49,6 +54,12 @@ type
   TIndyClientLogTest = class(TClientLogTestBase<TMARSIndyClient>)
   end;
 
+{$IFDEF FPC}
+  [TestFixture('Client Log FPHttp')]
+  TFPHttpClientLogTest = class(TClientLogTestBase<TMARSFPHttpClient>)
+  end;
+{$ENDIF}
+{$IFNDEF FPC}
   [TestFixture('Client Log Net')]
   TNetClientLogTest = class(TClientLogTestBase<TMARSNetClient>)
   end;
@@ -56,7 +67,9 @@ type
   [TestFixture('Client Log Http')]
   THttpClientLogTest = class(TClientLogTestBase<TMARSHttpClient>)
   end;
+{$ENDIF}
 
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
   // server-sent events stream: open, error, reconnect and close are logged
   [TestFixture('Client Log SSE')]
   TSSEClientLogTest = class(TMARSResourceClientTest<TMARSHttpClient, TMARSClientResourceSSE>)
@@ -74,6 +87,7 @@ type
     // #319: a client of another kind is refused with a message that says what is needed
     [Test] procedure NeedsAnHttpClient;
   end;
+{$IFEND}
 
   // masking and formatting helpers, no server involved
   [TestFixture('Client Log helpers')]
@@ -362,6 +376,7 @@ begin
   end;
 end;
 
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
 { TSSEClientLogTest }
 
 procedure TSSEClientLogTest.AfterConstruction;
@@ -400,13 +415,19 @@ begin
 end;
 
 procedure TSSEClientLogTest.NeedsAnHttpClient;
+const
+  OPEN_OR_ACTIVE: array[0..1] of Boolean = (True, False); // not a set: FPC would iterate a set
+var
+  LNetClient: TMARSCustomClient;
+  LResource: TMARSClientResourceSSE;
+  LOpen: Boolean;
 begin
-  var LNetClient := TMARSNetClient.Create(nil);
-  var LResource := TMARSClientResourceSSE.Create(nil);
+  LNetClient := {$IFDEF FPC}TMARSIndyClient{$ELSE}TMARSNetClient{$ENDIF}.Create(nil);
+  LResource := TMARSClientResourceSSE.Create(nil);
   try
     LNetClient.Name := 'NetClient1';
     LResource.SpecificClient := LNetClient;
-    for var LOpen in [True, False] do
+    for LOpen in OPEN_OR_ACTIVE do
       try
         if LOpen then
           LResource.Open
@@ -416,8 +437,8 @@ begin
       except
         on E: EMARSClientException do
         begin
-          Assert.Contains(E.Message, 'TMARSHttpClient');
-          Assert.Contains(E.Message, 'NetClient1 is a TMARSNetClient');
+          Assert.Contains(E.Message, TMARSHttpClient.ClassName);
+          Assert.Contains(E.Message, 'NetClient1 is a ' + LNetClient.ClassName);
         end;
       end;
     // closing a stream never opened is not an error
@@ -441,7 +462,7 @@ begin
   FRequest.Resource := 'test/helloworld'; // text/plain, not an event stream
   FRequest.Active := True;
 
-  Assert.AreEqual(TWaitResult.wrSignaled, FClosed.WaitFor(10000), 'stream not closed');
+  Assert.IsTrue(FClosed.WaitFor(10000) = TWaitResult.wrSignaled, 'stream not closed');
 
   LEvents := '';
   LError := Default(TMARSClientLogEntry);
@@ -476,6 +497,8 @@ begin
     FLock.Leave;
   end;
 end;
+
+{$IFEND}
 
 { TClientLogHelpersTest }
 
@@ -557,9 +580,16 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TIndyClientLogTest);
+{$IFDEF FPC}
+  TDUnitX.RegisterTestFixture(TFPHttpClientLogTest);
+{$ENDIF}
+{$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TNetClientLogTest);
   TDUnitX.RegisterTestFixture(THttpClientLogTest);
+{$ENDIF}
+{$IF Defined(FPC) or Defined(MARS_HTTP_SSE)}
   TDUnitX.RegisterTestFixture(TSSEClientLogTest);
+{$IFEND}
   TDUnitX.RegisterTestFixture(TClientLogHelpersTest);
 
 end.

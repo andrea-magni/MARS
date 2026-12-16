@@ -8,7 +8,7 @@ unit MARS.Metadata.Attributes;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 , MARS.Core.Attributes
 ;
 

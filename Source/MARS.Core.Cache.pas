@@ -7,9 +7,9 @@ unit MARS.Core.Cache;
 
 interface
 
-uses
-  Classes, SysUtils, Generics.Collections, Rtti,
-  SyncObjs;
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti,
+  System.SyncObjs;
 
 type
   TMARSCacheItem = class
@@ -39,7 +39,7 @@ type
 
   TMARSCache = class
   private
-    FStorage: TDictionary<string, TMARSCacheItem>;
+    FStorage: TObjectDictionary<string, TMARSCacheItem>;
     FCriticalSection: TCriticalSection;
   protected
   public
@@ -70,7 +70,7 @@ type
 implementation
 
 uses
-  DateUtils, Math;
+  System.DateUtils, System.Math;
 
 { TCache }
 
@@ -150,7 +150,8 @@ end;
 constructor TMARSCache.Create;
 begin
   inherited Create;
-  FStorage := TDictionary<string, TMARSCacheItem>.Create;
+  // the cache owns its items: freed with it
+  FStorage := TObjectDictionary<string, TMARSCacheItem>.Create([doOwnsValues]);
   FCriticalSection := TCriticalSection.Create;
 end;
 

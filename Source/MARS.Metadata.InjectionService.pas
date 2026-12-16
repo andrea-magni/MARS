@@ -10,7 +10,7 @@ unit MARS.Metadata.InjectionService;
 interface
 
 uses
-  Classes, SysUtils, Rtti, Generics.Collections
+  System.Classes, System.SysUtils, System.Rtti, System.Generics.Collections
 , MARS.Core.Injection
 , MARS.Core.Injection.Interfaces
 , MARS.Core.Injection.Types

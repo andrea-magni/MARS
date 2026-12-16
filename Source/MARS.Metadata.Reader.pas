@@ -8,7 +8,7 @@ unit MARS.Metadata.Reader;
 interface
 
 uses
-  Classes, SysUtils, Rtti, TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 , MARS.Metadata
 , MARS.Utils.Parameters
 , MARS.Core.Engine.Interfaces
@@ -63,7 +63,7 @@ type
 implementation
 
 uses
-  Generics.Collections, StrUtils
+  System.Generics.Collections, System.StrUtils
 , MARS.Core.Utils, MARS.Core.URL, MARS.Rtti.Utils, MARS.Core.Attributes
 , MARS.Core.Exceptions, MARS.Metadata.Attributes, MARS.Core.MessageBodyWriter
 ;
@@ -190,6 +190,7 @@ end;
 procedure TMARSMetadataReader.ReadMethod(
   const AResourceMetadata: TMARSResourceMetadata; const AMethod: TRttiMethod);
 var
+  LMetaResult: MetaResultAttribute;
   LMethodMetadata: TMARSMethodMetadata;
   LParameters: TArray<TRttiParameter>;
   LParameter: TRttiParameter;
@@ -205,7 +206,7 @@ begin
   LMethodMetadata.Summary := MetaSummaryAttribute.RetrieveText(AMethod);
   LMethodMetadata.Description := MetaDescriptionAttribute.RetrieveText(AMethod);
   LMethodMetadata.Visible := MetaVisibleAttribute.RetrieveValue(AMethod, True);
-  var LMetaResult := AMethod.GetAttribute<MetaResultAttribute>;
+  LMetaResult := AMethod.GetAttribute<MetaResultAttribute>;
   if Assigned(LMetaResult) then
   begin
     LMethodMetadata.ResultType := LMetaResult.FindType;
@@ -235,7 +236,7 @@ begin
     LMethodMetadata.Produces := AResourceMetadata.Produces
   else if not AResourceMetadata.Produces.IsEmpty then
     LMethodMetadata.Produces := SmartConcat([LMethodMetadata.Produces, AResourceMetadata.Produces]);
-  LMethodMetadata.Produces := SmartConcat(LMethodMetadata.Produces.Split([',']).RemoveDuplicates, ',');
+  LMethodMetadata.Produces := SmartConcat(TMARSStringArray(LMethodMetadata.Produces.Split([','])).RemoveDuplicates, ',');
   if LMethodMetadata.Produces.IsEmpty then
     LMethodMetadata.Produces := FDefaultProduces;
 
@@ -249,7 +250,7 @@ begin
     LMethodMetadata.Consumes := AResourceMetadata.Consumes
   else if not AResourceMetadata.Consumes.IsEmpty then
     LMethodMetadata.Consumes := SmartConcat([LMethodMetadata.Consumes, AResourceMetadata.Consumes]);
-  LMethodMetadata.Consumes := SmartConcat(LMethodMetadata.Consumes.Split([',']).RemoveDuplicates, ',');
+  LMethodMetadata.Consumes := SmartConcat(TMARSStringArray(LMethodMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
 
    AMethod.ForEachAttribute<AuthorizationAttribute>(
     procedure (Attribute: AuthorizationAttribute)
@@ -346,8 +347,8 @@ begin
     else if LAttribute is AuthorizationAttribute then
       AAuthorization := SmartConcat([AAuthorization, LAttribute.ToString]);
   end;
-  AProduces := SmartConcat(AProduces.Split([',']).RemoveDuplicates, ',');
-  AConsumes := SmartConcat(AConsumes.Split([',']).RemoveDuplicates, ',');
+  AProduces := SmartConcat(TMARSStringArray(AProduces.Split([','])).RemoveDuplicates, ',');
+  AConsumes := SmartConcat(TMARSStringArray(AConsumes.Split([','])).RemoveDuplicates, ',');
 end;
 
 procedure TMARSMetadataReader.ReadRoutes(const AApplication: IMARSApplication;
@@ -621,7 +622,7 @@ begin
       LResourceMetadata.Produces := SmartConcat([LResourceMetadata.Produces, Attribute.Value], ',');
     end
   , True);
-  LResourceMetadata.Produces := SmartConcat(LResourceMetadata.Produces.Split([',']).RemoveDuplicates, ',');
+  LResourceMetadata.Produces := SmartConcat(TMARSStringArray(LResourceMetadata.Produces.Split([','])).RemoveDuplicates, ',');
 
   LResourceType.ForEachAttribute<ConsumesAttribute>(
     procedure (Attribute: ConsumesAttribute)
@@ -629,7 +630,7 @@ begin
       LResourceMetadata.Consumes := SmartConcat([LResourceMetadata.Consumes, Attribute.Value]);
     end
   , True);
-  LResourceMetadata.Consumes := SmartConcat(LResourceMetadata.Consumes.Split([',']).RemoveDuplicates, ',');
+  LResourceMetadata.Consumes := SmartConcat(TMARSStringArray(LResourceMetadata.Consumes.Split([','])).RemoveDuplicates, ',');
 
   LResourceType.ForEachAttribute<AuthorizationAttribute>(
     procedure (Attribute: AuthorizationAttribute)

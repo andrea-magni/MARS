@@ -10,7 +10,7 @@ unit MARS.Core.Activation.InjectionService;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 , MARS.Core.Injection, MARS.Core.Injection.Interfaces, MARS.Core.Injection.Types
 , MARS.Core.Activation.Interfaces
 ;

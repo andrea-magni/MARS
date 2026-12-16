@@ -2,17 +2,31 @@ unit Tests.Data.JSONArray;
 
 // JSONArrayToDataSet and JSONArrayToFieldDefs (MARS.Data.Utils, #241): a plain JSON array of
 // objects into a TFDMemTable and a TClientDataSet, fields created from the data or existing.
+// With FPC: into a TBufDataset (fcl-db); no TClientDataSet, no ftTimeStampOffset.
+
+{$I MARS.inc}
 
 interface
 
 uses
-  Classes, SysUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , DUnitX.TestFramework
-, Data.DB, Variants, FireDAC.Comp.Client, FireDAC.Stan.Intf, FireDAC.Comp.DataSet, Datasnap.DBClient{$IFDEF MSWINDOWS}, MidasLib{$ENDIF}
+, Data.DB, System.Variants
+{$IFDEF FPC}
+, Data.BufDataset
+{$ELSE}
+, FireDAC.Comp.Client, FireDAC.Stan.Intf, FireDAC.Comp.DataSet, Datasnap.DBClient{$IFDEF MSWINDOWS}, MidasLib{$ENDIF}
+{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Data.Utils
 ;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
+  {$IFDEF FPC}
+  TFDMemTable = TBufDataset;
+  {$ENDIF}
+
   [TestFixture('JSONArrayToDataSet')]
   TMARSJSONArrayToDataSetTest = class(TObject)
   public
@@ -22,18 +36,23 @@ type
     [Test] procedure Options;
     [Test] procedure RoundTrip;
     [Test] procedure WrittenNullsAndNestedObjects;
+    {$IFNDEF FPC}
     [Test] procedure ClientDataSet;
+    {$ENDIF}
     [Test] procedure Errors;
     // the date fields written with the options given (DateIsUTC), not the default ones
     [Test] procedure WrittenDatesFollowTheOptions;
     // #280: fields with a time zone offset (datetimeoffset), written and read with their offset
+    {$IFNDEF FPC}
     [Test] procedure TimeStampOffsetFields;
+    {$ENDIF}
   end;
 
 implementation
 
 uses
-  System.JSON, System.DateUtils, System.Generics.Collections, FMTBcd, Data.SqlTimSt;
+  System.JSON, System.DateUtils, System.Generics.Collections
+  {$IFDEF FPC}, Data.FMTBcd{$ELSE}, FMTBcd, Data.SqlTimSt{$ENDIF};
 
 const
   PEOPLE =
@@ -83,24 +102,24 @@ begin
   try
     LDefs := LOwner.FieldDefs;
     JSONArrayToFieldDefs(LArray, LDefs);
-    Assert.AreEqual(ftInteger, Def('id').DataType);
-    Assert.AreEqual(ftLargeint, Def('big').DataType, 'beyond 32 bits');
-    Assert.AreEqual(ftFloat, Def('price').DataType, 'integers and decimals');
-    Assert.AreEqual(ftWideString, Def('name').DataType);
+    Assert.AreEqual<TFieldType>(ftInteger, Def('id').DataType);
+    Assert.AreEqual<TFieldType>(ftLargeint, Def('big').DataType, 'beyond 32 bits');
+    Assert.AreEqual<TFieldType>(ftFloat, Def('price').DataType, 'integers and decimals');
+    Assert.AreEqual<TFieldType>(ftWideString, Def('name').DataType);
     Assert.AreEqual(15, Def('name').Size, 'the longest value');
-    Assert.AreEqual(ftBoolean, Def('active').DataType);
-    Assert.AreEqual(ftDate, Def('born').DataType);
-    Assert.AreEqual(ftDateTime, Def('at').DataType);
-    Assert.AreEqual(ftWideString, Def('note').DataType);
+    Assert.AreEqual<TFieldType>(ftBoolean, Def('active').DataType);
+    Assert.AreEqual<TFieldType>(ftDate, Def('born').DataType);
+    Assert.AreEqual<TFieldType>(ftDateTime, Def('at').DataType);
+    Assert.AreEqual<TFieldType>(ftWideString, Def('note').DataType);
     // nested objects: flattened
-    Assert.AreEqual(ftWideString, Def('address.city').DataType);
-    Assert.AreEqual(ftWideString, Def('address.zip').DataType);
+    Assert.AreEqual<TFieldType>(ftWideString, Def('address.city').DataType);
+    Assert.AreEqual<TFieldType>(ftWideString, Def('address.zip').DataType);
     Assert.AreEqual(-1, LDefs.IndexOf('address'));
     // nested arrays: skipped, unless as JSON
     Assert.AreEqual(-1, LDefs.IndexOf('tags'));
     LDefs.Clear;
     JSONArrayToFieldDefs(LArray, LDefs, [TJSONToDataSetOption.NestedArraysAsJSON]);
-    Assert.AreEqual(ftWideMemo, Def('tags').DataType);
+    Assert.AreEqual<TFieldType>(ftWideMemo, Def('tags').DataType);
   finally
     LOwner.Free;
     LArray.Free;
@@ -221,13 +240,15 @@ var
   LArray: TJSONArray;
 
   procedure SameValues(const ADataSet: TDataSet; const AWhat: string);
+  var
+    LField: TField;
   begin
     Assert.AreEqual(LSource.RecordCount, ADataSet.RecordCount, AWhat);
     LSource.First;
     ADataSet.First;
     while not LSource.Eof do
     begin
-      for var LField in LSource.Fields do
+      for LField in LSource.Fields do
       begin
         Assert.AreEqual(LField.AsString, ADataSet.FieldByName(LField.FieldName).AsString,
           AWhat + ': ' + LField.FieldName);
@@ -275,7 +296,7 @@ begin
 
       // into fields created from the data
       JSONArrayToDataSet(LArray, LCreated);
-      Assert.AreEqual(ftDateTime, LCreated.FieldByName('At').DataType);
+      Assert.AreEqual<TFieldType>(ftDateTime, LCreated.FieldByName('At').DataType);
       SameValues(LCreated, 'fields from the data');
     finally
       LArray.Free;
@@ -329,6 +350,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 procedure TMARSJSONArrayToDataSetTest.ClientDataSet;
 var
   LArray: TJSONArray;
@@ -351,6 +373,8 @@ begin
     LArray.Free;
   end;
 end;
+
+{$ENDIF}
 
 procedure TMARSJSONArrayToDataSetTest.Errors;
 var
@@ -375,7 +399,7 @@ begin
     try
       Raises(procedure begin JSONArrayToDataSet(LArray, LTable); end, 'id: "abc" is not a value for the field');
       Assert.AreEqual(0, LTable.RecordCount);
-      Assert.AreEqual(dsBrowse, LTable.State);
+      Assert.AreEqual<TDataSetState>(dsBrowse, LTable.State);
     finally
       LArray.Free;
     end;
@@ -390,6 +414,7 @@ var
   LArray: TJSONArray;
   LOptions: TMARSJSONSerializationOptions;
   LAt: TDateTime;
+  LIsUTC: Boolean;
 begin
   LAt := EncodeDateTime(2026, 7, 15, 9, 30, 0, 0);
   LTable := TFDMemTable.Create(nil);
@@ -399,7 +424,7 @@ begin
     LTable.CreateDataSet;
     LTable.AppendRecord([LAt, EncodeDate(1990, 5, 1)]);
 
-    for var LIsUTC in [True, False] do
+    for LIsUTC in [True, False] do
     begin
       LOptions := DefaultMARSJSONSerializationOptions;
       LOptions.DateIsUTC := LIsUTC;
@@ -424,6 +449,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 procedure TMARSJSONArrayToDataSetTest.TimeStampOffsetFields;
 const
   EXPECTED: array[0..3] of string = ('2026-07-15T09:30:15.123+03:00', '2026-07-15T09:30:15.000-05:30',
@@ -490,6 +516,7 @@ begin
     LTable.Free;
   end;
 end;
+{$ENDIF}
 
 initialization
   TDUnitX.RegisterTestFixture(TMARSJSONArrayToDataSetTest);

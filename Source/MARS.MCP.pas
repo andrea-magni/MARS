@@ -14,11 +14,13 @@ unit MARS.MCP;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections, System.JSON, System.SyncObjs
+  System.Classes, System.SysUtils, System.Generics.Collections, System.JSON, System.SyncObjs
 , System.Rtti, System.TypInfo
 , MARS.Core.JSON, MARS.Utils.Parameters
 , MARS.MCP.Attributes
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 const
   // Two eras of the protocol, both served (a "dual-era" server):
@@ -227,8 +229,8 @@ type
 implementation
 
 uses
-  StrUtils, DateUtils, System.NetEncoding
-, MARS.Core.Utils
+  System.StrUtils, System.DateUtils, System.NetEncoding
+, MARS.Core.Utils, MARS.Rtti.Utils
 ;
 
 { EMCPError }
@@ -984,7 +986,7 @@ begin
       tkString, tkLString, tkUString, tkWString, tkChar, tkWChar:
         Result.AddPair('type', 'string');
 
-      tkEnumeration:
+      tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
       begin
         if LTypeInfo = TypeInfo(Boolean) then
           Result.AddPair('type', 'boolean')
@@ -992,7 +994,7 @@ begin
         begin
           Result.AddPair('type', 'string');
           LEnumValues := TJSONArray.Create;
-          for LIndex := LTypeInfo^.TypeData^.MinValue to LTypeInfo^.TypeData^.MaxValue do
+          for LIndex := GetTypeData(LTypeInfo)^.MinValue to GetTypeData(LTypeInfo)^.MaxValue do
             LEnumValues.Add(GetEnumName(LTypeInfo, LIndex));
           Result.AddPair('enum', LEnumValues);
         end;
@@ -1089,7 +1091,7 @@ begin
   case AType.TypeKind of
     tkInteger, tkInt64:
       if AJSONValue is TJSONNumber then
-        Result := TValue.FromOrdinal(LTypeInfo, TJSONNumber(AJSONValue).AsInt64)
+        Result := TValue.FromOrdinal(LTypeInfo, JSONNumberAsInt64(TJSONNumber(AJSONValue)))
       else
         Result := TValue.FromOrdinal(LTypeInfo, StrToInt64(AJSONValue.Value));
 
@@ -1115,7 +1117,7 @@ begin
     tkString, tkLString, tkUString, tkWString:
       Result := TValue.From<string>(AJSONValue.Value).Cast(LTypeInfo);
 
-    tkEnumeration:
+    tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
     begin
       if LTypeInfo = TypeInfo(Boolean) then
         Result := (AJSONValue is TJSONBool) and TJSONBool(AJSONValue).AsBoolean
@@ -1222,7 +1224,7 @@ begin
     end;
 
     try
-      LResultValue := LTool.RttiMethod.Invoke(FInstance, LValues);
+      LResultValue := TRttiHelper.Invoke(LTool.RttiMethod, FInstance, LValues);
     except
       on E: Exception do
         Exit(BuildToolError(E.Message)); // tool execution errors go into the result
@@ -1477,6 +1479,7 @@ var
   LJSONValue: TJSONValue;
   LStream: TStream;
   LBytes: TBytes;
+  LObjectJSON: TJSONObject;
 begin
   LMimeType := AInfo.MimeType;
   Result := TJSONObject.Create;
@@ -1521,7 +1524,7 @@ begin
           LMimeType := 'application/json';
         Result.AddPair('mimeType', LMimeType);
       begin
-        var LObjectJSON := TJSONObject.ObjectToJSON(AValue.AsObject);
+        LObjectJSON := TJSONObject.ObjectToJSON(AValue.AsObject);
         try
           Result.AddPair('text', LObjectJSON.ToJSON);
         finally
@@ -1596,7 +1599,7 @@ begin
     end;
   end;
 
-  LResultValue := LInfo.RttiMethod.Invoke(FInstance, LValues);
+  LResultValue := TRttiHelper.Invoke(LInfo.RttiMethod, FInstance, LValues);
   try
     LContents := BuildResourceContents(LInfo, LURI, LResultValue);
   finally
@@ -1747,7 +1750,7 @@ begin
     end;
   end;
 
-  LResultValue := LFound.RttiMethod.Invoke(FInstance, LValues);
+  LResultValue := TRttiHelper.Invoke(LFound.RttiMethod, FInstance, LValues);
   try
     Result := BuildPromptResult(LFound, LResultValue);
   finally

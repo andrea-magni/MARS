@@ -8,7 +8,7 @@ unit MARS.mORMotJWT.Token;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Utils.Parameters, MARS.Utils.Parameters.JSON
 , MARS.Core.Token
 
@@ -29,8 +29,8 @@ type
 implementation
 
 uses
-  DateUtils, Generics.Collections, Rtti, TypInfo, NetEncoding
-, MARS.Core.JSON
+  System.DateUtils, System.Generics.Collections, System.Rtti, System.TypInfo, System.NetEncoding
+, MARS.Core.JSON, MARS.Rtti.Utils
 , MARS.Core.Utils, MARS.Utils.JWT, MARS.Core.Exceptions
 , MARS.mORMotJWT.Token.InjectionService
 ;
@@ -105,6 +105,7 @@ var
   LArray: TTVarRecDynArray;
   LClaim: TPair<string, TValue>;
   LClaimValue: TValue;
+  LNoDate: TDateTime;
 //  LContext: TRttiContext;
 //  LClaimValueRttiType: TRttiType;
 begin
@@ -120,16 +121,19 @@ begin
 
       LClaimValue := LClaim.Value;
 //      LClaimValueRttiType := LContext.GetType(LClaimValue.TypeInfo);
-      LClaimsValues.AddItem(LClaimValue.AsVariant);
+      LClaimsValues.AddItem(TValueAsVariant(LClaimValue));
     end;
     LClaimsValues.ToArrayOfConst(LArray);
+    // a variable, not the literal 0: FPC on aarch64 cannot take the address of a float constant
+    // (internal error 2006111510)
+    LNoDate := 0;
 
     LToken := LJWT.Compute(
       LArray
-    , StringToUTF8( AClaims.ByName(JWT_ISSUER_CLAIM).AsString )
-    , StringToUTF8( AClaims.ByName(JWT_SUBJECT_CLAIM).AsString )
-    , StringToUTF8( AClaims.ByName(JWT_AUDIENCE_CLAIM).AsString )
-    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, 0).AsType<TDateTime>
+    , StringToUTF8( AClaims.ByName(JWT_ISSUER_CLAIM, '').AsString )
+    , StringToUTF8( AClaims.ByName(JWT_SUBJECT_CLAIM, '').AsString )
+    , StringToUTF8( AClaims.ByName(JWT_AUDIENCE_CLAIM, '').AsString )
+    , AClaims.ByName(JWT_NOT_BEFORE_CLAIM, TValue.From<TDateTime>(LNoDate)).AsType<TDateTime>
     );
 
     Result := UTF8ToString(LToken);
@@ -145,6 +149,7 @@ var
   LContent: TJWTContent;
   LPayloadJSON: TJSONObject;
   LJSONString: string;
+  LParts: TArray<string>;
 begin
   LJWT := CreateJWT('', ASecret);
   try
@@ -155,7 +160,7 @@ begin
     if not Result then
       Exit;
 
-    var LParts := AToken.Split(['.']);
+    LParts := AToken.Split(['.']);
     if Length(LParts) < 2 then
       Exit(False);
     LJSONString := Base64UrlDecodeToString(LParts[1]);

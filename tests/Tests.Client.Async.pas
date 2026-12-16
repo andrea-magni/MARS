@@ -1,19 +1,23 @@
 unit Tests.Client.Async;
 
+{$I MARS.inc}
+
 // The asynchronous methods of the client resources (GETAsync, POSTAsync...) with every client
 // implementation: one call after another, the resource and its client still usable (#98).
 
 interface
 
 uses
-  Classes, SysUtils
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils
 , DUnitX.TestFramework
-, MARS.Client.Client, MARS.Client.Client.Indy, MARS.Client.Client.Net, MARS.Client.Client.Http
+, MARS.Client.Client, MARS.Client.Client.Indy{$IFDEF FPC}, MARS.Client.Client.FPHttp{$ELSE}, MARS.Client.Client.Net, MARS.Client.Client.Http{$ENDIF} // FPC: no System.Net
 , MARS.Client.Utils, MARS.Client.CustomResource, MARS.Client.Resource.JSON
 , MARS.Client.Resource.FormUrlEncoded, MARS.Utils.Parameters
 , IdSSLOpenSSL
 , Tests.Client
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   // raised by the handlers of the tests (#384); in the interface: the generic methods use it
@@ -54,12 +58,30 @@ type
     // a form with every client, POST and PUT, values to encode
     [Test]
     procedure FormPOSTAndPUT;
+    // the overloads of POST<R> and PUT<R> for an array of records, synchronous and asynchronous
+    [Test]
+    procedure ArrayOfRecordsPOSTAndPUT;
+    // the fluent calls of Sync and Async: a record, an array of records, a TJSONValue, GET; BeforeExecute gets the body
+    [Test]
+    procedure FluentSyncAndAsync;
+    // the class method GetJSONAsync<T>: the response as T; a failed request reaches OnException (and frees the
+    // client it created)
+    [Test]
+    procedure GetJSONAsyncClassMethod;
+    [Test]
+    procedure GetJSONAsyncFailure;
   end;
 
   [TestFixture('Client Async')]
   TAsyncIndyClientTest = class(TAsyncClientTestBase<TMARSIndyClient>)
   end;
 
+{$IFDEF FPC}
+  [TestFixture('Client Async FPHttp')]
+  TAsyncFPHttpClientTest = class(TAsyncClientTestBase<TMARSFPHttpClient>)
+  end;
+{$ENDIF}
+{$IFNDEF FPC}
   [TestFixture('Client Async Net')]
   TAsyncNetClientTest = class(TAsyncClientTestBase<TMARSNetClient>)
   end;
@@ -67,6 +89,7 @@ type
   [TestFixture('Client Async Http')]
   TAsyncHttpClientTest = class(TAsyncClientTestBase<TMARSHttpClient>)
   end;
+{$ENDIF}
 
   // the copy of an Indy client (the one of an asynchronous call) has an IOHandler of its own
   [TestFixture('Client Indy clone')]
@@ -133,11 +156,13 @@ begin
 end;
 
 procedure TAsyncClientTestBase<C>.GETAsyncTwice;
+var
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/requestDump';
   // a synchronous call first: the connection of the client in use
   FRequest.GET;
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
   begin
     Wait(
       procedure
@@ -155,11 +180,12 @@ end;
 procedure TAsyncClientTestBase<C>.POSTAsyncTwice;
 var
   LData: TLoginData;
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/login';
   FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
   FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
   begin
     LData.username := 'user' + LIndex.ToString;
     LData.password := 'secret';
@@ -176,10 +202,166 @@ begin
   Assert.AreEqual('sync', (FRequest.Response as TJSONObject).ReadStringValue('name'));
 end;
 
+procedure TAsyncClientTestBase<C>.ArrayOfRecordsPOSTAndPUT;
+var
+  LData: TArray<TLoginData>;
+  LResult: TArray<TLoginResult>;
+begin
+  FRequest.Resource := 'test/logins';
+  FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
+  FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
+  SetLength(LData, 2);
+  LData[0].username := 'first';
+  LData[1].username := 'second';
+
+  FRequest.POST<TLoginData>(LData);
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Integer(Length(LResult)));
+  Assert.AreEqual('first', LResult[0].name);
+  Assert.AreEqual('second', LResult[1].name);
+
+  LData[1].username := 'put';
+  FRequest.PUT<TLoginData>(LData);
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Integer(Length(LResult)));
+  Assert.AreEqual('put', LResult[1].name);
+
+  LData[0].username := 'async';
+  Wait(
+    procedure
+    begin
+      FRequest.POSTAsync<TLoginData>(LData, nil, Completed(), Failed());
+    end
+  );
+  LResult := FRequest.ResponseAsArray<TLoginResult>;
+  Assert.AreEqual(2, Integer(Length(LResult)));
+  Assert.AreEqual('async', LResult[0].name);
+end;
+
+procedure TAsyncClientTestBase<C>.FluentSyncAndAsync;
+var
+  LData: TLoginData;
+  LArray: TArray<TLoginData>;
+  LJSON: TJSONObject;
+  LBodySize: Int64;
+  LAfter: Boolean;
+begin
+  FRequest.SpecificAccept := TMediaType.APPLICATION_JSON;
+  FRequest.SpecificContentType := TMediaType.APPLICATION_JSON;
+
+  FRequest.Resource := 'test/login';
+  LData.username := 'sync';
+  LData.password := 'secret';
+  LAfter := False;
+  LBodySize := 0;
+  FRequest.Sync.POST<TLoginData>(LData)
+    .AfterExecute(
+      procedure (AResponse: TStream)
+      begin
+        LAfter := True;
+      end
+    )
+    .BeforeExecute(
+      procedure (AContent: TMemoryStream)
+      begin
+        LBodySize := AContent.Size;
+      end
+    )
+    .Go;
+  Assert.IsTrue(LAfter, 'AfterExecute');
+  Assert.IsTrue(LBodySize > 0, 'BeforeExecute gets the body');
+  Assert.AreEqual('sync', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  LJSON := TJSONObject.Create;
+  try
+    LJSON.WriteStringValue('username', 'json');
+    FRequest.Sync.POST(LJSON).Go;
+  finally
+    LJSON.Free;
+  end;
+  Assert.AreEqual('json', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  LData.username := 'async';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.POST<TLoginData>(LData).OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.AreEqual('async', (FRequest.Response as TJSONObject).ReadStringValue('name'));
+
+  FRequest.Resource := 'test/logins';
+  SetLength(LArray, 2);
+  LArray[0].username := 'first';
+  LArray[1].username := 'second';
+  FRequest.Sync.PUT<TLoginData>(LArray).Go;
+  Assert.AreEqual('second', FRequest.ResponseAsArray<TLoginResult>[1].name);
+  LArray[1].username := 'async array';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.POST<TLoginData>(LArray).OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.AreEqual('async array', FRequest.ResponseAsArray<TLoginResult>[1].name);
+
+  FRequest.Resource := 'test/requestDump';
+  Wait(
+    procedure
+    begin
+      FRequest.Async.GET.OnCompletion(Completed()).OnException(Failed()).Go;
+    end
+  );
+  Assert.IsTrue(FRequest.Response is TJSONObject, 'GET');
+end;
+
+procedure TAsyncClientTestBase<C>.GetJSONAsyncClassMethod;
+var
+  LMethod: string;
+begin
+  LMethod := '';
+  Wait(
+    procedure
+    begin
+      C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/requestDump', nil, nil
+      , procedure (AResponse: TJSONObject)
+        begin
+          LMethod := AResponse.ReadStringValue('XProbe');
+          FDone := True;
+        end
+      , Failed()
+      );
+    end
+  );
+  Assert.AreEqual('(absent)', LMethod);
+end;
+
+procedure TAsyncClientTestBase<C>.GetJSONAsyncFailure;
+var
+  LWatch: TStopwatch;
+begin
+  FDone := False;
+  FError := '';
+  C.GetJSONAsync<TJSONObject>(Client.MARSEngineURL, FRequest.Application.AppName, 'test/notThere', nil, nil
+  , procedure (AResponse: TJSONObject)
+    begin
+      FDone := True;
+    end
+  , Failed()
+  );
+  LWatch := TStopwatch.StartNew;
+  while not FDone and (LWatch.ElapsedMilliseconds < 10000) do
+    CheckSynchronize(10);
+  Assert.IsTrue(FDone, 'completed');
+  Assert.IsTrue(FError <> '', 'OnException');
+end;
+
 procedure TAsyncClientTestBase<C>.NotSynchronized;
+var
+  LIndex: Integer;
 begin
   FRequest.Resource := 'test/requestDump';
-  for var LIndex := 1 to 2 do
+  for LIndex := 1 to 2 do
     Wait(
       procedure
       begin
@@ -318,6 +500,7 @@ procedure TAsyncClientTestBase<C>.FormPOSTAsyncTwice;
 var
   LResource: TMARSClientResourceFormUrlEncoded;
   LParameters: TMARSParameters;
+  LIndex: Integer;
 begin
   LResource := TMARSClientResourceFormUrlEncoded.Create(nil);
   LParameters := TMARSParameters.Create('');
@@ -325,7 +508,7 @@ begin
     LResource.Application := FApplication;
     LResource.Resource := 'test/form';
     LResource.SpecificAccept := TMediaType.TEXT_PLAIN;
-    for var LIndex := 1 to 2 do
+    for LIndex := 1 to 2 do
     begin
       LParameters.Values['name'] := 'n' + LIndex.ToString;
       Wait(
@@ -380,7 +563,8 @@ end;
 procedure TIndyClientCloneTest.SSLIOHandlerCloned;
 var
   LSource, LCopy: TMARSIndyClient;
-  LSSL: TIdSSLIOHandlerSocketOpenSSL;
+  LSSL, LCopySSL: TIdSSLIOHandlerSocketOpenSSL;
+  LFirstCopy: Pointer;
 begin
   LSource := TMARSIndyClient.Create(nil);
   LCopy := TMARSIndyClient.Create(nil);
@@ -396,7 +580,7 @@ begin
     Assert.IsTrue(LCopy.HttpClient.IOHandler is TIdSSLIOHandlerSocketOpenSSL, 'class');
     Assert.AreNotSame(LSSL, LCopy.HttpClient.IOHandler, 'its own IOHandler');
     Assert.AreSame(LCopy.HttpClient, LCopy.HttpClient.IOHandler.Owner, 'owned by the copy');
-    var LCopySSL := TIdSSLIOHandlerSocketOpenSSL(LCopy.HttpClient.IOHandler);
+    LCopySSL := TIdSSLIOHandlerSocketOpenSSL(LCopy.HttpClient.IOHandler);
     Assert.IsTrue(LCopySSL.SSLOptions.SSLVersions = [sslvTLSv1_2], 'SSLVersions');
     Assert.IsTrue(LCopySSL.SSLOptions.VerifyMode = [sslvrfPeer], 'VerifyMode');
     Assert.AreEqual('roots.pem', LCopySSL.SSLOptions.RootCertFile);
@@ -406,7 +590,7 @@ begin
 
     // cloned again: the previous copy replaced (and freed: compared as a pointer, AreNotSame would
     // call Equals on it)
-    var LFirstCopy: Pointer := LCopySSL;
+    LFirstCopy := LCopySSL;
     LCopy.CloneSetup(LSource);
     Assert.IsTrue(LFirstCopy <> Pointer(LCopy.HttpClient.IOHandler), 'a new copy');
   finally
@@ -435,8 +619,13 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TAsyncIndyClientTest);
+{$IFDEF FPC}
+  TDUnitX.RegisterTestFixture(TAsyncFPHttpClientTest);
+{$ENDIF}
+{$IFNDEF FPC}
   TDUnitX.RegisterTestFixture(TAsyncNetClientTest);
   TDUnitX.RegisterTestFixture(TAsyncHttpClientTest);
+{$ENDIF}
   TDUnitX.RegisterTestFixture(TIndyClientCloneTest);
 
 end.

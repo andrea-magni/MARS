@@ -3,12 +3,14 @@ unit Tests.ReqRespLogger.JSON;
 interface
 
 uses
-  Classes, SysUtils, IOUtils, DateUtils, JSON, Generics.Collections
+  System.Classes, System.SysUtils, System.IOUtils, System.DateUtils, System.JSON, System.Generics.Collections
 , DUnitX.TestFramework
 , MARS.Core.JSON
 , MARS.Utils.Parameters
 , MARS.Utils.ReqRespLogger.JSON
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TLogEntryRecord = record

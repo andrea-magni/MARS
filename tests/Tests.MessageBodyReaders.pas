@@ -3,13 +3,15 @@ unit Tests.MessageBodyReaders;
 interface
 
 uses
-  Classes, SysUtils, Rtti, Types
+  System.Classes, System.SysUtils, System.Rtti, System.Types
 , DUnitX.TestFramework
 , MARS.Core.MediaType
 , MARS.Core.MessageBodyReader
 , MARS.Core.MessageBodyReaders
 , Tests.Records.Types
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('MBR_Records')]
@@ -120,7 +122,7 @@ type
 
 implementation
 
-uses DateUtils, System.JSON
+uses System.DateUtils, System.JSON
 , MARS.Core.JSON, MARS.Core.Exceptions
 ;
 

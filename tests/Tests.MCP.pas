@@ -1,17 +1,25 @@
 unit Tests.MCP;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils, Rtti, TypInfo, DateUtils
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo, System.DateUtils
 , DUnitX.TestFramework
-, Data.DB, FireDAC.Comp.Client
-, MARS.Core.JSON, System.JSON
+{$IFDEF MARS_FIREDAC}
+, Data.DB, FireDAC.Comp.Client, MARS.MCP.Data
+{$ELSE}{$IFDEF FPC}
+, Data.DB, Data.BufDataset, MARS.MCP.Data
+{$ENDIF}{$ENDIF}
+, System.JSON, MARS.Core.JSON
 , MARS.Core.Engine.Interfaces
 , MARS.Core.RequestAndResponse.Interfaces
-, MARS.MCP, MARS.MCP.Attributes, MARS.MCP.Data, MARS.MCP.Stdio
+, MARS.MCP, MARS.MCP.Attributes, MARS.MCP.Stdio
 , Mock.IMARSResponse
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TTestEnum = (teOne, teTwo, teThree);
@@ -64,6 +72,18 @@ type
     procedure Boom;
 
     procedure NotATool;
+  end;
+
+  // a virtual tool, overridden without attributes: the call runs the override
+  TVirtualToolHost = class
+  public
+    [MCPTool('who', 'Names the class that answers')]
+    function Who: string; virtual;
+  end;
+
+  TOverridingToolHost = class(TVirtualToolHost)
+  public
+    function Who: string; override;
   end;
 
   [TestFixture('MCP.Stdio')]
@@ -121,6 +141,7 @@ type
 
     // tools/call
     [Test] procedure ToolsCall_StringResult_TextContent;
+    [Test] procedure ToolsCall_VirtualToolRunsOverride;
     [Test] procedure ToolsCall_RecordResult_StructuredContent;
     [Test] procedure ToolsCall_CoercesAllArgumentTypes;
     [Test] procedure ToolsCall_MissingArgument_InvalidParams;
@@ -198,6 +219,10 @@ type
     [Test] procedure Legacy_ResultsUnchanged;
   end;
 
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
+  // an in-memory dataset: FireDAC with Delphi, TBufDataset (fcl-db) with FPC
+  TFDMemTable = {$IFDEF MARS_FIREDAC}FireDAC.Comp.Client.TFDMemTable{$ELSE}TBufDataset{$ENDIF};
+
   // host for TMCPDataDispatcher tests: owns the dataset returned by the tool
   TDataToolHost = class
   private
@@ -227,6 +252,7 @@ type
     [Test] procedure DataSetResult_NotFreedByDispatcher;
     [Test] procedure DataSetResource_RowsAsJSONContents;
   end;
+{$ENDIF}
 
   TMCPCall = record
     Handled: Boolean;
@@ -409,7 +435,7 @@ uses
 , MARS.Core.MessageBodyReaders, MARS.Core.MessageBodyWriters
 , MARS.Core.Token, MARS.Utils.JWT
 , MARS.MCP.OAuth
-{$IF Defined(MSWINDOWS) or Defined(LINUX)}
+{$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}
 , MARS.mORMotJWT.Token
 {$ELSE}
 , MARS.JOSEJWT.Token
@@ -437,6 +463,16 @@ begin
 end;
 
 { TTestToolHost }
+
+function TVirtualToolHost.Who: string;
+begin
+  Result := 'base';
+end;
+
+function TOverridingToolHost.Who: string;
+begin
+  Result := 'override';
+end;
 
 function TTestToolHost.SayHello(const AName: string): string;
 begin
@@ -468,9 +504,12 @@ end;
 function TTestToolHost.Kitchen(const S: string; const I: Integer;
   const D: Double; const B: Boolean; const E: TTestEnum; const W: TDateTime;
   const R: TTestRec; const A: TArray<Integer>): string;
+var
+  LSum: Integer;
+  LItem: Integer;
 begin
-  var LSum := 0;
-  for var LItem in A do
+  LSum := 0;
+  for LItem in A do
     LSum := LSum + LItem;
 
   Result := S
@@ -518,8 +557,10 @@ begin
 end;
 
 function TMCPDispatcherFixture.ParseAndHandle(const AJSON: string): TJSONObject;
+var
+  LMessage: TJSONValue;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(AJSON);
+  LMessage := TJSONObject.ParseJSONValue(AJSON);
   try
     Result := FDispatcher.HandleMessage(LMessage);
   finally
@@ -534,27 +575,32 @@ end;
 
 function TMCPDispatcherFixture.FindToolJSON(const AToolsResponse: TJSONObject;
   const AName: string): TJSONObject;
+var
+  LTools: TJSONArray;
+  LTool: TJSONValue;
 begin
   Result := nil;
-  var LTools: TJSONArray;
   Assert.IsTrue(AToolsResponse.TryGetValue<TJSONArray>('result.tools', LTools), 'result.tools missing');
-  for var LTool in LTools do
+  for LTool in LTools do
     if (LTool as TJSONObject).ReadStringValue('name') = AName then
       Exit(TJSONObject(LTool));
 end;
 
 procedure TMCPDispatcherFixture.AssertErrorCode(const AResponse: TJSONObject;
   const ACode: Integer);
+var
+  LCode: Integer;
 begin
   Assert.IsNotNull(AResponse, 'response expected');
-  var LCode: Integer;
   Assert.IsTrue(AResponse.TryGetValue<Integer>('error.code', LCode), 'error.code missing: ' + AResponse.ToJSON);
   Assert.AreEqual(ACode, LCode);
 end;
 
 procedure TMCPDispatcherFixture.ToolDiscovery_NameFromAttribute;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
     Assert.IsNotNull(FindToolJSON(LResponse, 'say_hello'));
     Assert.IsNull(FindToolJSON(LResponse, 'SayHello'));
@@ -564,10 +610,13 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolDiscovery_NameFallsBackToMethodName;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'MethodNamed');
+    LTool := FindToolJSON(LResponse, 'MethodNamed');
     Assert.IsNotNull(LTool);
     Assert.AreEqual('Named by method', LTool.ReadStringValue('description'));
   finally
@@ -576,14 +625,18 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolDiscovery_DuplicateNameSkipped;
+var
+  LResponse: TJSONObject;
+  LTools: TJSONArray;
+  LCount: Integer;
+  LTool: TJSONValue;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTools: TJSONArray;
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.tools', LTools));
 
-    var LCount := 0;
-    for var LTool in LTools do
+    LCount := 0;
+    for LTool in LTools do
       if (LTool as TJSONObject).ReadStringValue('name') = 'dup' then
         Inc(LCount);
     Assert.AreEqual(1, LCount, 'duplicate tool name must be listed once');
@@ -593,12 +646,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolDiscovery_NonAnnotatedMethodExcluded;
+var
+  LResponse: TJSONObject;
+  LTools: TJSONArray;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
     Assert.IsNull(FindToolJSON(LResponse, 'NotATool'));
 
-    var LTools: TJSONArray;
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.tools', LTools));
     Assert.AreEqual(8, LTools.Count); // say_hello, MethodNamed, dup, add_numbers, kitchen, pick, optional_args, boom
   finally
@@ -607,12 +662,15 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_PrimitiveTypes;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsNotNull(LTool);
-    var LValue: string;
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.renamed.type', LValue));
     Assert.AreEqual('string', LValue);
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.I.type', LValue));
@@ -627,15 +685,18 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_EnumAsStringWithValues;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
+  LEnum: TJSONArray;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LValue: string;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.E.type', LValue));
     Assert.AreEqual('string', LValue);
 
-    var LEnum: TJSONArray;
     Assert.IsTrue(LTool.TryGetValue<TJSONArray>('inputSchema.properties.E.enum', LEnum));
     Assert.AreEqual(3, LEnum.Count);
     Assert.Contains(LEnum.ToJSON, 'teTwo');
@@ -645,11 +706,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_DateTimeAsDateTimeString;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LValue: string;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.W.type', LValue));
     Assert.AreEqual('string', LValue);
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.W.format', LValue));
@@ -660,11 +724,15 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_RecordRecursive;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
+  LRequired: TJSONArray;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LValue: string;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.R.type', LValue));
     Assert.AreEqual('object', LValue);
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.R.properties.id.type', LValue));
@@ -672,7 +740,6 @@ begin
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.R.properties.name.type', LValue));
     Assert.AreEqual('string', LValue);
 
-    var LRequired: TJSONArray;
     Assert.IsTrue(LTool.TryGetValue<TJSONArray>('inputSchema.properties.R.required', LRequired));
     Assert.AreEqual(2, LRequired.Count);
   finally
@@ -681,11 +748,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_DynArrayWithItems;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LValue: string;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.A.type', LValue));
     Assert.AreEqual('array', LValue);
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.A.items.type', LValue));
@@ -696,15 +766,18 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_MCPParamRenameAndDescription;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LValue: string;
+  LDummy: TJSONValue;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LValue: string;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.renamed.description', LValue));
     Assert.AreEqual('a string', LValue);
     // original param name must not appear
-    var LDummy: TJSONValue;
     Assert.IsFalse(LTool.TryGetValue<TJSONValue>('inputSchema.properties.S', LDummy));
   finally
     LResponse.Free;
@@ -712,11 +785,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_RequiredContainsAllParams;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LRequired: TJSONArray;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'kitchen');
-    var LRequired: TJSONArray;
+    LTool := FindToolJSON(LResponse, 'kitchen');
     Assert.IsTrue(LTool.TryGetValue<TJSONArray>('inputSchema.required', LRequired));
     Assert.AreEqual(8, LRequired.Count);
     Assert.Contains(LRequired.ToJSON, 'renamed');
@@ -726,11 +802,13 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Initialize_DefaultProtocolVersion;
+var
+  LResponse: TJSONObject;
+  LVersion: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}');
   try
-    var LVersion: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.protocolVersion', LVersion));
     Assert.AreEqual(MCP_PROTOCOL_VERSION, LVersion);
   finally
@@ -739,11 +817,13 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Initialize_NegotiatesRequestedVersion;
+var
+  LResponse: TJSONObject;
+  LVersion: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}');
   try
-    var LVersion: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.protocolVersion', LVersion));
     Assert.AreEqual('2025-03-26', LVersion);
   finally
@@ -752,10 +832,12 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Initialize_ServerInfoAndInstructions;
+var
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.serverInfo.name', LValue));
     Assert.AreEqual('TestServer', LValue);
     Assert.IsTrue(LResponse.TryGetValue<string>('result.serverInfo.version', LValue));
@@ -768,11 +850,13 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Initialize_ToolOnlyHost_NoResourceOrPromptCapabilities;
+var
+  LResponse: TJSONObject;
+  LDummy: TJSONValue;
 begin
   // capabilities are declared only when the class actually offers them
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
   try
-    var LDummy: TJSONValue;
     Assert.IsTrue(LResponse.TryGetValue<TJSONValue>('result.capabilities.tools', LDummy));
     Assert.IsFalse(LResponse.TryGetValue<TJSONValue>('result.capabilities.resources', LDummy));
     Assert.IsFalse(LResponse.TryGetValue<TJSONValue>('result.capabilities.prompts', LDummy));
@@ -782,10 +866,12 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Ping_ReturnsEmptyObject;
+var
+  LResponse: TJSONObject;
+  LResult: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"ping"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"ping"}');
   try
-    var LResult: TJSONObject;
     Assert.IsTrue(LResponse.TryGetValue<TJSONObject>('result', LResult));
     Assert.AreEqual(0, LResult.Count);
   finally
@@ -794,8 +880,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.UnknownMethod_MethodNotFound;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"completion/complete"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"completion/complete"}');
   try
     AssertErrorCode(LResponse, JSONRPC_METHOD_NOT_FOUND);
   finally
@@ -804,14 +892,18 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Notification_ReturnsNil;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","method":"notifications/initialized"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   Assert.IsNull(LResponse, 'notifications must not produce a response');
 end;
 
 procedure TMCPDispatcherFixture.IdEcho_Numeric;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":42,"method":"ping"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":42,"method":"ping"}');
   try
     Assert.IsTrue(LResponse.GetValue('id') is TJSONNumber);
     Assert.AreEqual(42, TJSONNumber(LResponse.GetValue('id')).AsInt);
@@ -821,8 +913,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.IdEcho_String;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":"abc","method":"ping"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":"abc","method":"ping"}');
   try
     Assert.IsTrue(LResponse.GetValue('id') is TJSONString);
     Assert.AreEqual('abc', LResponse.GetValue('id').Value);
@@ -832,8 +926,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.NilMessage_ParseError;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := FDispatcher.HandleMessage(nil);
+  LResponse := FDispatcher.HandleMessage(nil);
   try
     AssertErrorCode(LResponse, JSONRPC_PARSE_ERROR);
     Assert.IsTrue(LResponse.GetValue('id') is TJSONNull);
@@ -843,8 +939,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.NonObjectMessage_InvalidRequest;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('[1,2,3]');
+  LResponse := ParseAndHandle('[1,2,3]');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_REQUEST);
   finally
@@ -853,8 +951,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.MethodMissingWithId_InvalidRequest;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":5}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":5}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_REQUEST);
   finally
@@ -862,16 +962,51 @@ begin
   end;
 end;
 
-procedure TMCPDispatcherFixture.ToolsCall_StringResult_TextContent;
+procedure TMCPDispatcherFixture.ToolsCall_VirtualToolRunsOverride;
+var
+  LHost: TOverridingToolHost;
+  LDispatcher: TMCPDispatcher;
+  LRequest: TJSONValue;
+  LResponse: TJSONObject;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LHost := TOverridingToolHost.Create;
+  try
+    LDispatcher := TMCPDispatcher.Create(LHost, 'TestServer', '1.0', '');
+    try
+      LRequest := TJSONObject.ParseJSONValue(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"who","arguments":{}}}');
+      try
+        LResponse := LDispatcher.HandleMessage(LRequest);
+        try
+          Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
+          Assert.AreEqual('override', LText);
+        finally
+          LResponse.Free;
+        end;
+      finally
+        LRequest.Free;
+      end;
+    finally
+      LDispatcher.Free;
+    end;
+  finally
+    LHost.Free;
+  end;
+end;
+
+procedure TMCPDispatcherFixture.ToolsCall_StringResult_TextContent;
+var
+  LResponse: TJSONObject;
+  LText: string;
+  LDummy: TJSONValue;
+begin
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"say_hello","arguments":{"name":"Andrea"}}}');
   try
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
     Assert.AreEqual('Hello, Andrea!', LText);
 
-    var LDummy: TJSONValue;
     Assert.IsFalse(LResponse.TryGetValue<TJSONValue>('result.structuredContent', LDummy),
       'plain string results have no structuredContent');
   finally
@@ -880,15 +1015,17 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_RecordResult_StructuredContent;
+var
+  LResponse: TJSONObject;
+  LTotal: Double;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_numbers","arguments":{"A":2,"B":3}}}');
   try
-    var LTotal: Double;
     Assert.IsTrue(LResponse.TryGetValue<Double>('result.structuredContent.total', LTotal));
     Assert.AreEqual(Double(5.0), LTotal, 0.0001);
 
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
     Assert.Contains(LText, 'total');
   finally
@@ -897,18 +1034,21 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_CoercesAllArgumentTypes;
+var
+  LResponse: TJSONObject;
+  LText: string;
+  LExpectedW: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"kitchen","arguments":{'
     + '"renamed":"ciao","I":7,"D":2.5,"B":true,"E":"teTwo","W":"2026-07-28T15:30:00",'
     + '"R":{"id":42,"name":"mars"},"A":[1,2,3]}}}');
   try
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText), LResponse.ToJSON);
 
     // ISO8601ToDate treats timezone-less input as UTC and converts to local time:
     // compute the expected representation the same way to stay timezone-independent
-    var LExpectedW := FormatDateTime('yyyy-mm-dd hh:nn', ISO8601ToDate('2026-07-28T15:30:00', False));
+    LExpectedW := FormatDateTime('yyyy-mm-dd hh:nn', ISO8601ToDate('2026-07-28T15:30:00', False));
     Assert.AreEqual('ciao|7|2.5|True|teTwo|' + LExpectedW + '|42:mars|3:6', LText);
   finally
     LResponse.Free;
@@ -916,26 +1056,29 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.Schema_MCPDefault_NotRequiredAndAdvertised;
+var
+  LResponse: TJSONObject;
+  LTool: TJSONObject;
+  LRequired: TJSONArray;
+  LInt: Integer;
+  LBool: Boolean;
+  LDescription: string;
+  LEnum: string;
 begin
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
-    var LTool := FindToolJSON(LResponse, 'optional_args');
-    var LRequired: TJSONArray;
+    LTool := FindToolJSON(LResponse, 'optional_args');
     Assert.IsTrue(LTool.TryGetValue<TJSONArray>('inputSchema.required', LRequired));
     Assert.AreEqual(1, LRequired.Count, 'only the parameter without MCPDefault is required');
     Assert.AreEqual('N', LRequired.Items[0].Value);
 
-    var LInt: Integer;
     Assert.IsTrue(LTool.TryGetValue<Integer>('inputSchema.properties.I.default', LInt));
     Assert.AreEqual(3, LInt);
-    var LBool: Boolean;
     Assert.IsTrue(LTool.TryGetValue<Boolean>('inputSchema.properties.loud.default', LBool),
       'default under the renamed parameter');
     Assert.IsTrue(LBool);
-    var LDescription: string;
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.loud.description', LDescription));
     Assert.AreEqual('shout', LDescription);
-    var LEnum: string;
     Assert.IsTrue(LTool.TryGetValue<string>('inputSchema.properties.E.default', LEnum));
     Assert.AreEqual('teTwo', LEnum);
   finally
@@ -944,11 +1087,13 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_MissingOptionalArguments_UseDefaults;
+var
+  LResponse: TJSONObject;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"optional_args","arguments":{"N":"x"}}}');
   try
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText), LResponse.ToJSON);
     Assert.AreEqual('x|3|True|teTwo', LText);
   finally
@@ -957,12 +1102,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_GivenOptionalArguments_OverrideDefaults;
+var
+  LResponse: TJSONObject;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"optional_args",'
     + '"arguments":{"N":"x","I":9,"loud":false,"E":"teThree"}}}');
   try
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText), LResponse.ToJSON);
     Assert.AreEqual('x|9|False|teThree', LText);
   finally
@@ -971,12 +1118,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_NullOptionalArgument_UsesDefault;
+var
+  LResponse: TJSONObject;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"optional_args",'
     + '"arguments":{"N":"x","I":null}}}');
   try
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText), LResponse.ToJSON);
     Assert.AreEqual('x|3|True|teTwo', LText);
   finally
@@ -985,8 +1134,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_MissingRequiredWithOptionals_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"optional_args","arguments":{"I":1}}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -996,8 +1147,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_MissingArgument_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"say_hello","arguments":{}}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1007,8 +1160,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_InvalidEnumArgument_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pick","arguments":{"E":"nope"}}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1018,12 +1173,14 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_ArgumentsNotAnObject_InvalidParams;
+var
+  LResponse: TJSONObject;
+  LMessage: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"say_hello","arguments":[1,2]}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
-    var LMessage: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('error.message', LMessage));
     Assert.Contains(LMessage, 'arguments must be an object');
   finally
@@ -1032,8 +1189,10 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_UnknownTool_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope"}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1043,19 +1202,21 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolsCall_ToolException_IsErrorResultNotJsonRpcError;
+var
+  LResponse: TJSONObject;
+  LDummy: TJSONValue;
+  LIsError: Boolean;
+  LText: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"boom","arguments":{}}}');
   try
-    var LDummy: TJSONValue;
     Assert.IsFalse(LResponse.TryGetValue<TJSONValue>('error', LDummy),
       'tool execution errors are not JSON-RPC errors');
 
-    var LIsError: Boolean;
     Assert.IsTrue(LResponse.TryGetValue<Boolean>('result.isError', LIsError));
     Assert.IsTrue(LIsError);
 
-    var LText: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
     Assert.AreEqual('kaboom', LText);
   finally
@@ -1064,14 +1225,18 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolCache_SharedAcrossDispatchers;
+var
+  LHost2: TTestToolHost;
+  LDispatcher2: TMCPDispatcher;
+  LIndex: Integer;
 begin
-  var LHost2 := TTestToolHost.Create;
-  var LDispatcher2 := TMCPDispatcher.Create(LHost2, 'Other', '0.0.1', '');
+  LHost2 := TTestToolHost.Create;
+  LDispatcher2 := TMCPDispatcher.Create(LHost2, 'Other', '0.0.1', '');
   try
     Assert.AreEqual(Length(FDispatcher.Tools), Length(LDispatcher2.Tools));
 
     // same class -> cached scan -> same TRttiMethod references
-    for var LIndex := 0 to High(FDispatcher.Tools) do
+    for LIndex := 0 to High(FDispatcher.Tools) do
     begin
       Assert.AreEqual(FDispatcher.Tools[LIndex].Name, LDispatcher2.Tools[LIndex].Name);
       Assert.AreSame(FDispatcher.Tools[LIndex].RttiMethod, LDispatcher2.Tools[LIndex].RttiMethod);
@@ -1083,6 +1248,9 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolFilter_HidesToolsFromList;
+var
+  LResponse: TJSONObject;
+  LTools: TJSONArray;
 begin
   FDispatcher.ToolFilter :=
     function (const ATool: TMCPTool): Boolean
@@ -1090,11 +1258,10 @@ begin
       Result := ATool.Name <> 'boom';
     end;
 
-  var LResponse := ToolsListResponse;
+  LResponse := ToolsListResponse;
   try
     Assert.IsNull(FindToolJSON(LResponse, 'boom'));
 
-    var LTools: TJSONArray;
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.tools', LTools));
     Assert.AreEqual(7, LTools.Count);
   finally
@@ -1103,6 +1270,9 @@ begin
 end;
 
 procedure TMCPDispatcherFixture.ToolFilter_BlockedCallAnswersUnknownTool;
+var
+  LResponse: TJSONObject;
+  LMessage: string;
 begin
   FDispatcher.ToolFilter :=
     function (const ATool: TMCPTool): Boolean
@@ -1110,11 +1280,10 @@ begin
       Result := ATool.Name <> 'boom';
     end;
 
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"boom","arguments":{}}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
-    var LMessage: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('error.message', LMessage));
     Assert.Contains(LMessage, 'Unknown tool');
   finally
@@ -1160,8 +1329,10 @@ begin
 end;
 
 function TMCPResourcesPromptsFixture.ParseAndHandle(const AJSON: string): TJSONObject;
+var
+  LMessage: TJSONValue;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(AJSON);
+  LMessage := TJSONObject.ParseJSONValue(AJSON);
   try
     Result := FDispatcher.HandleMessage(LMessage);
   finally
@@ -1171,18 +1342,21 @@ end;
 
 procedure TMCPResourcesPromptsFixture.AssertErrorCode(const AResponse: TJSONObject;
   const ACode: Integer);
+var
+  LCode: Integer;
 begin
   Assert.IsNotNull(AResponse, 'response expected');
-  var LCode: Integer;
   Assert.IsTrue(AResponse.TryGetValue<Integer>('error.code', LCode), 'error.code missing: ' + AResponse.ToJSON);
   Assert.AreEqual(ACode, LCode);
 end;
 
 procedure TMCPResourcesPromptsFixture.Initialize_CapabilitiesIncludeResourcesAndPrompts;
+var
+  LResponse: TJSONObject;
+  LDummy: TJSONValue;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}');
   try
-    var LDummy: TJSONValue;
     Assert.IsTrue(LResponse.TryGetValue<TJSONValue>('result.capabilities.resources', LDummy));
     Assert.IsTrue(LResponse.TryGetValue<TJSONValue>('result.capabilities.prompts', LDummy));
   finally
@@ -1191,10 +1365,12 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.ResourcesList_StaticOnly_WithMimeTypes;
+var
+  LResponse: TJSONObject;
+  LResources: TJSONArray;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
   try
-    var LResources: TJSONArray;
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.resources', LResources));
     Assert.AreEqual(2, LResources.Count); // templates excluded
     Assert.IsTrue(HasItemValue(LResources, 'uri', 'info://greeting'), LResources.ToJSON);
@@ -1208,13 +1384,15 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.TemplatesList_TemplatesOnly;
+var
+  LResponse: TJSONObject;
+  LTemplates: TJSONArray;
+  LTemplate: string;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/templates/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/templates/list"}');
   try
-    var LTemplates: TJSONArray;
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.resourceTemplates', LTemplates));
     Assert.AreEqual(1, LTemplates.Count);
-    var LTemplate: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.resourceTemplates[0].uriTemplate', LTemplate));
     Assert.AreEqual('items://{id}/name', LTemplate);
   finally
@@ -1223,11 +1401,13 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Read_StaticText;
+var
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"info://greeting"}}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].text', LValue), LResponse.ToJSON);
     Assert.AreEqual('hello resource', LValue);
     Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].mimeType', LValue));
@@ -1240,11 +1420,13 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Read_RecordAsJSON;
+var
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"data://config"}}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].mimeType', LValue));
     Assert.AreEqual('application/json', LValue);
     Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].text', LValue));
@@ -1255,11 +1437,13 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Read_TemplateWithCoercion;
+var
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"items://42/name"}}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].text', LValue), LResponse.ToJSON);
     Assert.AreEqual('item-42', LValue);
   finally
@@ -1272,12 +1456,15 @@ const
     + ',"io.modelcontextprotocol/clientCapabilities":{}}';
 
 procedure TMCPResourcesPromptsFixture.Modern_Discover;
+var
+  LResponse: TJSONObject;
+  LResult: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{' + MODERN_META + '}}');
   try
     Assert.IsTrue(FDispatcher.IsModernRequest);
-    var LResult := LResponse.GetValue<TJSONObject>('result');
+    LResult := LResponse.GetValue<TJSONObject>('result');
     Assert.AreEqual('["2026-07-28","2025-06-18","2025-03-26","2024-11-05"]'
       , LResult.GetValue<TJSONArray>('supportedVersions').ToJSON);
     Assert.AreEqual('complete', LResult.GetValue<string>('resultType'));
@@ -1303,11 +1490,13 @@ end;
 procedure TMCPResourcesPromptsFixture.Modern_ResultsCarryTypeCacheAndServer;
 
   procedure Check(const AMethod, AParams: string; const ACacheable: Boolean);
+  var
+    LResponse, LResult: TJSONObject;
   begin
-    var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"' + AMethod + '","params":{'
+    LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"' + AMethod + '","params":{'
       + AParams + MODERN_META + '}}');
     try
-      var LResult := LResponse.GetValue<TJSONObject>('result');
+      LResult := LResponse.GetValue<TJSONObject>('result');
       Assert.AreEqual('complete', LResult.GetValue<string>('resultType'), AMethod);
       Assert.AreEqual(ACacheable, Assigned(LResult.GetValue('ttlMs')), AMethod + ' ttlMs');
       Assert.AreEqual(ACacheable, Assigned(LResult.GetValue('cacheScope')), AMethod + ' cacheScope');
@@ -1327,8 +1516,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Modern_UnsupportedVersion;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{'
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{'
     + '"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}');
   try
     AssertErrorCode(LResponse, MCP_UNSUPPORTED_PROTOCOL_VERSION);
@@ -1341,8 +1532,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Modern_ResourceNotFound_IsInvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{'
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{'
     + '"uri":"info://nope",' + MODERN_META + '}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1352,10 +1545,13 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Modern_InitializeAndPingAreGone;
+var
+  LMethod: string;
+  LResponse: TJSONObject;
 begin
-  for var LMethod in ['initialize', 'ping'] do
+  for LMethod in ['initialize', 'ping'] do
   begin
-    var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"' + LMethod + '","params":{'
+    LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"' + LMethod + '","params":{'
       + MODERN_META + '}}');
     try
       AssertErrorCode(LResponse, JSONRPC_METHOD_NOT_FOUND);
@@ -1366,13 +1562,16 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Legacy_ResultsUnchanged;
+var
+  LResponse: TJSONObject;
+  LResult: TJSONObject;
 begin
   // no version in _meta (a progress token is legacy too): the results of the 2025 revisions
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{"_meta":{"progressToken":1}}}');
   try
     Assert.IsFalse(FDispatcher.IsModernRequest);
-    var LResult := LResponse.GetValue<TJSONObject>('result');
+    LResult := LResponse.GetValue<TJSONObject>('result');
     Assert.IsNull(LResult.GetValue('resultType'));
     Assert.IsNull(LResult.GetValue('ttlMs'));
     Assert.IsNull(LResult.GetValue('_meta'));
@@ -1392,8 +1591,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Read_UnknownURI_ResourceNotFound;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"info://nope"}}');
   try
     AssertErrorCode(LResponse, MCP_RESOURCE_NOT_FOUND);
@@ -1403,8 +1604,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.Read_TemplateTypeMismatch_ResourceNotFound;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"items://abc/name"}}');
   try
     AssertErrorCode(LResponse, MCP_RESOURCE_NOT_FOUND);
@@ -1414,15 +1617,17 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.PromptsList_WithArguments;
+var
+  LResponse: TJSONObject;
+  LValue: string;
+  LRequired: Boolean;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"prompts/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"prompts/list"}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.prompts[0].name', LValue));
     Assert.AreEqual('review', LValue);
     Assert.IsTrue(LResponse.TryGetValue<string>('result.prompts[0].arguments[0].name', LValue));
     Assert.AreEqual('topic', LValue);
-    var LRequired: Boolean;
     Assert.IsTrue(LResponse.TryGetValue<Boolean>('result.prompts[0].arguments[0].required', LRequired));
     Assert.IsTrue(LRequired);
   finally
@@ -1431,11 +1636,13 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.PromptsGet_TextMessage;
+var
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"review","arguments":{"topic":"salaries"}}}');
   try
-    var LValue: string;
     Assert.IsTrue(LResponse.TryGetValue<string>('result.messages[0].role', LValue), LResponse.ToJSON);
     Assert.AreEqual('user', LValue);
     Assert.IsTrue(LResponse.TryGetValue<string>('result.messages[0].content.text', LValue));
@@ -1446,8 +1653,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.PromptsGet_MissingArgument_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"review","arguments":{}}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1457,8 +1666,10 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.PromptsGet_Unknown_InvalidParams;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"nope"}}');
   try
     AssertErrorCode(LResponse, JSONRPC_INVALID_PARAMS);
@@ -1468,6 +1679,11 @@ begin
 end;
 
 procedure TMCPResourcesPromptsFixture.MethodFilter_HidesResourcesAndPrompts;
+var
+  LListResponse: TJSONObject;
+  LResources: TJSONArray;
+  LReadResponse: TJSONObject;
+  LPromptResponse: TJSONObject;
 begin
   FDispatcher.MethodFilter :=
     function (const AMethod: TRttiMethod): Boolean
@@ -1475,9 +1691,8 @@ begin
       Result := (AMethod.Name <> 'Greeting') and (AMethod.Name <> 'ReviewPrompt');
     end;
 
-  var LListResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
+  LListResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
   try
-    var LResources: TJSONArray;
     Assert.IsTrue(LListResponse.TryGetValue<TJSONArray>('result.resources', LResources), LListResponse.ToJSON);
     Assert.IsFalse(HasItemValue(LResources, 'uri', 'info://greeting'), LListResponse.ToJSON);
     // the filter hides only what it rejects
@@ -1486,7 +1701,7 @@ begin
     LListResponse.Free;
   end;
 
-  var LReadResponse := ParseAndHandle(
+  LReadResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"info://greeting"}}');
   try
     AssertErrorCode(LReadResponse, MCP_RESOURCE_NOT_FOUND);
@@ -1494,7 +1709,7 @@ begin
     LReadResponse.Free;
   end;
 
-  var LPromptResponse := ParseAndHandle(
+  LPromptResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"review","arguments":{"topic":"x"}}}');
   try
     AssertErrorCode(LPromptResponse, JSONRPC_INVALID_PARAMS);
@@ -1503,6 +1718,7 @@ begin
   end;
 end;
 
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
 { TDataToolHost }
 
 destructor TDataToolHost.Destroy;
@@ -1545,21 +1761,24 @@ begin
 end;
 
 procedure TMCPDataDispatcherFixture.DataSetResult_RowsAndRowCountInStructuredContent;
+var
+  LMessage: TJSONValue;
+  LResponse: TJSONObject;
+  LRowCount: Integer;
+  LName: string;
+  LText: string;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(
+  LMessage := TJSONObject.ParseJSONValue(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sample_rows","arguments":{}}}');
   try
-    var LResponse := FDispatcher.HandleMessage(LMessage);
+    LResponse := FDispatcher.HandleMessage(LMessage);
     try
-      var LRowCount: Integer;
       Assert.IsTrue(LResponse.TryGetValue<Integer>('result.structuredContent.rowCount', LRowCount), LResponse.ToJSON);
       Assert.AreEqual(2, LRowCount);
 
-      var LName: string;
       Assert.IsTrue(LResponse.TryGetValue<string>('result.structuredContent.rows[0].NAME', LName));
       Assert.AreEqual('Ada', LName);
 
-      var LText: string;
       Assert.IsTrue(LResponse.TryGetValue<string>('result.content[0].text', LText));
       Assert.Contains(LText, 'Grace');
     finally
@@ -1571,16 +1790,20 @@ begin
 end;
 
 procedure TMCPDataDispatcherFixture.DataSetResult_NotFreedByDispatcher;
+var
+  LMessage: TJSONValue;
+  LRound: Integer;
+  LResponse: TJSONObject;
+  LRowCount: Integer;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(
+  LMessage := TJSONObject.ParseJSONValue(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sample_rows","arguments":{}}}');
   try
     // two consecutive calls: would fail (freed dataset) if the dispatcher disposed the result
-    for var LRound := 1 to 2 do
+    for LRound := 1 to 2 do
     begin
-      var LResponse := FDispatcher.HandleMessage(LMessage);
+      LResponse := FDispatcher.HandleMessage(LMessage);
       try
-        var LRowCount: Integer;
         Assert.IsTrue(LResponse.TryGetValue<Integer>('result.structuredContent.rowCount', LRowCount));
         Assert.AreEqual(2, LRowCount, 'round ' + LRound.ToString);
       finally
@@ -1594,13 +1817,16 @@ begin
 end;
 
 procedure TMCPDataDispatcherFixture.DataSetResource_RowsAsJSONContents;
+var
+  LMessage: TJSONValue;
+  LResponse: TJSONObject;
+  LValue: string;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(
+  LMessage := TJSONObject.ParseJSONValue(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"table://sample"}}');
   try
-    var LResponse := FDispatcher.HandleMessage(LMessage);
+    LResponse := FDispatcher.HandleMessage(LMessage);
     try
-      var LValue: string;
       Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].mimeType', LValue), LResponse.ToJSON);
       Assert.AreEqual('application/json', LValue);
       Assert.IsTrue(LResponse.TryGetValue<string>('result.contents[0].text', LValue));
@@ -1614,6 +1840,7 @@ begin
     LMessage.Free;
   end;
 end;
+{$ENDIF}
 
 { TMCPResourceFixture }
 
@@ -1641,7 +1868,7 @@ begin
   // engine has no ini: sign with the secret the app actually verifies with (no JWT.Secret
   // configured means the per-process random secret of the Generate policy)
   LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
+  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles(AUserName, ARoles);
@@ -1653,8 +1880,10 @@ begin
 end;
 
 function TMCPResourceFixture.ModernBody(const AMethod, AParams: string): string;
+var
+  LParams: string;
 begin
-  var LParams := AParams;
+  LParams := AParams;
   if LParams <> '' then
     LParams := LParams + ',';
   Result := '{"jsonrpc":"2.0","id":1,"method":"' + AMethod + '","params":{' + LParams
@@ -1674,8 +1903,10 @@ begin
 end;
 
 function TMCPResourceFixture.ErrorCode(const ACall: TMCPCall): Integer;
+var
+  LJSON: TJSONObject;
 begin
-  var LJSON := ParseContent(ACall);
+  LJSON := ParseContent(ACall);
   try
     Result := 0;
     LJSON.TryGetValue<Integer>('error.code', Result);
@@ -1687,10 +1918,13 @@ end;
 procedure TMCPResourceFixture.Modern_ToolsCall_Works;
 const
   CALL = '"name":"add","arguments":{"A":39.5,"B":2.5}';
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
 begin
-  var LCall := SendMCP('POST', ModernBody('tools/call', CALL), '', 'mcp', ModernHeaders('tools/call', 'add'));
+  LCall := SendMCP('POST', ModernBody('tools/call', CALL), '', 'mcp', ModernHeaders('tools/call', 'add'));
   Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
     Assert.AreEqual('complete', LJSON.GetValue<string>('result.resultType'));
     Assert.AreEqual(Double(42.0), LJSON.GetValue<Double>('result.structuredContent.value'), 0.0001);
@@ -1716,12 +1950,16 @@ const
   CALL = '"name":"add","arguments":{"A":1,"B":2}';
 
   procedure AssertMismatch(const AHeaders: TMARSHeaders; const AWhat: string);
+  var
+    LCall: TMCPCall;
   begin
-    var LCall := SendMCP('POST', ModernBody('tools/call', CALL), '', 'mcp', AHeaders);
+    LCall := SendMCP('POST', ModernBody('tools/call', CALL), '', 'mcp', AHeaders);
     Assert.AreEqual(400, LCall.Response.StatusCode, AWhat + ': ' + LCall.Response.Content);
     Assert.AreEqual(MCP_HEADER_MISMATCH, ErrorCode(LCall), AWhat);
   end;
 
+var
+  LCall: TMCPCall;
 begin
   AssertMismatch(nil, 'no headers');
   AssertMismatch([TMARSHeader.Create('MCP-Protocol-Version', '2026-07-28')], 'no Mcp-Method');
@@ -1732,7 +1970,7 @@ begin
     , TMARSHeader.Create('Mcp-Method', 'tools/call'), TMARSHeader.Create('Mcp-Name', 'add')], 'another version');
 
   // a modern version in the header, none in the body
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', '', 'mcp', ModernHeaders('tools/list'));
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', '', 'mcp', ModernHeaders('tools/list'));
   Assert.AreEqual(400, LCall.Response.StatusCode, LCall.Response.Content);
   Assert.AreEqual(MCP_HEADER_MISMATCH, ErrorCode(LCall));
 
@@ -1744,8 +1982,10 @@ begin
 end;
 
 procedure TMCPResourceFixture.Modern_UnsupportedVersion_Returns400;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('POST', ModernBody('tools/list').Replace('2026-07-28', '2099-01-01'), '', 'mcp'
+  LCall := SendMCP('POST', ModernBody('tools/list').Replace('2026-07-28', '2099-01-01'), '', 'mcp'
     , [TMARSHeader.Create('MCP-Protocol-Version', '2099-01-01'), TMARSHeader.Create('Mcp-Method', 'tools/list')]);
   Assert.AreEqual(400, LCall.Response.StatusCode, LCall.Response.Content);
   Assert.AreEqual(MCP_UNSUPPORTED_PROTOCOL_VERSION, ErrorCode(LCall));
@@ -1754,25 +1994,32 @@ begin
 end;
 
 procedure TMCPResourceFixture.Modern_UnknownMethod_Returns404;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('POST', ModernBody('no/such'), '', 'mcp', ModernHeaders('no/such'));
+  LCall := SendMCP('POST', ModernBody('no/such'), '', 'mcp', ModernHeaders('no/such'));
   Assert.AreEqual(404, LCall.Response.StatusCode, LCall.Response.Content);
   Assert.AreEqual(JSONRPC_METHOD_NOT_FOUND, ErrorCode(LCall));
 end;
 
 procedure TMCPResourceFixture.Legacy_UnknownMethod_Returns200;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"no/such"}');
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"no/such"}');
   Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
   Assert.AreEqual(JSONRPC_METHOD_NOT_FOUND, ErrorCode(LCall));
 end;
 
 function TMCPResourceFixture.SendMCP(const AHttpMethod, ABody, AToken, APath: string;
   const AExtraHeaders: TMARSHeaders): TMCPCall;
+var
+  LURL: string;
+  LHeaders: TMARSHeaders;
 begin
-  var LURL := 'http://localhost:8080' + FEngine.BasePath + '/mcptest/' + APath;
+  LURL := 'http://localhost:8080' + FEngine.BasePath + '/mcptest/' + APath;
 
-  var LHeaders: TMARSHeaders := [
+  LHeaders := [
     TMARSHeader.Create('Content-Type', 'application/json')
   , TMARSHeader.Create('Accept', 'application/json')
   ];
@@ -1794,15 +2041,18 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_Ping_Returns200Json;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LResult: TJSONObject;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}');
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}');
   Assert.IsTrue(LCall.Handled);
   Assert.AreEqual(200, LCall.Response.StatusCode);
   Assert.Contains(LCall.Response.ContentType, 'application/json');
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LResult: TJSONObject;
     Assert.IsTrue(LJSON.TryGetValue<TJSONObject>('result', LResult));
     Assert.AreEqual(0, LResult.Count);
   finally
@@ -1811,14 +2061,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_Initialize_ServerIdentityFromAttribute;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LValue: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LValue: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.serverInfo.name', LValue));
     Assert.AreEqual('MCP Test Server', LValue);
     Assert.IsTrue(LJSON.TryGetValue<string>('result.serverInfo.version', LValue));
@@ -1831,13 +2084,16 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_ToolsList_ContainsRegisteredTools;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LTools: TJSONArray;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LTools: TJSONArray;
     Assert.IsTrue(LJSON.TryGetValue<TJSONArray>('result.tools', LTools));
     Assert.AreEqual(3, LTools.Count);
     Assert.Contains(LTools.ToJSON, 'say_hello');
@@ -1849,14 +2105,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_ToolsCall_HappyPathWithStructuredContent;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LValue: Double;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"A":39.5,"B":2.5}}}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LValue: Double;
     Assert.IsTrue(LJSON.TryGetValue<Double>('result.structuredContent.value', LValue));
     Assert.AreEqual(Double(42.0), LValue, 0.0001);
   finally
@@ -1865,14 +2124,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_ToolException_Returns200IsError;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LIsError: Boolean;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"boom","arguments":{}}}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LIsError: Boolean;
     Assert.IsTrue(LJSON.TryGetValue<Boolean>('result.isError', LIsError));
     Assert.IsTrue(LIsError);
   finally
@@ -1881,21 +2143,26 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_Notification_Returns202EmptyBody;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","method":"notifications/initialized"}');
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","method":"notifications/initialized"}');
   Assert.IsTrue(LCall.Handled);
   Assert.AreEqual(202, LCall.Response.StatusCode);
   Assert.AreEqual('', LCall.Response.Content);
 end;
 
 procedure TMCPResourceFixture.Post_InvalidJSON_ReturnsParseError;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LCode: Integer;
 begin
-  var LCall := SendMCP('POST', 'not json');
+  LCall := SendMCP('POST', 'not json');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LCode: Integer;
     Assert.IsTrue(LJSON.TryGetValue<Integer>('error.code', LCode));
     Assert.AreEqual(JSONRPC_PARSE_ERROR, LCode);
   finally
@@ -1904,27 +2171,34 @@ begin
 end;
 
 procedure TMCPResourceFixture.Get_Returns405AllowPost;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('GET');
+  LCall := SendMCP('GET');
   Assert.IsTrue(LCall.Handled);
   Assert.AreEqual(405, LCall.Response.StatusCode);
   Assert.AreEqual('POST', LCall.ResponseMock.GetHeaderValue('Allow'));
 end;
 
 procedure TMCPResourceFixture.Delete_Returns405AllowPost;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('DELETE');
+  LCall := SendMCP('DELETE');
   Assert.IsTrue(LCall.Handled);
   Assert.AreEqual(405, LCall.Response.StatusCode);
   Assert.AreEqual('POST', LCall.ResponseMock.GetHeaderValue('Allow'));
 end;
 
 procedure TMCPResourceFixture.Auth_ToolsList_NoToken_HidesRoleProtectedTool;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LTools: TJSONArray;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
-  var LJSON := ParseContent(LCall);
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LJSON := ParseContent(LCall);
   try
-    var LTools: TJSONArray;
     Assert.IsTrue(LJSON.TryGetValue<TJSONArray>('result.tools', LTools));
     Assert.AreEqual(3, LTools.Count);
     Assert.DoesNotContain(LTools.ToJSON, 'secret_tool');
@@ -1934,12 +2208,15 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_ToolsList_AdminToken_ShowsRoleProtectedTool;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LTools: TJSONArray;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
   , MintToken('andrea', ['standard', 'admin']));
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LTools: TJSONArray;
     Assert.IsTrue(LJSON.TryGetValue<TJSONArray>('result.tools', LTools));
     Assert.AreEqual(5, LTools.Count);
     Assert.Contains(LTools.ToJSON, 'secret_tool');
@@ -1950,10 +2227,14 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_SignedTool_AnyToken;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LText: string;
 begin
   // no token: hidden (tools/list of Auth_ToolsList_NoToken_HidesRoleProtectedTool: 3 tools)
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
-  var LJSON := ParseContent(LCall);
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LJSON := ParseContent(LCall);
   try
     Assert.DoesNotContain(LJSON.ToJSON, 'signed_tool');
   finally
@@ -1974,7 +2255,6 @@ begin
   , MintToken('guest', ['standard']));
   LJSON := ParseContent(LCall);
   try
-    var LText: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.content[0].text', LText), LJSON.ToJSON);
     Assert.AreEqual('signed', LText);
   finally
@@ -1983,16 +2263,19 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_SecretTool_NoToken_UnknownTool;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LCode: Integer;
+  LMessage: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"secret_tool","arguments":{}}}');
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LCode: Integer;
     Assert.IsTrue(LJSON.TryGetValue<Integer>('error.code', LCode));
     Assert.AreEqual(JSONRPC_INVALID_PARAMS, LCode);
 
-    var LMessage: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('error.message', LMessage));
     Assert.Contains(LMessage, 'Unknown tool');
   finally
@@ -2001,13 +2284,16 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_SecretTool_StandardRole_UnknownTool;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LCode: Integer;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"secret_tool","arguments":{}}}'
   , MintToken('guest', ['standard']));
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LCode: Integer;
     Assert.IsTrue(LJSON.TryGetValue<Integer>('error.code', LCode));
     Assert.AreEqual(JSONRPC_INVALID_PARAMS, LCode);
   finally
@@ -2016,13 +2302,16 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_SecretTool_AdminRole_Succeeds;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LText: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"secret_tool","arguments":{}}}'
   , MintToken('andrea', ['standard', 'admin']));
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LText: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.content[0].text', LText), LJSON.ToJSON);
     Assert.AreEqual('classified', LText);
   finally
@@ -2031,20 +2320,25 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_SecuredEndpoint_NoToken_Returns403;
+var
+  LCall: TMCPCall;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}', '', 'mcpsec');
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}', '', 'mcpsec');
   Assert.AreEqual(403, LCall.Response.StatusCode);
 end;
 
 procedure TMCPResourceFixture.Auth_SecuredEndpoint_WithToken_Returns200;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LResult: TJSONObject;
 begin
-  var LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+  LCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"ping"}'
   , MintToken('guest', ['standard']), 'mcpsec');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LResult: TJSONObject;
     Assert.IsTrue(LJSON.TryGetValue<TJSONObject>('result', LResult));
   finally
     LJSON.Free;
@@ -2070,10 +2364,13 @@ end;
 
 function TMCPOAuthFixture.SendRaw(const AHttpMethod, APath, AContentType, ABody,
   AToken: string): TMCPCall;
+var
+  LURL: string;
+  LHeaders: TMARSHeaders;
 begin
-  var LURL := 'http://localhost:8080' + FEngine.BasePath + '/mcptest/' + APath;
+  LURL := 'http://localhost:8080' + FEngine.BasePath + '/mcptest/' + APath;
 
-  var LHeaders: TMARSHeaders := [
+  LHeaders := [
     TMARSHeader.Create('Content-Type', AContentType)
   , TMARSHeader.Create('Accept', '*/*')
   ];
@@ -2094,12 +2391,15 @@ begin
 end;
 
 function TMCPOAuthFixture.RegisterTestClient(const ARedirectURI: string): string;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
 begin
-  var LCall := SendRaw('POST', 'oauth/register', 'application/json'
+  LCall := SendRaw('POST', 'oauth/register', 'application/json'
   , '{"redirect_uris":["' + ARedirectURI + '"],"client_name":"Test MCP Client"}');
   Assert.AreEqual(201, LCall.Response.StatusCode, LCall.Response.Content);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
     Result := LJSON.ReadStringValue('client_id');
     Assert.IsNotEmpty(Result);
@@ -2110,9 +2410,15 @@ end;
 
 function TMCPOAuthFixture.AuthorizeAndGetCode(const AClientId, ARedirectURI,
   ACodeChallenge, APassword: string): string;
+var
+  LBody: string;
+  LCall: TMCPCall;
+  LLocation: string;
+  LParam: string;
+  LTokens: TArray<string>;
 begin
   Result := '';
-  var LBody := 'username=guest&password=' + APassword
+  LBody := 'username=guest&password=' + APassword
     + '&client_id=' + AClientId
     + '&redirect_uri=' + TNetEncoding.URL.Encode(ARedirectURI)
     + '&state=xyz'
@@ -2120,36 +2426,41 @@ begin
     + '&code_challenge_method=S256'
     + '&scope=mcp';
 
-  var LCall := SendRaw('POST', 'oauth/authorize', 'application/x-www-form-urlencoded', LBody);
+  LCall := SendRaw('POST', 'oauth/authorize', 'application/x-www-form-urlencoded', LBody);
   if LCall.Response.StatusCode <> 302 then
     Exit;
 
-  var LLocation := LCall.ResponseMock.GetHeaderValue('Location');
+  LLocation := LCall.ResponseMock.GetHeaderValue('Location');
   Assert.StartsWith(ARedirectURI, LLocation);
   Assert.Contains(LLocation, 'state=xyz');
 
-  for var LParam in LLocation.Split(['?'])[1].Split(['&']) do
+  for LParam in LLocation.Split(['?'])[1].Split(['&']) do
   begin
-    var LTokens := LParam.Split(['='], 2);
+    LTokens := LParam.Split(['='], 2);
     if (Length(LTokens) = 2) and (LTokens[0] = 'code') then
       Exit(TNetEncoding.URL.Decode(LTokens[1]));
   end;
 end;
 
 procedure TMCPOAuthFixture.WellKnown_OpenIDConfiguration_ServedAsAlias;
+var
+  LResponseMock: TMARSResponseMock;
+  LResponse: IMARSResponse;
+  LRequest: IMARSRequest;
+  LJSON: TJSONObject;
 begin
-  var LResponseMock := TMARSResponseMock.Create;
-  var LResponse: IMARSResponse := LResponseMock;
+  LResponseMock := TMARSResponseMock.Create;
+  LResponse := LResponseMock;
 
   // HandleWellKnownRequest takes a const interface parameter: an inline
   // constructed mock would never be reference-counted (and leak)
-  var LRequest: IMARSRequest := TMARSRequestMock.Create(
+  LRequest := TMARSRequestMock.Create(
     'GET', 'http://localhost:8080/.well-known/openid-configuration', [], '');
   Assert.IsTrue(TMCPOAuthMetadata.HandleWellKnownRequest(
     LRequest, LResponse, '/rest/default/oauth'));
 
   Assert.AreEqual(200, LResponse.StatusCode);
-  var LJSON := TJSONObject.ParseJSONValue(LResponse.Content) as TJSONObject;
+  LJSON := TJSONObject.ParseJSONValue(LResponse.Content) as TJSONObject;
   try
     Assert.AreEqual('http://localhost:8080', LJSON.ReadStringValue('issuer'));
     Assert.AreEqual('http://localhost:8080/rest/default/oauth/authorize'
@@ -2207,48 +2518,60 @@ begin
 end;
 
 procedure TMCPOAuthFixture.WellKnown_UnknownDocument_Returns404;
+var
+  LResponseMock: TMARSResponseMock;
+  LResponse: IMARSResponse;
+  LUnknownRequest: IMARSRequest;
+  LOtherRequest: IMARSRequest;
 begin
-  var LResponseMock := TMARSResponseMock.Create;
-  var LResponse: IMARSResponse := LResponseMock;
+  LResponseMock := TMARSResponseMock.Create;
+  LResponse := LResponseMock;
 
   // unknown well-known documents must answer a clean 404 (not a 500 from the
   // engine), so OAuth discovery clients fall back to the next candidate URL
-  var LUnknownRequest: IMARSRequest := TMARSRequestMock.Create(
+  LUnknownRequest := TMARSRequestMock.Create(
     'GET', 'http://localhost:8080/.well-known/whatever', [], '');
   Assert.IsTrue(TMCPOAuthMetadata.HandleWellKnownRequest(
     LUnknownRequest, LResponse, '/rest/default/oauth'));
   Assert.AreEqual(404, LResponse.StatusCode);
 
   // non well-known paths are not handled at all
-  var LOtherRequest: IMARSRequest := TMARSRequestMock.Create(
+  LOtherRequest := TMARSRequestMock.Create(
     'GET', 'http://localhost:8080/anything/else', [], '');
   Assert.IsFalse(TMCPOAuthMetadata.HandleWellKnownRequest(
     LOtherRequest, LResponse, '/rest/default/oauth'));
 end;
 
 procedure TMCPOAuthFixture.Unauthenticated_Returns401WithResourceMetadata;
+var
+  LCall: TMCPCall;
+  LChallenge: string;
 begin
-  var LCall := SendRaw('POST', 'mcpoauth', 'application/json'
+  LCall := SendRaw('POST', 'mcpoauth', 'application/json'
   , '{"jsonrpc":"2.0","id":1,"method":"ping"}');
   Assert.IsTrue(LCall.Handled);
   Assert.AreEqual(401, LCall.Response.StatusCode);
 
-  var LChallenge := LCall.ResponseMock.GetHeaderValue('WWW-Authenticate');
+  LChallenge := LCall.ResponseMock.GetHeaderValue('WWW-Authenticate');
   Assert.StartsWith('Bearer', LChallenge);
   Assert.Contains(LChallenge, '/.well-known/oauth-protected-resource/rest/mcptest/mcpoauth');
 end;
 
 procedure TMCPOAuthFixture.StaticJWT_StillWorks;
+var
+  LSecret: string;
+  LToken: TMARSToken;
+  LCall: TMCPCall;
 begin
   // dual mode: a statically issued MARS JWT passes the OAuth-protected endpoint
-  var LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
-  var LToken: TMARSToken := {$IF Defined(MSWINDOWS) or Defined(LINUX)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
+  LSecret := TMARSToken.SecretFromParameters(FEngine.ApplicationByName('MCPTestApp').Parameters);
+  LToken := {$IF Defined(MSWINDOWS) or Defined(LINUX) or Defined(FPC)}TMARSmORMotJWTToken{$ELSE}TMARSJOSEJWTToken{$IFEND}.Create(
     '', LSecret, JWT_ISSUER_PARAM_DEFAULT, JWT_DURATION_PARAM_DEFAULT);
   try
     LToken.SetUserNameAndRoles('static-user', ['standard']);
     LToken.Build(LSecret);
 
-    var LCall := SendRaw('POST', 'mcpoauth', 'application/json'
+    LCall := SendRaw('POST', 'mcpoauth', 'application/json'
     , '{"jsonrpc":"2.0","id":1,"method":"ping"}', LToken.Token);
     Assert.AreEqual(200, LCall.Response.StatusCode);
   finally
@@ -2260,21 +2583,26 @@ procedure TMCPOAuthFixture.ExpiresIn_FollowsDurationInSeconds;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
   VERIFIER = 'test-verifier-0123456789-0123456789-0123456789';
+var
+  LClientId: string;
+  LCode: string;
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
 begin
   FEngine.ApplicationByName('MCPTestApp').Parameters.Values['JWT.Duration.InSeconds'] := 120;
 
-  var LClientId := RegisterTestClient(REDIRECT_URI);
-  var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+  LClientId := RegisterTestClient(REDIRECT_URI);
+  LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
   , TMCPOAuthServer.ComputePKCES256(VERIFIER), 'secret');
 
-  var LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=authorization_code&code=' + LCode
     + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
     + '&client_id=' + LClientId
     + '&code_verifier=' + VERIFIER);
   Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
     Assert.AreEqual(120, LJSON.GetValue<Integer>('expires_in'));
   finally
@@ -2286,30 +2614,37 @@ procedure TMCPOAuthFixture.FullFlow_RegisterAuthorizeTokenCall;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
   VERIFIER = 'test-verifier-0123456789-0123456789-0123456789';
+var
+  LClientId: string;
+  LCode: string;
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LAccessToken: string;
+  LMCPCall: TMCPCall;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
+  LClientId := RegisterTestClient(REDIRECT_URI);
 
-  var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+  LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
   , TMCPOAuthServer.ComputePKCES256(VERIFIER), 'secret');
   Assert.IsNotEmpty(LCode, 'authorization code expected');
 
-  var LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=authorization_code&code=' + LCode
     + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
     + '&client_id=' + LClientId
     + '&code_verifier=' + VERIFIER);
   Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
     Assert.AreEqual('Bearer', LJSON.ReadStringValue('token_type'));
     Assert.IsNotEmpty(LJSON.ReadStringValue('refresh_token'));
 
-    var LAccessToken := LJSON.ReadStringValue('access_token');
+    LAccessToken := LJSON.ReadStringValue('access_token');
     Assert.IsNotEmpty(LAccessToken);
 
     // the access token opens the OAuth-protected MCP endpoint
-    var LMCPCall := SendRaw('POST', 'mcpoauth', 'application/json'
+    LMCPCall := SendRaw('POST', 'mcpoauth', 'application/json'
     , '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"oauth_tool","arguments":{}}}'
     , LAccessToken);
     Assert.AreEqual(200, LMCPCall.Response.StatusCode);
@@ -2322,20 +2657,25 @@ end;
 procedure TMCPOAuthFixture.WrongVerifier_InvalidGrant;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LClientId: string;
+  LCode: string;
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
-  var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+  LClientId := RegisterTestClient(REDIRECT_URI);
+  LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
   , TMCPOAuthServer.ComputePKCES256('right-verifier-0123456789-0123456789'), 'secret');
   Assert.IsNotEmpty(LCode);
 
-  var LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=authorization_code&code=' + LCode
     + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
     + '&client_id=' + LClientId
     + '&code_verifier=wrong-verifier-0123456789-0123456789');
   Assert.AreEqual(400, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
     Assert.AreEqual('invalid_grant', LJSON.ReadStringValue('error'));
   finally
@@ -2346,12 +2686,16 @@ end;
 procedure TMCPOAuthFixture.WithoutPKCE_Refused;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LClientId: string;
+  LQuery: string;
+  LCall: TMCPCall;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
-  var LQuery := 'client_id=' + LClientId + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI);
+  LClientId := RegisterTestClient(REDIRECT_URI);
+  LQuery := 'client_id=' + LClientId + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI);
 
   // the login page: no challenge, or a method other than S256
-  var LCall := SendRaw('GET', 'oauth/authorize?' + LQuery + '&response_type=code', 'text/html', '');
+  LCall := SendRaw('GET', 'oauth/authorize?' + LQuery + '&response_type=code', 'text/html', '');
   Assert.Contains(LCall.Response.Content, 'PKCE required');
   Assert.IsFalse(LCall.Response.Content.Contains('name="password"'), 'no login form');
   LCall := SendRaw('GET', 'oauth/authorize?' + LQuery + '&response_type=code&code_challenge=abc&code_challenge_method=plain'
@@ -2369,9 +2713,12 @@ end;
 procedure TMCPOAuthFixture.WrongPassword_ReRendersLoginPage;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LClientId: string;
+  LCode: string;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
-  var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+  LClientId := RegisterTestClient(REDIRECT_URI);
+  LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
   , TMCPOAuthServer.ComputePKCES256('any-verifier-0123456789-0123456789'), 'wrong-password');
   Assert.IsEmpty(LCode, 'no authorization code expected with wrong credentials');
 end;
@@ -2380,18 +2727,29 @@ procedure TMCPOAuthFixture.RefreshToken_RotatesAndWorks;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
   VERIFIER = 'refresh-verifier-0123456789-0123456789';
+var
+  LClientId: string;
+  LCode: string;
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LRefreshToken: string;
+  LRefreshCall: TMCPCall;
+  LRefreshJSON: TJSONObject;
+  LNewAccess: string;
+  LMCPCall: TMCPCall;
+  LReplayCall: TMCPCall;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
-  var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+  LClientId := RegisterTestClient(REDIRECT_URI);
+  LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
   , TMCPOAuthServer.ComputePKCES256(VERIFIER), 'secret');
 
-  var LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=authorization_code&code=' + LCode
     + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
     + '&client_id=' + LClientId
     + '&code_verifier=' + VERIFIER);
-  var LJSON := ParseContent(LCall);
-  var LRefreshToken := '';
+  LJSON := ParseContent(LCall);
+  LRefreshToken := '';
   try
     LRefreshToken := LJSON.ReadStringValue('refresh_token');
   finally
@@ -2399,17 +2757,17 @@ begin
   end;
 
   // exchange the refresh token
-  var LRefreshCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LRefreshCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=refresh_token&refresh_token=' + LRefreshToken + '&client_id=' + LClientId);
   Assert.AreEqual(200, LRefreshCall.Response.StatusCode, LRefreshCall.Response.Content);
 
-  var LRefreshJSON := ParseContent(LRefreshCall);
+  LRefreshJSON := ParseContent(LRefreshCall);
   try
-    var LNewAccess := LRefreshJSON.ReadStringValue('access_token');
+    LNewAccess := LRefreshJSON.ReadStringValue('access_token');
     Assert.IsNotEmpty(LNewAccess);
     Assert.AreNotEqual(LRefreshToken, LRefreshJSON.ReadStringValue('refresh_token'), 'refresh token must rotate');
 
-    var LMCPCall := SendRaw('POST', 'mcpoauth', 'application/json'
+    LMCPCall := SendRaw('POST', 'mcpoauth', 'application/json'
     , '{"jsonrpc":"2.0","id":1,"method":"ping"}', LNewAccess);
     Assert.AreEqual(200, LMCPCall.Response.StatusCode);
   finally
@@ -2417,20 +2775,23 @@ begin
   end;
 
   // rotation: the old refresh token is now invalid
-  var LReplayCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+  LReplayCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
   , 'grant_type=refresh_token&refresh_token=' + LRefreshToken + '&client_id=' + LClientId);
   Assert.AreEqual(400, LReplayCall.Response.StatusCode);
 end;
 
 procedure TMCPResourceFixture.Post_ResourcesRead_Works;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LValue: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"info://server"}}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LValue: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.contents[0].text', LValue), LJSON.ToJSON);
     Assert.AreEqual('test-server-info', LValue);
   finally
@@ -2439,14 +2800,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Post_PromptsGet_Works;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LValue: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"greet","arguments":{"name":"Andrea"}}}');
   Assert.AreEqual(200, LCall.Response.StatusCode);
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LValue: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.messages[0].content.text', LValue), LJSON.ToJSON);
     Assert.Contains(LValue, 'Andrea');
   finally
@@ -2455,11 +2819,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_Resource_HiddenWithoutAdminRole;
+var
+  LListCall: TMCPCall;
+  LListJSON: TJSONObject;
+  LResources: TJSONArray;
+  LReadCall: TMCPCall;
+  LReadJSON: TJSONObject;
+  LCode: Integer;
 begin
-  var LListCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
-  var LListJSON := ParseContent(LListCall);
+  LListCall := SendMCP('POST', '{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
+  LListJSON := ParseContent(LListCall);
   try
-    var LResources: TJSONArray;
     Assert.IsTrue(LListJSON.TryGetValue<TJSONArray>('result.resources', LResources), LListJSON.ToJSON);
     Assert.IsFalse(HasItemValue(LResources, 'uri', 'secret://data'), LListJSON.ToJSON);
     Assert.IsTrue(HasItemValue(LResources, 'uri', 'info://server'), LListJSON.ToJSON);
@@ -2467,11 +2837,10 @@ begin
     LListJSON.Free;
   end;
 
-  var LReadCall := SendMCP('POST',
+  LReadCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"secret://data"}}');
-  var LReadJSON := ParseContent(LReadCall);
+  LReadJSON := ParseContent(LReadCall);
   try
-    var LCode: Integer;
     Assert.IsTrue(LReadJSON.TryGetValue<Integer>('error.code', LCode));
     Assert.AreEqual(MCP_RESOURCE_NOT_FOUND, LCode);
   finally
@@ -2480,14 +2849,17 @@ begin
 end;
 
 procedure TMCPResourceFixture.Auth_Resource_ReadableWithAdminRole;
+var
+  LCall: TMCPCall;
+  LJSON: TJSONObject;
+  LValue: string;
 begin
-  var LCall := SendMCP('POST',
+  LCall := SendMCP('POST',
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"secret://data"}}'
   , MintToken('andrea', ['standard', 'admin']));
 
-  var LJSON := ParseContent(LCall);
+  LJSON := ParseContent(LCall);
   try
-    var LValue: string;
     Assert.IsTrue(LJSON.TryGetValue<string>('result.contents[0].text', LValue), LJSON.ToJSON);
     Assert.AreEqual('classified-resource', LValue);
   finally
@@ -2496,10 +2868,13 @@ begin
 end;
 
 function StoredRefreshExpiration(const AFile: string): string;
+var
+  LStore: TJSONObject;
+  LTokens: TJSONArray;
 begin
-  var LStore := TJSONObject.ParseJSONValue(TFile.ReadAllText(AFile, TEncoding.UTF8)) as TJSONObject;
+  LStore := TJSONObject.ParseJSONValue(TFile.ReadAllText(AFile, TEncoding.UTF8)) as TJSONObject;
   try
-    var LTokens := LStore.GetValue<TJSONArray>('refreshTokens');
+    LTokens := LStore.GetValue<TJSONArray>('refreshTokens');
     Assert.AreEqual(1, LTokens.Count, 'one refresh token in the store');
     Result := (LTokens.Items[0] as TJSONObject).ReadStringValue('expiresAt');
   finally
@@ -2511,30 +2886,38 @@ procedure TMCPOAuthFixture.RefreshToken_KeepsItsExpiration;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
   VERIFIER = 'expiry-verifier-0123456789-0123456789';
+var
+  LStoreFile: string;
+  LClientId: string;
+  LCode: string;
+  LJSON: TJSONObject;
+  LRefreshToken: string;
+  LExpiration: string;
+  LRefreshCall: TMCPCall;
 begin
-  var LStoreFile := TPath.Combine(TPath.GetTempPath
+  LStoreFile := TPath.Combine(TPath.GetTempPath
   , 'mars-mcp-oauth-test-' + TGUID.NewGuid.ToString + '.json');
   TMCPOAuthServer.ResetState;
   TMCPOAuthServer.SetPersistenceFile(LStoreFile);
   try
-    var LClientId := RegisterTestClient(REDIRECT_URI);
-    var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+    LClientId := RegisterTestClient(REDIRECT_URI);
+    LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
     , TMCPOAuthServer.ComputePKCES256(VERIFIER), 'secret');
-    var LJSON := ParseContent(SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+    LJSON := ParseContent(SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
     , 'grant_type=authorization_code&code=' + LCode
       + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
       + '&client_id=' + LClientId
       + '&code_verifier=' + VERIFIER));
-    var LRefreshToken := '';
+    LRefreshToken := '';
     try
       LRefreshToken := LJSON.ReadStringValue('refresh_token');
     finally
       LJSON.Free;
     end;
-    var LExpiration := StoredRefreshExpiration(LStoreFile);
+    LExpiration := StoredRefreshExpiration(LStoreFile);
 
     Sleep(50);
-    var LRefreshCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
+    LRefreshCall := SendRaw('POST', 'oauth/token', 'application/x-www-form-urlencoded'
     , 'grant_type=refresh_token&refresh_token=' + LRefreshToken + '&client_id=' + LClientId);
     Assert.AreEqual(200, LRefreshCall.Response.StatusCode, LRefreshCall.Response.Content);
     Assert.AreEqual(LExpiration, StoredRefreshExpiration(LStoreFile), 'the new refresh token expires when the old one did');
@@ -2551,8 +2934,12 @@ procedure TMCPOAuthFixture.Register_LimitOfClients;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
   BODY = '{"client_name":"Test Client","redirect_uris":["' + REDIRECT_URI + '"]}';
+var
+  LStoreFile: string;
+  LCall: TMCPCall;
+  LStore: string;
 begin
-  var LStoreFile := TPath.Combine(TPath.GetTempPath
+  LStoreFile := TPath.Combine(TPath.GetTempPath
   , 'mars-mcp-oauth-test-' + TGUID.NewGuid.ToString + '.json');
   // two registrations of long ago: one never used, one with a refresh token
   TFile.WriteAllText(LStoreFile,
@@ -2568,10 +2955,10 @@ begin
     // the unused one makes room
     Assert.AreEqual(201, SendRaw('POST', 'oauth/register', 'application/json', BODY).Response.StatusCode);
     // full: a new registration and the one in use
-    var LCall := SendRaw('POST', 'oauth/register', 'application/json', BODY);
+    LCall := SendRaw('POST', 'oauth/register', 'application/json', BODY);
     Assert.AreEqual(429, LCall.Response.StatusCode, LCall.Response.Content);
 
-    var LStore := TFile.ReadAllText(LStoreFile, TEncoding.UTF8);
+    LStore := TFile.ReadAllText(LStoreFile, TEncoding.UTF8);
     Assert.DoesNotContain(LStore, '"unused"');
     Assert.Contains(LStore, '"inuse"');
   finally
@@ -2586,18 +2973,22 @@ end;
 procedure TMCPOAuthFixture.Persistence_ClientsSurviveRestart;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LStoreFile: string;
+  LClientId: string;
+  LCode: string;
 begin
-  var LStoreFile := TPath.Combine(TPath.GetTempPath
+  LStoreFile := TPath.Combine(TPath.GetTempPath
   , 'mars-mcp-oauth-test-' + TGUID.NewGuid.ToString + '.json');
   TMCPOAuthServer.SetPersistenceFile(LStoreFile);
   try
-    var LClientId := RegisterTestClient(REDIRECT_URI);
+    LClientId := RegisterTestClient(REDIRECT_URI);
 
     // simulate a server restart: in-memory stores wiped, file kept
     TMCPOAuthServer.ResetState;
 
     // the client is transparently reloaded from the persistence file
-    var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+    LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
     , TMCPOAuthServer.ComputePKCES256('persist-verifier-0123456789-0123456789'), 'secret');
     Assert.IsNotEmpty(LCode, 'client must survive the simulated restart');
   finally
@@ -2611,10 +3002,13 @@ end;
 procedure TMCPOAuthFixture.AuthorizePage_DefaultContainsMARSFooter;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LClientId: string;
+  LCall: TMCPCall;
 begin
-  var LClientId := RegisterTestClient(REDIRECT_URI);
+  LClientId := RegisterTestClient(REDIRECT_URI);
 
-  var LCall := SendRaw('GET', 'oauth/authorize?client_id=' + LClientId
+  LCall := SendRaw('GET', 'oauth/authorize?client_id=' + LClientId
     + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
     + '&response_type=code&scope=mcp&code_challenge=abc&code_challenge_method=S256', 'text/html', '');
   Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
@@ -2635,8 +3029,13 @@ end;
 procedure TMCPOAuthFixture.AuthorizePage_TemplateFileOverride;
 const
   REDIRECT_URI = 'http://localhost:9999/callback';
+var
+  LTemplateFile: string;
+  LClientId: string;
+  LCall: TMCPCall;
+  LCode: string;
 begin
-  var LTemplateFile := TPath.Combine(TPath.GetTempPath
+  LTemplateFile := TPath.Combine(TPath.GetTempPath
   , 'mars-mcp-oauth-authorize-' + TGUID.NewGuid.ToString + '.html');
   TFile.WriteAllText(LTemplateFile
   , '<html><body><h1>ACME corporate login</h1><p>{client_name}</p>'
@@ -2645,9 +3044,9 @@ begin
   , TEncoding.UTF8);
   TMCPOAuthServer.SetAuthorizePageTemplateFile(LTemplateFile);
   try
-    var LClientId := RegisterTestClient(REDIRECT_URI);
+    LClientId := RegisterTestClient(REDIRECT_URI);
 
-    var LCall := SendRaw('GET', 'oauth/authorize?client_id=' + LClientId
+    LCall := SendRaw('GET', 'oauth/authorize?client_id=' + LClientId
       + '&redirect_uri=' + TNetEncoding.URL.Encode(REDIRECT_URI)
       + '&response_type=code&code_challenge=abc&code_challenge_method=S256', 'text/html', '');
     Assert.AreEqual(200, LCall.Response.StatusCode, LCall.Response.Content);
@@ -2657,7 +3056,7 @@ begin
     Assert.Contains(LCall.Response.Content, 'built with MARS-Curiosity');
 
     // the on-disk template must still yield a working flow end to end
-    var LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
+    LCode := AuthorizeAndGetCode(LClientId, REDIRECT_URI
     , TMCPOAuthServer.ComputePKCES256('template-verifier-0123456789-0123456789'), 'secret');
     Assert.IsNotEmpty(LCode);
   finally
@@ -2730,8 +3129,10 @@ begin
 end;
 
 function TMCPAppsFixture.ParseAndHandle(const AJSON: string): TJSONObject;
+var
+  LMessage: TJSONValue;
 begin
-  var LMessage := TJSONObject.ParseJSONValue(AJSON);
+  LMessage := TJSONObject.ParseJSONValue(AJSON);
   try
     Result := FDispatcher.HandleMessage(LMessage);
   finally
@@ -2753,10 +3154,13 @@ begin
 end;
 
 procedure TMCPAppsFixture.ToolsList_ResourceUriAndLegacyKey;
+var
+  LResponse: TJSONObject;
+  LMeta: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   try
-    var LMeta := ToolMeta(LResponse, 'show_chart');
+    LMeta := ToolMeta(LResponse, 'show_chart');
     Assert.IsNotNull(LMeta, '_meta expected');
     Assert.AreEqual('ui://charts/view.html', LMeta.GetValue<string>('ui.resourceUri'));
     // deprecated flat key, written as the reference SDK does
@@ -2769,13 +3173,17 @@ begin
 end;
 
 procedure TMCPAppsFixture.ToolsList_AppOnlyVisibility;
+var
+  LResponse: TJSONObject;
+  LMeta: TJSONObject;
+  LVisibility: TJSONArray;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   try
     // still listed by the server: hiding app-only tools from the model is up to the host
-    var LMeta := ToolMeta(LResponse, 'refresh_chart');
+    LMeta := ToolMeta(LResponse, 'refresh_chart');
     Assert.IsNotNull(LMeta);
-    var LVisibility := LMeta.GetValue<TJSONArray>('ui.visibility');
+    LVisibility := LMeta.GetValue<TJSONArray>('ui.visibility');
     Assert.AreEqual(1, LVisibility.Count);
     Assert.AreEqual('app', LVisibility.Items[0].Value);
   finally
@@ -2784,8 +3192,10 @@ begin
 end;
 
 procedure TMCPAppsFixture.ToolsList_NoMetaWithoutAttributes;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   try
     Assert.IsNull(ToolMeta(LResponse, 'plain_tool'), 'no _meta for a plain tool');
   finally
@@ -2794,14 +3204,18 @@ begin
 end;
 
 procedure TMCPAppsFixture.ToolsList_MetaMergedWithUIAttributes;
+var
+  LResponse: TJSONObject;
+  LMeta: TJSONObject;
+  LVisibility: TJSONArray;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   try
-    var LMeta := ToolMeta(LResponse, 'tagged_tool');
+    LMeta := ToolMeta(LResponse, 'tagged_tool');
     Assert.IsNotNull(LMeta);
     Assert.AreEqual(1, LMeta.GetValue<Integer>('custom.a'), 'generic metadata kept');
     Assert.AreEqual('ui://charts/view.html', LMeta.GetValue<string>('ui.resourceUri'), 'added by [MCPToolUI]');
-    var LVisibility := LMeta.GetValue<TJSONArray>('ui.visibility');
+    LVisibility := LMeta.GetValue<TJSONArray>('ui.visibility');
     Assert.AreEqual(1, LVisibility.Count, 'ui object merged, not replaced');
     Assert.AreEqual('model', LVisibility.Items[0].Value);
   finally
@@ -2814,8 +3228,11 @@ var
   LResources: TJSONArray;
   LItem: TJSONValue;
   LView: TJSONObject;
+  LResponse: TJSONObject;
+  LCSP: TJSONObject;
+  LResourceDomains: TJSONArray;
 begin
-  var LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
+  LResponse := ParseAndHandle('{"jsonrpc":"2.0","id":1,"method":"resources/list"}');
   try
     Assert.IsTrue(LResponse.TryGetValue<TJSONArray>('result.resources', LResources), LResponse.ToJSON);
     LView := nil;
@@ -2826,10 +3243,10 @@ begin
     Assert.AreEqual('chart_view', LView.GetValue<string>('name'));
     Assert.AreEqual(MCP_APP_MIME_TYPE, LView.GetValue<string>('mimeType'));
 
-    var LCSP := LView.GetValue<TJSONObject>('_meta.ui.csp');
+    LCSP := LView.GetValue<TJSONObject>('_meta.ui.csp');
     Assert.AreEqual(1, LCSP.GetValue<TJSONArray>('connectDomains').Count);
     Assert.AreEqual('https://api.example.com', LCSP.GetValue<TJSONArray>('connectDomains').Items[0].Value);
-    var LResourceDomains := LCSP.GetValue<TJSONArray>('resourceDomains');
+    LResourceDomains := LCSP.GetValue<TJSONArray>('resourceDomains');
     Assert.AreEqual(2, LResourceDomains.Count, 'comma separated list');
     Assert.AreEqual('https://*.cloudflare.com', LResourceDomains.Items[1].Value, 'trimmed');
     Assert.IsNull(LCSP.GetValue('frameDomains'), 'empty lists omitted');
@@ -2841,11 +3258,14 @@ begin
 end;
 
 procedure TMCPAppsFixture.ResourcesRead_AppResourceContents;
+var
+  LResponse: TJSONObject;
+  LContent: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"ui://charts/view.html"}}');
   try
-    var LContent := LResponse.GetValue<TJSONObject>('result.contents[0]');
+    LContent := LResponse.GetValue<TJSONObject>('result.contents[0]');
     Assert.AreEqual('ui://charts/view.html', LContent.GetValue<string>('uri'));
     Assert.AreEqual(MCP_APP_MIME_TYPE, LContent.GetValue<string>('mimeType'));
     Assert.AreEqual('<!DOCTYPE html><html><body>chart</body></html>', LContent.GetValue<string>('text'));
@@ -2858,11 +3278,14 @@ begin
 end;
 
 procedure TMCPAppsFixture.ResourcesRead_NoMetaWithoutAttributes;
+var
+  LResponse: TJSONObject;
+  LContent: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"info://plain"}}');
   try
-    var LContent := LResponse.GetValue<TJSONObject>('result.contents[0]');
+    LContent := LResponse.GetValue<TJSONObject>('result.contents[0]');
     Assert.AreEqual('plain resource', LContent.GetValue<string>('text'));
     Assert.IsNull(LContent.GetValue('_meta'));
   finally
@@ -2871,8 +3294,10 @@ begin
 end;
 
 procedure TMCPAppsFixture.ToolsCall_StructuredContentForTheView;
+var
+  LResponse: TJSONObject;
 begin
-  var LResponse := ParseAndHandle(
+  LResponse := ParseAndHandle(
     '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_chart","arguments":{}}}');
   try
     // the host passes content and structuredContent to the view (ui/notifications/tool-result)
@@ -2884,11 +3309,13 @@ begin
 end;
 
 procedure TMCPAppsFixture.InvalidDeclarationsRefused;
+var
+  LHost: TObject;
 begin
   Assert.WillRaise(
     procedure
     begin
-      var LHost := TBadAppURIHost.Create;
+      LHost := TBadAppURIHost.Create;
       try
         TMCPDispatcher.Create(LHost, 'Bad', '1.0.0', '').Free;
       finally
@@ -2899,7 +3326,7 @@ begin
   Assert.WillRaise(
     procedure
     begin
-      var LHost := TBadVisibilityHost.Create;
+      LHost := TBadVisibilityHost.Create;
       try
         TMCPDispatcher.Create(LHost, 'Bad', '1.0.0', '').Free;
       finally
@@ -2910,7 +3337,7 @@ begin
   Assert.WillRaise(
     procedure
     begin
-      var LHost := TBadMetaHost.Create;
+      LHost := TBadMetaHost.Create;
       try
         TMCPDispatcher.Create(LHost, 'Bad', '1.0.0', '').Free;
       finally
@@ -2978,7 +3405,9 @@ initialization
   TDUnitX.RegisterTestFixture(TMCPStdioFixture);
   TDUnitX.RegisterTestFixture(TMCPDispatcherFixture);
   TDUnitX.RegisterTestFixture(TMCPResourcesPromptsFixture);
+{$IF Defined(MARS_FIREDAC) or Defined(FPC)}
   TDUnitX.RegisterTestFixture(TMCPDataDispatcherFixture);
+{$ENDIF}
   TDUnitX.RegisterTestFixture(TMCPResourceFixture);
   TDUnitX.RegisterTestFixture(TMCPOAuthFixture);
   TDUnitX.RegisterTestFixture(TMCPAppsFixture);

@@ -10,7 +10,7 @@ unit MARS.Client.Resource.Stream;
 interface
 
 uses
-  SysUtils, Classes
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.SysUtils, System.Classes
 
   , MARS.Client.Resource
   , MARS.Client.Client, MARS.Client.Utils

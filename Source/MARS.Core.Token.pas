@@ -10,8 +10,8 @@ unit MARS.Core.Token;
 interface
 
 uses
-  SysUtils, Classes, Generics.Collections, SyncObjs, Rtti
-, IdGlobal
+  System.SysUtils, System.Classes, System.Generics.Collections, System.SyncObjs, System.Rtti
+{$IFNDEF FPC}, IdGlobal{$ENDIF}
 
 , MARS.Core.URL, MARS.Utils.Parameters, MARS.Core.RequestAndResponse.Interfaces
 
@@ -214,7 +214,7 @@ uses
 
   , System.NetEncoding
 
-  , System.JSON
+  , System.JSON{$IFDEF FPC}, MARS.Core.JSON{$ENDIF} // MARS.Core.JSON: ParseJSONValue of FPC
   , System.IOUtils
   , MARS.Core.Utils, MARS.Utils.Parameters.JSON, MARS.Utils.JWT, MARS.Core.Exceptions
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
@@ -454,7 +454,7 @@ begin
     if LHeader is TJSONObject then
     begin
       LKeyId := TJSONObject(LHeader).GetValue(AName);
-      if LKeyId is TJSONString then
+      if (LKeyId is TJSONString) and not (LKeyId is TJSONNumber) then // a number is a TJSONString on FPC
         Result := TJSONString(LKeyId).Value;
     end;
   finally
@@ -502,7 +502,7 @@ begin
       begin
         GeneratedSecretInUse := True;
         {$IFDEF MSWINDOWS}
-        OutputDebugString(PChar('MARS: ' + SECRET_NOT_CONFIGURED_MESSAGE
+        OutputDebugStringW(PWideChar('MARS: ' + SECRET_NOT_CONFIGURED_MESSAGE
           + ' Using a random per-process secret (DEBUG policy).'));
         {$ENDIF}
       end;
@@ -521,9 +521,12 @@ begin
 end;
 
 constructor TMARSToken.Create(const AToken: string; const AParameters: TMARSParameters);
+var
+  LIssuer: string;
+  LDuration: TDateTime;
 begin
-  var LIssuer := JWT_ISSUER_PARAM_DEFAULT;
-  var LDuration: TDateTime := JWT_DURATION_PARAM_DEFAULT;
+  LIssuer := JWT_ISSUER_PARAM_DEFAULT;
+  LDuration := JWT_DURATION_PARAM_DEFAULT;
   if Assigned(AParameters) then
   begin
     LIssuer := AParameters.ByName(JWT_ISSUER_PARAM, JWT_ISSUER_PARAM_DEFAULT).AsString;
@@ -684,9 +687,11 @@ begin
 end;
 
 function TMARSToken.GetRoles: TArray<string>;
+var
+  LIdx: Integer;
 begin
-  Result := FClaims[JWT_ROLES].AsString.Split([','], TStringSplitOptions.ExcludeEmpty); // do not localize
-  for var LIdx := Low(Result) to High(Result) do
+  Result := FClaims.ByName(JWT_ROLES, '').AsString.Split([','], TStringSplitOptions.ExcludeEmpty); // do not localize
+  for LIdx := Low(Result) to High(Result) do
     Result[LIdx] := Result[LIdx].Trim;
 
 end;
@@ -728,7 +733,7 @@ end;
 
 function TMARSToken.GetUserName: string;
 begin
-  Result := FClaims[JWT_USERNAME].AsString;
+  Result := FClaims.ByName(JWT_USERNAME, '').AsString; // a default: AsString of an empty TValue raises on FPC
 end;
 
 function TMARSToken.HasRole(const ARoles: TStrings): Boolean;

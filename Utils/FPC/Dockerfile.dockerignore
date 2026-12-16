@@ -1,0 +1,10 @@
+# context of Utils/FPC/Dockerfile (the repository root): only what the build needs
+*
+!Source
+!ThirdParty/mORMot2/static
+!Utils/FPC
+!tests/*.pas
+!www/swagger-ui-3.52.5-dist
+Utils/FPC/lib
+Utils/FPC/out
+Utils/FPC/out-daemon

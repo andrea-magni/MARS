@@ -2,8 +2,12 @@ unit Tests.DefaultEngine.Resources;
 
 interface
 
+{$I MARS.inc}
+
 uses
-  SysUtils, Classes, System.JSON, Generics.Collections, Data.DB, FireDAC.Comp.Client
+  System.SysUtils, System.Classes, System.JSON, System.Generics.Collections
+  {$IFDEF MARS_FIREDAC}, Data.DB, FireDAC.Comp.Client{$ENDIF}
+  {$IFDEF FPC}, Data.DB, Data.BufDataset{$ENDIF}
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL
 , MARS.Core.JSON, MARS.Core.Response
 , MARS.WebServer.Resources
@@ -11,6 +15,8 @@ uses
 , MARS.OpenAPI.v3
 , MARS.Metadata.Attributes, MARS.Core.Token.Resource
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TJSONOptionsRecord = record
@@ -169,6 +175,11 @@ type
     function PostBody([BodyParam, Required] const AItem: TItem): string;
   end;
 
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
+  {$IFDEF FPC}
+  TFDMemTable = TBufDataset;
+  {$ENDIF}
+
   // datasets from plain JSON
   [Path('datasets'), Produces(TMediaType.TEXT_PLAIN)]
   TDataSetsResource = class
@@ -179,10 +190,13 @@ type
     function Many([BodyParam] const AData: TArray<TFDMemTable>): string;
     [POST, Path('abstract'), Consumes(TMediaType.APPLICATION_JSON)]
     function Abstract([BodyParam] const AData: TDataSet): string;
+{$IFDEF MARS_FIREDAC}
     // the native format of FireDAC
     [POST, Path('native'), Consumes(TMediaType.APPLICATION_JSON_FireDAC)]
     function Native([BodyParam] const AData: TArray<TFDMemTable>): string;
+{$ENDIF}
   end;
+{$ENDIF}
 
   // a TObjectList<T> body
   TListTag = class
@@ -217,7 +231,7 @@ type
     FOnChange: TNotifyEvent;
   public
     Name: string;
-    Rows: TFDMemTable;
+    {$IFDEF MARS_FIREDAC}Rows: TFDMemTable;{$ENDIF}
     Owner: TComponent;
     Intf: IInterface;
     Ptr: Pointer;
@@ -225,6 +239,7 @@ type
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
   end;
 
+{$IFDEF MARS_FIREDAC}
   [Path('openapidata')]
   TOpenAPIDataResource = class
   public
@@ -253,6 +268,7 @@ type
     [POST, Path('raw'), Consumes(TMediaType.TEXT_PLAIN), Produces(TMediaType.TEXT_PLAIN)]
     function Raw: string;
   end;
+{$ENDIF}
 
   // request parameters of fields and properties of the resource, headers for the
   // documentation only ([MetaHeader])
@@ -448,8 +464,10 @@ begin
 end;
 
 function TItemResource.RetrieveAll: TArray<TItem>;
+var
+  LItem1: TItem;
 begin
-  var LItem1: TItem := Default(TItem);
+  LItem1 := Default(TItem);
   LItem1.Id := 1;
   LItem1.Description := 'Item #1';
   Result := [
@@ -458,23 +476,28 @@ begin
 end;
 
 function TItemResource.Search(const AFilter: TItem): TArray<TItem>;
+var
+  LItem: TItem;
 begin
   Result := [];
-  for var LItem in RetrieveAll do
+  for LItem in RetrieveAll do
     if LItem.Description.Contains(AFilter.Description) then
       Result := Result + [LItem];
 end;
 
 { TRequiredResource }
 
+{$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}
 { TDataSetsResource }
 
 function DescribeDataSet(const ADataSet: TDataSet): string;
+var
+  LField: TField;
 begin
   // name: records; the first record, field=value
   Result := ADataSet.Name + ':' + ADataSet.RecordCount.ToString;
   ADataSet.First;
-  for var LField in ADataSet.Fields do
+  for LField in ADataSet.Fields do
     Result := Result + ' ' + LField.FieldName + '=' + LField.AsString;
 end;
 
@@ -484,9 +507,11 @@ begin
 end;
 
 function TDataSetsResource.Many(const AData: TArray<TFDMemTable>): string;
+var
+  LDataSet: TFDMemTable;
 begin
   Result := '';
-  for var LDataSet in AData do
+  for LDataSet in AData do
     Result := Result + DescribeDataSet(LDataSet) + ';';
 end;
 
@@ -495,19 +520,27 @@ begin
   Result := 'unreachable';
 end;
 
+{$IFDEF MARS_FIREDAC}
 function TDataSetsResource.Native(const AData: TArray<TFDMemTable>): string;
+var
+  LDataSet: TFDMemTable;
 begin
   Result := '';
-  for var LDataSet in AData do
+  for LDataSet in AData do
     Result := Result + DescribeDataSet(LDataSet) + ';';
 end;
+{$ENDIF}
+
+{$ENDIF}
 
 { TListsResource }
 
 function TListsResource.Names(const ATags: TObjectList<TListTag>): string;
+var
+  LTag: TListTag;
 begin
   Result := '';
-  for var LTag in ATags do
+  for LTag in ATags do
     Result := Result + LTag.Name + ';';
 end;
 
@@ -569,6 +602,7 @@ begin
   Result := AKey;
 end;
 
+{$IFDEF MARS_FIREDAC}
 { TOpenAPIDataResource }
 
 // the documentation only: never called
@@ -621,11 +655,14 @@ function TOpenAPIDataResource.Raw: string;
 begin
   Result := '';
 end;
+{$ENDIF}
 
 initialization
   // named by [MetaRequestBody] (FPC has no TRttiContext.FindType)
   RegisterMetaType('Tests.DefaultEngine.Resources.TOpenAPIPayload', TypeInfo(TOpenAPIPayload));
-  MARSRegister([TRequiredResource, TOpenAPICasesResource, TListsResource, TDataSetsResource, TOpenAPIDataResource]);
+  MARSRegister([TRequiredResource, TOpenAPICasesResource, TListsResource]);
+  {$IF DEFINED(MARS_FIREDAC) or DEFINED(FPC)}MARSRegister(TDataSetsResource);{$ENDIF}
+  {$IFDEF MARS_FIREDAC}MARSRegister(TOpenAPIDataResource);{$ENDIF}
   MARSRegister(THeadersResource);
   MARSRegister([THelloWorldResource, TUnicodeJSONResource, TJSONOptionsResource, TOpenAPIBodyResource, TTestTokenResource, TWildcardResource, TItemResource
   , TCatchAllResource, TImagesResource, TStaticResource, TStaticTreeResource, TStaticNoListResource

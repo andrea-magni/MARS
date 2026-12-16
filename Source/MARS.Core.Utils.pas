@@ -10,8 +10,7 @@ unit MARS.Core.Utils;
 interface
 
 uses
-  SysUtils, Classes, RTTI, SyncObjs, Math, Generics.Collections, DateUtils
-, REST.JSON
+  System.SysUtils, System.Classes, System.Rtti, System.SyncObjs, System.Math, System.Generics.Collections, System.DateUtils
 , System.JSON
 , MARS.Core.JSON
 , MARS.Core.RequestAndResponse.Interfaces
@@ -19,7 +18,9 @@ uses
 
 type
   TStringCompareFunc = reference to function (const AString1, AString2: string): Boolean;
-  TStringArrayHelper = record helper for TArray<string>
+  // an alias, the same type as TArray<string> (FPC: a helper cannot name a specialization)
+  TMARSStringArray = TArray<string>;
+  TStringArrayHelper = record helper for TMARSStringArray
     function RemoveDuplicates: TArray<string>;
     function StartsWith(const AArray: TArray<string>; const AIgnoreCase: Boolean): Boolean; overload;
     function StartsWith(const AArray: TArray<string>; const ACompareFunc: TStringCompareFunc): Boolean; overload;
@@ -65,6 +66,10 @@ type
   function GenerateRandomSecret(const ABytes: Integer = 32): string;
   // base64url (RFC 4648 §5, padding optional, as in JWT parts) to UTF-8 text
   function Base64UrlDecodeToString(const AValue: string): string;
+  // &, <, >, " as HTML entities (TNetEncoding.HTML.Encode)
+  function HTMLEncode(const AValue: string): string;
+  // application/x-www-form-urlencoded, UTF-8 (TNetEncoding.URL.EncodeForm)
+  function URLEncodeForm(const AValue: string): string;
 
   function BooleanToTJSON(AValue: Boolean): TJSONValue;
 
@@ -138,22 +143,27 @@ type
 implementation
 
 uses
-  TypInfo
-  , StrUtils, Masks, TimeSpan
+  System.TypInfo
+  , System.StrUtils, {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}, System.TimeSpan
 {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF}
 {$IFDEF POSIX}, Posix.SysTime{$ENDIF}
-{$IFDEF MARS_ZLIB}, ZLib {$ENDIF}
-{$IFDEF MARS_ZIP}, Zip {$ENDIF}
-  , NetEncoding
+{$IFDEF MARS_ZLIB}, System.ZLib {$ENDIF}
+{$IFDEF FPC}, MARS.FPC.Utils{$ENDIF}
+{$IFDEF MARS_ZIP}, System.Zip {$ENDIF}
+  , System.NetEncoding
 ;
 
 function MARSNowUTC: TDateTime;
-{$IFDEF MSWINDOWS}
+{$IF DEFINED(MSWINDOWS)}
 var
   LSystemTime: TSystemTime;
 begin
   GetSystemTime(LSystemTime);
   Result := SystemTimeToDateTime(LSystemTime);
+end;
+{$ELSEIF DEFINED(FPC)}
+begin
+  Result := NowUTC; // FPC defines UNIX, not POSIX: no Posix.SysTime
 end;
 {$ELSE}
 var
@@ -162,7 +172,7 @@ begin
   gettimeofday(LTime, nil);
   Result := IncMilliSecond(UnixToDateTime(LTime.tv_sec, True), LTime.tv_usec div 1000);
 end;
-{$ENDIF}
+{$IFEND}
 
 function SetCookieHeaderValue(const AName, AValue, ADomain, APath: string;
   const AExpiration: TDateTime; const ASecure, AHttpOnly: Boolean;
@@ -280,6 +290,9 @@ var
   LZipStream: TZCompressionStream;
 {$ENDIF}
 begin
+{$IFDEF FPC}
+  MARS.FPC.Utils.ZipStream(ASource, ADest, WindowBits);
+{$ENDIF}
 {$IFDEF MARS_ZLIB}
   Assert(Assigned(ASource));
   Assert(Assigned(ADest));
@@ -300,6 +313,9 @@ var
   LZipStream: TZDecompressionStream;
 {$ENDIF}
 begin
+{$IFDEF FPC}
+  MARS.FPC.Utils.UnzipStream(ASource, ADest, WindowBits);
+{$ENDIF}
 {$IFDEF MARS_ZLIB}
   Assert(Assigned(ASource));
   Assert(Assigned(ADest));
@@ -314,7 +330,6 @@ begin
   end;
 {$ENDIF}
 end;
-
 
 // through bytes: the stream overloads of TNetEncoding.Base64 raise an access violation on Linux64 (#375)
 function StreamToBase64(const AStream: TStream): string;
@@ -474,7 +489,7 @@ end;
 
 function MatchesMask(const AString, AMask: string): Boolean;
 begin
-  Result := Masks.MatchesMask(AString, AMask);
+  Result := {$IFDEF FPC}System.Masks.FP{$ELSE}System.Masks{$ENDIF}.MatchesMask(AString, AMask);
 end;
 
 
@@ -703,6 +718,16 @@ begin
     Result := TJSONFalse.Create;
 end;
 
+function HTMLEncode(const AValue: string): string;
+begin
+  Result := {$IFDEF FPC}MARS.FPC.Utils.HTMLEncode(AValue){$ELSE}TNetEncoding.HTML.Encode(AValue){$ENDIF};
+end;
+
+function URLEncodeForm(const AValue: string): string;
+begin
+  Result := {$IFDEF FPC}MARS.FPC.Utils.URLEncodeForm(AValue){$ELSE}TNetEncoding.URL.EncodeForm(AValue, [], TEncoding.UTF8){$ENDIF};
+end;
+
 function GenerateRandomSecret(const ABytes: Integer): string;
 var
   LGuidBytes: TBytes;
@@ -753,7 +778,7 @@ end;
 
 constructor TFormParamFile.CreateFromRequest(const ARequest: IMARSRequest; const AFieldName: string);
 begin
-  CreateFromRequest(ARequest, ARequest.GetFormFileParamIndex(AFieldName));
+  Self := TFormParamFile.CreateFromRequest(ARequest, ARequest.GetFormFileParamIndex(AFieldName));
 end;
 
 constructor TFormParamFile.Create(const AFieldName, AFileName: string;
@@ -772,7 +797,7 @@ var
   LBytes: TBytes;
 begin
   if ARequest.GetFormFileParam(AFileIndex, LFieldName, LFileName, LBytes, LContentType) then
-    Create(LFieldName, LFileName, LBytes, LContentType)
+    Self := TFormParamFile.Create(LFieldName, LFileName, LBytes, LContentType) // FPC: Create alone makes a temporary
   else
     raise Exception.CreateFmt('Unable to extract data for file form param index %d', [AFileIndex]);
 end;
@@ -805,7 +830,7 @@ end;
 constructor TFormParam.CreateFile(const AFieldName, AFileName: string;
   const ABytes: TBytes; const AContentType: string);
 begin
-  Create(AFieldName
+  Self := TFormParam.Create(AFieldName
   , TValue.From<TFormParamFile>(
       TFormParamFile.Create(AFieldName, AFileName, ABytes, AContentType)
     )
@@ -858,11 +883,15 @@ begin
 end;
 
 class function TFormParam.ToString(const AArray: TArray<TFormParam>): string;
+var
+  LItems: TArray<string>;
+  LIndex: Integer;
+  LItem: string;
 begin
-  var LItems: TArray<string> := [];
-  for var LIndex := Low(AArray) to High(AArray) do
+  LItems := [];
+  for LIndex := Low(AArray) to High(AArray) do
   begin
-    var LItem := AArray[LIndex].ToString;
+    LItem := AArray[LIndex].ToString;
     LItems := LItems + [LItem];
   end;
   Result := string.Join(sLineBreak, LItems);
@@ -1017,7 +1046,7 @@ var
 {$endif}
 begin
   {$ifdef Delphi12Athens_UP}
-  Result := TArray.Contains<string>(Self, AString);
+  Result := {$IFDEF FPC}TArrayHelper<string>.Contains{$ELSE}TArray.Contains<string>{$ENDIF}(Self, AString);
   {$else}
   for LIndex := Low(Self) to High(Self) do
     if AString = Self[LIndex] then

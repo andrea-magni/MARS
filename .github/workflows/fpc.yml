@@ -1,0 +1,44 @@
+name: Free Pascal (Linux, Docker)
+
+# MARS built with Free Pascal on Linux (Utils/FPC, experimental, #379): the two images of Utils/FPC/Dockerfile, the
+# test suite and the sample over HTTP (Utils/FPC/docker-check.sh). FPC trunk is built from the sources, so a run takes
+# a while: only when the code it builds changes.
+
+on:
+  push:
+    branches: [develop, master, feature/fpc]
+    paths:
+      - 'Source/**'
+      - 'tests/*.pas'
+      - 'ThirdParty/mORMot2/static/**'
+      - 'Utils/FPC/**'
+      - 'www/swagger-ui-3.52.5-dist/**'
+      - '.github/workflows/fpc.yml'
+  pull_request:
+    paths:
+      - 'Source/**'
+      - 'tests/*.pas'
+      - 'ThirdParty/mORMot2/static/**'
+      - 'Utils/FPC/**'
+      - 'www/swagger-ui-3.52.5-dist/**'
+      - '.github/workflows/fpc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Actions pinned to commit SHAs (the version in the comment), kept up to date by Dependabot (#296).
+
+concurrency:
+  group: fpc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build, test suite and sample
+        run: sh Utils/FPC/docker-check.sh --here

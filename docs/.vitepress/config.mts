@@ -214,6 +214,7 @@ export default defineConfig({
             { text: 'From OpenAPI: MARSgen', link: '/guide/marsgen' },
             { text: 'Core Concepts', link: '/guide/core-concepts' },
             { text: 'Deployment', link: '/guide/deployment' },
+            { text: 'Free Pascal (experimental)', link: '/guide/free-pascal' },
             { text: 'AI Agent Skills', link: '/guide/agent-skills' },
             { text: 'FAQ', link: '/guide/faq' },
           ],

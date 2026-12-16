@@ -13,9 +13,9 @@ unit MARS.Core.URL;
 interface
 
 uses
-  Classes, SysUtils, System.JSON
+  System.Classes, System.SysUtils, System.JSON
 , MARS.Core.JSON, MARS.Core.RequestAndResponse.Interfaces
-, Generics.Collections
+, System.Generics.Collections
 ;
 
 type
@@ -116,7 +116,7 @@ type
 implementation
 
 uses
-    StrUtils
+    System.StrUtils
   , System.NetEncoding
   , MARS.Core.Utils
   , MARS.Core.Exceptions
@@ -153,14 +153,14 @@ end;
 
 class function TMARSURL.OriginForm(const ARequestTarget: string): string;
 var
-  LSchemeEnd, LPathStart: Integer;
+  LSchemeEnd, LPathStart, LIndex: Integer;
 begin
   Result := ARequestTarget;
   // scheme "://" authority path: a scheme is a letter, then letters, digits, + - .
   LSchemeEnd := Pos('://', Result);
   if (LSchemeEnd < 2) or not CharInSet(Result[1], ['a'..'z', 'A'..'Z']) then
     Exit;
-  for var LIndex := 2 to LSchemeEnd - 1 do
+  for LIndex := 2 to LSchemeEnd - 1 do
     if not CharInSet(Result[LIndex], ['a'..'z', 'A'..'Z', '0'..'9', '+', '-', '.']) then
       Exit;
   LPathStart := Pos('/', Result, LSchemeEnd + 3);
@@ -500,7 +500,7 @@ var
   LIndex: Integer;
 begin
   LKeys := FSubResources.Keys.ToArray;
-  TArray.Sort<Integer>(LKeys);
+  {$IFDEF FPC}TArrayHelper<Integer>.Sort{$ELSE}TArray.Sort<Integer>{$ENDIF}(LKeys);
   SetLength(Result, Length(LKeys));
   for LIndex := Low(LKeys) to High(LKeys) do
     Result[LIndex] := FSubResources.Items[LKeys[LIndex]];
@@ -571,7 +571,19 @@ begin
 end;
 
 class function TMARSURL.URLDecode(const AString: string): string;
+{$IFDEF FPC}
+var
+  LIndex: Integer;
+{$ENDIF}
 begin
+  {$IFDEF FPC}
+  // the decoder of FPC keeps a % not followed by two hex digits: refuse it, as Delphi does (400 by the engine)
+  for LIndex := 1 to Length(AString) do
+    if (AString[LIndex] = '%') and ((LIndex + 2 > Length(AString))
+      or not CharInSet(AString[LIndex + 1], ['0'..'9', 'A'..'F', 'a'..'f'])
+      or not CharInSet(AString[LIndex + 2], ['0'..'9', 'A'..'F', 'a'..'f'])) then
+      raise EConvertError.CreateFmt('Malformed URL encoding: %s', [AString]);
+  {$ENDIF}
   Result := TNetEncoding.URL.Decode(AString);
   //Result := TIdURI.URLDecode(AString);
 end;

@@ -5,6 +5,8 @@
 *)
 unit MARS.Metadata.Engine.Resource;
 
+{$I MARS.inc}
+
 interface
 
 uses
@@ -16,6 +18,8 @@ uses
 , MARS.Metadata
 , MARS.Core.Application.Interfaces
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
 
@@ -36,7 +40,7 @@ type
 implementation
 
 uses
-    Classes, SysUtils, System.Rtti
+    System.Classes, System.SysUtils, System.Rtti
   , MARS.Rtti.Utils
 ;
 

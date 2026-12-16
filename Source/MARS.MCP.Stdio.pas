@@ -19,7 +19,8 @@ unit MARS.MCP.Stdio;
 interface
 
 uses
-  Classes, SysUtils, System.JSON
+  System.Classes, System.SysUtils, System.JSON
+, MARS.Core.JSON // ParseJSONValue: nil for invalid JSON under FPC too
 , MARS.MCP
 ;
 
@@ -88,27 +89,61 @@ begin
 end;
 
 procedure TMCPStdioServer.Run(const AInput, AOutput: TStream);
+
+  procedure Answer(const ALine: string);
+  var
+    LAnswer: string;
+    LBytes: TBytes;
+  begin
+    LAnswer := HandleLine(ALine);
+    if LAnswer <> '' then
+    begin
+      // a line each: JSON has no line breaks outside its strings, where they are escaped
+      LBytes := TEncoding.UTF8.GetBytes(LAnswer + #10);
+      AOutput.WriteBuffer(LBytes[0], Length(LBytes));
+    end;
+  end;
+
+{$IFDEF FPC}
+// the TStreamReader of FPC (fcl-base) reads AnsiString lines and takes no encoding: the bytes of each line, as UTF-8
+var
+  LLine: TBytes;
+  LLength: Integer;
+  LByte: Byte;
+begin
+  SetLength(LLine, 1024);
+  LLength := 0;
+  while AInput.Read(LByte, 1) = 1 do
+    if LByte = 10 then
+    begin
+      if (LLength > 0) and (LLine[LLength - 1] = 13) then
+        Dec(LLength);
+      Answer(TEncoding.UTF8.GetString(LLine, 0, LLength));
+      LLength := 0;
+    end
+    else
+    begin
+      if LLength = Length(LLine) then
+        SetLength(LLine, LLength * 2);
+      LLine[LLength] := LByte;
+      Inc(LLength);
+    end;
+  if LLength > 0 then // the last line, without its line break
+    Answer(TEncoding.UTF8.GetString(LLine, 0, LLength));
+end;
+{$ELSE}
 var
   LReader: TStreamReader;
-  LAnswer: string;
-  LBytes: TBytes;
 begin
   LReader := TStreamReader.Create(AInput, TEncoding.UTF8, False);
   try
     while not LReader.EndOfStream do
-    begin
-      LAnswer := HandleLine(LReader.ReadLine);
-      if LAnswer <> '' then
-      begin
-        // a line each: JSON has no line breaks outside its strings, where they are escaped
-        LBytes := TEncoding.UTF8.GetBytes(LAnswer + #10);
-        AOutput.WriteBuffer(LBytes, Length(LBytes));
-      end;
-    end;
+      Answer(LReader.ReadLine);
   finally
     LReader.Free;
   end;
 end;
+{$ENDIF}
 
 procedure TMCPStdioServer.Run;
 var

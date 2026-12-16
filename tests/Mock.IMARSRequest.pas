@@ -3,7 +3,7 @@ unit Mock.IMARSRequest;
 interface
 
 uses
-  Classes, SysUtils, StrUtils, System.Generics.Collections, System.NetEncoding
+  System.Classes, System.SysUtils, System.StrUtils, System.Generics.Collections, System.NetEncoding
 , MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.URL, MARS.Core.Utils
 ;
@@ -112,6 +112,13 @@ end;
 
 constructor TMARSRequestMock.Create(const AMethod, AActualURL: string;
   const AHeaders: TMARSHeaders; const ABody: string);
+var
+  LIndex: Integer;
+  LPair: string;
+  LTokens: TArray<string>;
+  LHostFound: Boolean;
+  LPortFound: Boolean;
+  LQueryTokens: TArray<TPair<string, string>>;
 begin
   inherited Create;
 
@@ -125,21 +132,21 @@ begin
   FFormParams := [];
 
   FURL := TMARSURL.Create(AActualURL);
-  const LQueryTokens = FURL.QueryTokens.ToArray;
-  for var LIndex := Low(LQueryTokens) to High(LQueryTokens) do
+  LQueryTokens := FURL.QueryTokens.ToArray;
+  for LIndex := Low(LQueryTokens) to High(LQueryTokens) do
     FQueryParams := FQueryParams + [TMARSQueryParam.Create(LQueryTokens[LIndex].Key, LQueryTokens[LIndex].Value)];
 
   // the Cookie header (name=value; name=value) into cookies
-  for var LPair in GetHeaderParamValue('Cookie').Split([';'], TStringSplitOptions.ExcludeEmpty) do
+  for LPair in GetHeaderParamValue('Cookie').Split([';'], TStringSplitOptions.ExcludeEmpty) do
     if LPair.Contains('=') then
       FCookies := FCookies + [TMARSCookie.Create(LPair.Split(['='], 2)[0].Trim, LPair.Split(['='], 2)[1].Trim)];
 
   // parse a form-urlencoded body into form params
   if (ABody <> '') and ContainsText(GetHeaderParamValue('Content-Type'), 'application/x-www-form-urlencoded') then
   begin
-    for var LPair in ABody.Split(['&']) do
+    for LPair in ABody.Split(['&']) do
     begin
-      var LTokens := LPair.Split(['='], 2);
+      LTokens := LPair.Split(['='], 2);
       if Length(LTokens) = 2 then
         FFormParams := FFormParams + [TFormParam.Create(
           TNetEncoding.URL.Decode(LTokens[0]), TNetEncoding.URL.Decode(LTokens[1]))]
@@ -148,9 +155,9 @@ begin
     end;
   end;
 
-  var LHostFound := False;
-  var LPortFound := False;
-  for var LIndex := Low(FHeaders) to High(FHeaders) do
+  LHostFound := False;
+  LPortFound := False;
+  for LIndex := Low(FHeaders) to High(FHeaders) do
   begin
     if SameText(FHeaders[LIndex].Name, 'Host') then
     begin
@@ -204,9 +211,11 @@ begin
 end;
 
 function TMARSRequestMock.GetCookieParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
 begin
   Result := -1;
-  for var LIndex := Low(FCookies) to High(FCookies) do
+  for LIndex := Low(FCookies) to High(FCookies) do
   begin
     if SameText(FCookies[LIndex].Name, AName) then
     begin
@@ -224,9 +233,11 @@ begin
 end;
 
 function TMARSRequestMock.GetCookieParamValue(const AName: string): string;
+var
+  LIndex: Integer;
 begin
   Result := '';
-  for var LIndex := Low(FCookies) to High(FCookies) do
+  for LIndex := Low(FCookies) to High(FCookies) do
   begin
     if SameText(FCookies[LIndex].Name, AName) then
     begin
@@ -247,9 +258,11 @@ begin
 end;
 
 function TMARSRequestMock.GetFilesCount: Integer;
+var
+  LIndex: Integer;
 begin
   Result := 0;
-  for var LIndex := Low(FFormParams) to High(FFormParams) do
+  for LIndex := Low(FFormParams) to High(FFormParams) do
     if FFormParams[LIndex].IsFile then
       Inc(Result);
 end;
@@ -257,17 +270,21 @@ end;
 function TMARSRequestMock.GetFormFileParam(const AIndex: Integer;
   out AFieldName, AFileName: string; out ABytes: TBytes;
   out AContentType: string): Boolean;
+var
+  LIndex: Integer;
+  LFileParamIndex: Integer;
+  LAsFile: TFormParamFile;
 begin
   Result := False;
-  var LFileParamIndex := 0;
-  for var LIndex := Low(FFormParams) to High(FFormParams) do
+  LFileParamIndex := 0;
+  for LIndex := Low(FFormParams) to High(FFormParams) do
   begin
     if FFormParams[LIndex].IsFile then
       Inc(LFileParamIndex);
 
     if LFileParamIndex = AIndex then
     begin
-      var LAsFile := FFormParams[LIndex].AsFile;
+      LAsFile := FFormParams[LIndex].AsFile;
 
       AFieldName := LAsFile.FieldName;
       AFileName := LAsFile.FileName;
@@ -280,10 +297,13 @@ begin
 end;
 
 function TMARSRequestMock.GetFormFileParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
+  LFileParamIndex: Integer;
 begin
   Result := -1;
-  var LFileParamIndex := 0;
-  for var LIndex := Low(FFormParams) to High(FFormParams) do
+  LFileParamIndex := 0;
+  for LIndex := Low(FFormParams) to High(FFormParams) do
   begin
     if FFormParams[LIndex].IsFile then
       Inc(LFileParamIndex);
@@ -302,9 +322,11 @@ begin
 end;
 
 function TMARSRequestMock.GetFormParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
 begin
   Result := -1;
-  for var LIndex := Low(FFormParams) to High(FFormParams) do
+  for LIndex := Low(FFormParams) to High(FFormParams) do
   begin
     if SameText(FFormParams[LIndex].FieldName, AName) then
     begin
@@ -334,9 +356,11 @@ begin
 end;
 
 function TMARSRequestMock.GetFormParamValue(const AName: string): string;
+var
+  LIndex: Integer;
 begin
   Result := '';
-  for var LIndex := Low(FFormParams) to High(FFormParams) do
+  for LIndex := Low(FFormParams) to High(FFormParams) do
   begin
     if SameText(FFormParams[LIndex].FieldName, AName) then
     begin
@@ -353,9 +377,11 @@ begin
 end;
 
 function TMARSRequestMock.GetHeaderParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
 begin
   Result := -1;
-  for var LIndex := Low(FHeaders) to High(FHeaders) do
+  for LIndex := Low(FHeaders) to High(FHeaders) do
     if SameText(FHeaders[LIndex].Name, AName) then
     begin
       Result := LIndex;
@@ -372,8 +398,10 @@ end;
 
 function TMARSRequestMock.GetHeaderParamValue(
   const AHeaderName: string): string;
+var
+  LIndex: Integer;
 begin
-  var LIndex := GetHeaderParamIndex(AHeaderName);
+  LIndex := GetHeaderParamIndex(AHeaderName);
   if LIndex <> -1 then
     Result := FHeaders[LIndex].Value
   else
@@ -408,9 +436,11 @@ begin
 end;
 
 function TMARSRequestMock.GetQueryFields: TArray<string>;
+var
+  LIndex: Integer;
 begin
   Result := [];
-  for var LIndex := Low(FQueryParams) to High(FQueryParams) do
+  for LIndex := Low(FQueryParams) to High(FQueryParams) do
     Result := Result + [FQueryParams[LIndex].Name];
 end;
 
@@ -420,9 +450,11 @@ begin
 end;
 
 function TMARSRequestMock.GetQueryParamIndex(const AName: string): Integer;
+var
+  LIndex: Integer;
 begin
   Result := -1;
-  for var LIndex := Low(FQueryParams) to High(FQueryParams) do
+  for LIndex := Low(FQueryParams) to High(FQueryParams) do
     if SameText(FQueryParams[LIndex].Name, AName) then
     begin
       Result := LIndex;
@@ -444,9 +476,11 @@ begin
 end;
 
 function TMARSRequestMock.GetQueryParamValue(const AName: string): string;
+var
+  LIndex: Integer;
 begin
   Result := '';
-  for var LIndex := Low(FQueryParams) to High(FQueryParams) do
+  for LIndex := Low(FQueryParams) to High(FQueryParams) do
     if SameText(FQueryParams[LIndex].Name, AName) then
     begin
       Result := FQueryParams[LIndex].Value;

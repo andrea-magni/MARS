@@ -5,11 +5,13 @@ interface
 {$I MARS.inc}
 
 uses
-  Classes, SysUtils, Generics.Collections, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Generics.Collections, System.Rtti, System.TypInfo
 , MARS.Core.JSON
 {$IFDEF MARS_YAML}, MARS.YAML.ReadersAndWriters{$ENDIF}
 , MARS.Rtti.Utils, MARS.Core.Attributes
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   OpenAPIAttribute = class(MARSAttribute);
@@ -676,9 +678,11 @@ end;
 { TSchema }
 
 function TSchema.GetProperty(const AName: string): TSchema;
+var
+  LProperty: TPair<string, TSchema>;
 begin
   Result := nil;
-  for var LProperty in properties do
+  for LProperty in properties do
   begin
     if SameText(LProperty.Key, AName) then
     begin
@@ -702,12 +706,14 @@ begin
 end;
 
 destructor TSchema.Destroy;
+var
+  LProperty: TPair<string, TSchema>;
 begin
   items.Free;
 
   while properties.Count > 0 do
   begin
-    var LProperty := properties.ExtractAt(0);
+    LProperty := properties.ExtractAt(0);
     if Assigned(LProperty.Value) then
       LProperty.Value.Free;
   end;
@@ -717,35 +723,43 @@ begin
 end;
 
 procedure TSchema.FillFromAttributes(const ARttiObject: TRttiObject);
+var
+  LDefaultAttr: OAPIDefaultAttribute;
+  LPatternAttr: OAPIPatternAttribute;
+  LMinimumAttr: OAPIMinimumAttribute;
+  LMaximumAttr: OAPIMaximumAttribute;
+  LMinLengthAttr: OAPIMinLengthAttribute;
+  LMaxLengthAttr: OAPIMaxLengthAttribute;
+  LRequiredAttr: OAPIRequiredAttribute;
 begin
   if not Assigned(ARttiObject) then
     Exit;
 
-  var LDefaultAttr := ARttiObject.GetAttribute<OAPIDefaultAttribute>;
+  LDefaultAttr := ARttiObject.GetAttribute<OAPIDefaultAttribute>;
   if Assigned(LDefaultAttr) then
     default := LDefaultAttr.Value;
 
-  var LPatternAttr := ARttiObject.GetAttribute<OAPIPatternAttribute>;
+  LPatternAttr := ARttiObject.GetAttribute<OAPIPatternAttribute>;
   if Assigned(LPatternAttr) then
     pattern := LPatternAttr.Value;
 
-  var LMinimumAttr := ARttiObject.GetAttribute<OAPIMinimumAttribute>;
+  LMinimumAttr := ARttiObject.GetAttribute<OAPIMinimumAttribute>;
   if Assigned(LMinimumAttr) then
     minimum := LMinimumAttr.Value;
 
-  var LMaximumAttr := ARttiObject.GetAttribute<OAPIMaximumAttribute>;
+  LMaximumAttr := ARttiObject.GetAttribute<OAPIMaximumAttribute>;
   if Assigned(LMaximumAttr) then
     maximum := LMaximumAttr.Value;
 
-  var LMinLengthAttr := ARttiObject.GetAttribute<OAPIMinLengthAttribute>;
+  LMinLengthAttr := ARttiObject.GetAttribute<OAPIMinLengthAttribute>;
   if Assigned(LMinLengthAttr) then
     minLength := LMinLengthAttr.Value;
 
-  var LMaxLengthAttr := ARttiObject.GetAttribute<OAPIMaxLengthAttribute>;
+  LMaxLengthAttr := ARttiObject.GetAttribute<OAPIMaxLengthAttribute>;
   if Assigned(LMaxLengthAttr) then
     maxLength := LMaxLengthAttr.Value;
 
-  var LRequiredAttr := ARttiObject.GetAttribute<OAPIRequiredAttribute>;
+  LRequiredAttr := ARttiObject.GetAttribute<OAPIRequiredAttribute>;
   if Assigned(LRequiredAttr) then
     required := LRequiredAttr.Value;
 

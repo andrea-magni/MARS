@@ -8,13 +8,18 @@ unit MARS.Core.ServerSideEvents;
 
 interface
 
-uses
-  Classes, SysUtils, System.JSON
-, Web.HttpApp
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.JSON
+{$IFDEF FPC}, MARS.FPC.WebResponseStream{$ELSE}, Web.HttpApp{$ENDIF}
 , MARS.Core.JSON
 ;
 
 type
+{$IFDEF FPC}
+  // FPC has no WebBroker: the TWebResponseStream of Web.HTTPApp, in an FPC unit of its own
+  TWebResponseStream = MARS.FPC.WebResponseStream.TWebResponseStream;
+{$ENDIF}
+
   TMARSWorkerProc = TProc<TWebResponseStream>;
 
   TMARSServerSideEvent = record
@@ -35,11 +40,11 @@ type
     procedure WriteData(const AData: Char); overload;
 
     // Record->JSON values for Data
-    procedure WriteData<R: record>(const ARecord: R;
+    procedure WriteData<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const AFilterProc: TToJSONFilterProc = nil;
       const AFormatJSON: Boolean = False;
       const AFormatIndentation: Integer = 4); overload;
-    procedure WriteData<R: record>(const ARecord: R;
+    procedure WriteData<R{$IFNDEF FPC}: record{$ENDIF}>(const ARecord: R;
       const AOptions: TMARSJSONSerializationOptions;
       const AFilterProc: TToJSONFilterProc = nil;
       const AFormatJSON: Boolean = False;
@@ -48,12 +53,12 @@ type
     // ID and Data
     procedure Write(const AId: string; const AData: string); overload;
     procedure Write(const AId: string; const AData: TJSONValue); overload;
-    procedure Write<R: record>(const AId: string;
+    procedure Write<R{$IFNDEF FPC}: record{$ENDIF}>(const AId: string;
       const AData: R;
       const AFilterProc: TToJSONFilterProc = nil;
       const AFormatJSON: Boolean = False;
       const AFormatIndentation: Integer = 4); overload;
-    procedure Write<R: record>(const AId: string;
+    procedure Write<R{$IFNDEF FPC}: record{$ENDIF}>(const AId: string;
       const AData: R;
       const AOptions: TMARSJSONSerializationOptions;
       const AFilterProc: TToJSONFilterProc = nil;
@@ -67,6 +72,7 @@ implementation
 
 uses
   MARS.Core.ServerSideEvents.MessageBodyWriters;
+
 
 { TMARSServerSideEvent }
 

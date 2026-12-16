@@ -10,7 +10,7 @@ unit MARS.Core.MessageBodyReaders;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo
 
 , MARS.Core.Attributes, MARS.Core.Activation.Interfaces, MARS.Core.Declarations
 , MARS.Core.MediaType, MARS.Core.MessageBodyReader
@@ -56,6 +56,7 @@ type
 
   end;
 
+  // Delphi: IXMLDocument (Xml.XMLIntf); FPC: TXMLDocument of fcl-xml (Xml.Dom), freed by MARS after the call
   [Consumes(TMediaType.APPLICATION_XML)]
   TXMLReader = class(TInterfacedObject, IMessageBodyReader)
   public
@@ -143,9 +144,9 @@ type
 implementation
 
 uses
-  StrUtils, NetEncoding, Generics.Collections
+  System.StrUtils, System.NetEncoding, System.Generics.Collections
 , System.JSON
-, Xml.XMLIntf, XMLDoc
+{$IFDEF FPC}, Xml.Dom, Xml.Read{$ELSE}, Xml.XMLIntf, XMLDoc{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 ;
 
@@ -555,12 +556,31 @@ begin
       LResult := LResult + [TFormParam.CreateFromRequest(LRequest, LIndex)];
   end;
 
-  Result := TValue.From<TArray<TFormParam>>(LResult);
+  // the type of the destination: FPC has one TArray<TFormParam> per unit that names it
+  TValue.Make(@LResult, ADestination.GetRttiType.Handle, Result);
 end;
 
 
 { TXMLReader }
 
+{$IFDEF FPC}
+function TXMLReader.ReadFrom(
+const AInputData: TBytes;
+  const ADestination: TRttiObject; const AMediaType: TMediaType;
+  const AActivation: IMARSActivation): TValue;
+var
+  LStream: TBytesStream;
+  LXMLDoc: TXMLDocument;
+begin
+  LStream := TBytesStream.Create(AInputData);
+  try
+    ReadXMLFile(LXMLDoc, LStream); // the encoding of the document (UTF-8 by default)
+  finally
+    LStream.Free;
+  end;
+  Result := LXMLDoc;
+end;
+{$ELSE}
 function TXMLReader.ReadFrom(
 const AInputData: TBytes;
   const ADestination: TRttiObject; const AMediaType: TMediaType;
@@ -577,6 +597,7 @@ begin
   LXMLDoc.LoadFromXML(LEncoding.GetString(AInputData));
   Result := TValue.From<IXMLDocument>(LXMLDoc);
 end;
+{$ENDIF}
 
 class function TXMLReader.ReadXML(
 const AInputData: TBytes;
@@ -621,7 +642,7 @@ begin
   );
 
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader<TJSONValue>(TJSONValueReader);
-  TMARSMessageBodyReaderRegistry.Instance.RegisterReader<IXMLDocument>(TXMLReader);
+  TMARSMessageBodyReaderRegistry.Instance.RegisterReader<{$IFDEF FPC}TXMLDocument{$ELSE}IXMLDocument{$ENDIF}>(TXMLReader);
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader<TStream>(TStreamReader);
 
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader(

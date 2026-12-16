@@ -5,6 +5,8 @@ interface
 uses
   System.Generics.Collections;
 
+{$I MARS.FPC.RTTI.inc}
+
 type
   TObjectWithProperties = class
   private

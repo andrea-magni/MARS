@@ -1,3 +1,13 @@
+// Free Pascal (trunk, 3.3.1 or later): an experimental build next to the Delphi one
+{$ifdef FPC}
+  {$mode delphiunicode}
+  {$modeswitch functionreferences}
+  {$modeswitch anonymousfunctions}
+  // the extended RTTI ({$RTTI EXPLICIT ...}) can only follow the uses clause: see MARS.FPC.RTTI.inc
+  {$define MARS_FPC}
+  // not yet: MARS_ZIP, the data access integrations. MARS_ZLIB is Delphi only: ZipStream and UnzipStream of
+  // MARS.Core.Utils use paszlib under FPC
+{$else}
 {$define MARS_FIREDAC} // To enable MARS FireDAC support
 {$define MARS_FASTREPORT} // To enable MARS FastReport support
 {.$define MARS_UNIDAC} // To enable MARS Devart UniDAC support
@@ -79,3 +89,4 @@
 {$if CompilerVersion >= 37}
   {$define MARS_NATIVE_COOKIE_ATTRIBUTES}
 {$endif}
+{$endif} // FPC

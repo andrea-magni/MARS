@@ -10,7 +10,7 @@ unit MARS.Client.Application;
 interface
 
 uses
-  SysUtils, Classes
+  System.SysUtils, System.Classes
   , MARS.Client.Client
   , MARS.Client.Utils
   ;
@@ -40,7 +40,7 @@ type
   published
     property DefaultMediaType: string read FDefaultMediaType write FDefaultMediaType;
     property DefaultContentType: string read FDefaultContentType write FDefaultContentType;
-    [Default(DEFAULT_APPNAME)]
+    {$IFNDEF FPC}[Default(DEFAULT_APPNAME)]{$ENDIF} // FPC: no System.Classes.DefaultAttribute
     property AppName: string read FAppName write FAppName;
     property Client: TMARSCustomClient read FClient write FClient;
     property Path: string read GetPath;

@@ -3,11 +3,13 @@ unit Tests.Records.Types;
 interface
 
 uses
-  Classes, SysUtils, Generics.Collections
+  System.Classes, System.SysUtils, System.Generics.Collections
 , System.Rtti
 , MARS.Core.JSON
 , Tests.Objects.Types
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TNamedIntegerRecord=record
@@ -128,7 +130,7 @@ type
 implementation
 
 uses
-  DateUtils
+  System.DateUtils
 ;
 
 { TNamedIntegerRecord }
@@ -190,21 +192,26 @@ function TRecordWithCustomDate.ToJSONFilter(AMember: TRttiMember;
   AJSON: TJSONObject): Boolean;
 const
   CUSTOM_DATETIME_FORMAT = 'yyyy-mm-dd hh:nn.ss';
+var
+  LDataMember: TRttiDataMember;
+  LDateValue: TDateTime;
+  LJSONValue, LJSONName: string;
+  LJSONNameAttribute: JSONNameAttribute;
 begin
   Result := True;
   if (AMember is TRttiDataMember) then
   begin
-    var LDataMember := AMember as TRttiDataMember;
+    LDataMember := AMember as TRttiDataMember;
     if (LDataMember.DataType.Name = 'TDateTime') or (LDataMember.DataType.Name = 'TDate') then
     begin
-      var LDateValue := LDataMember.GetValue(@Self).AsType<TDateTime>;
+      LDateValue := LDataMember.GetValue(@Self).AsType<TDateTime>;
 
-      var LJSONValue := '';
+      LJSONValue := '';
       if LDateValue <> 0 then
         LJSONValue := FormatDateTime(CUSTOM_DATETIME_FORMAT, LDateValue);
 
-      var LJSONName := AMember.Name;
-      var LJSONNameAttribute := AMember.GetAttribute<JSONNameAttribute>;
+      LJSONName := AMember.Name;
+      LJSONNameAttribute := AMember.GetAttribute<JSONNameAttribute>;
       if Assigned(LJSONNameAttribute) then
         LJSONName := LJSONNameAttribute.Name;
 

@@ -8,10 +8,10 @@ unit MARS.Core.MediaType;
 interface
 
 uses
-  SysUtils
-  , Classes
-  , Generics.Defaults
-  , Generics.Collections
+  System.SysUtils
+  , System.Classes
+  , System.Generics.Defaults
+  , System.Generics.Collections
   , MARS.Core.Declarations;
 
 type
@@ -149,7 +149,7 @@ type
 implementation
 
 uses
-  StrUtils;
+  System.StrUtils;
 
 { TMediaType }
 
@@ -331,7 +331,8 @@ begin
   begin
     LMediaStr := Trim(LMediaArray[LIndex]);
 
-    if IndexText(LMediaStr, LAdded) = -1 then
+    // SplitString of FPC gives [''] for an empty Accept (Delphi: no item)
+    if (LMediaStr <> '') and (IndexText(LMediaStr, LAdded) = -1) then
     begin
       LMediaType := TMediaType.Create(LMediaStr);
       LMediaType.PFactor := LLength - LIndex;

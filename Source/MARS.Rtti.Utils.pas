@@ -9,10 +9,10 @@ unit MARS.Rtti.Utils;
 
 interface
 
-uses
-  SysUtils, Classes, RTTI, TypInfo
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo
   , MARS.Core.JSON
-  , DB;
+  , Data.Db; // the case of the FPC unit: on Linux, unit file names are case sensitive
 
 type
   TRttiObjectHelper = class helper for TRttiObject
@@ -30,27 +30,29 @@ type
     function GetRttiTypeName: string;
     procedure SetValue(AInstance: Pointer; const AValue: TValue);
 
-    function HasAttribute<T: TCustomAttribute>(const AInherited: Boolean = False): Boolean; overload; inline;
+    // FPC: inline on these generic methods of a helper breaks the calls that pass a closure
+    // FPC: no default, so that HasAttribute<T> is the one of TRttiObject (the same, not inherited)
+    function HasAttribute<T: TCustomAttribute>(const AInherited: Boolean{$IFNDEF FPC} = False{$ENDIF}): Boolean; overload; {$IFNDEF FPC}inline;{$ENDIF}
     function HasAttribute<T: TCustomAttribute>(
-      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Boolean; overload; inline;
+      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Boolean; overload; {$IFNDEF FPC}inline;{$ENDIF}
 
     function GetAllAttributes(const AInherited: Boolean = False): TArray<TCustomAttribute>; inline;
 
-    {$IFNDEF Delphi11Alexandria_UP}
+    {$IF not DEFINED(Delphi11Alexandria_UP) and not DEFINED(FPC)} // FPC: TRttiObject has it
     function GetAttribute<T: TCustomAttribute>(): T;
     {$ENDIF}
 
     function ForEachAttribute<T: TCustomAttribute>(
-      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Integer; overload; inline;
+      const ADoSomething: TProc<T>; const AInherited: Boolean = False): Integer; overload; {$IFNDEF FPC}inline;{$ENDIF}
     function ForEachAttribute<T: TCustomAttribute>(
-      const ADoSomething: TFunc<T, Boolean>; const AInherited: Boolean = False): Integer; overload; inline;
+      const ADoSomething: TFunc<T, Boolean>; const AInherited: Boolean = False): Integer; overload; {$IFNDEF FPC}inline;{$ENDIF}
   end;
 
   TRttiTypeHelper = class helper(TRttiObjectHelper) for TRttiType
   protected
   public
     function ForEachMethodWithAttribute<T: TCustomAttribute>(
-      const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer; inline;
+      const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer; {$IFNDEF FPC}inline;{$ENDIF}
 
     function ForEachFieldWithAttribute<T: TCustomAttribute>(
       const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer;
@@ -112,6 +114,17 @@ type
     class function ForEachFieldWithAttribute<T: TCustomAttribute>(AInstance: TObject; const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer; overload;
     class function ForEachField(AInstance: TObject; const ADoSomething: TFunc<TRttiField, Boolean>): Integer;
 
+    // FPC resolves the attributes of methods and fields on first use without a lock (TRttiInstanceMethod
+    // and TRttiField mark them resolved before reading them): concurrent first requests saw none (404,
+    // [JSONName] lost) or crashed. Reads them once, under a lock, for the type, its methods and their
+    // parameters (AWithMethods) and, following the types of parameters, results, fields, properties and
+    // array elements, for what it reaches. Delphi: nothing to do
+    class procedure ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean = True);
+    // AMethod.Invoke(AInstance, AArgs), running the override of the class of AInstance for a virtual method
+    // (FPC: TRttiMethod.Invoke runs the code of the class declaring AMethod)
+    class function Invoke(const AMethod: TRttiMethod; const AInstance: TObject;
+      const AArgs: array of TValue): TValue; static;
+
     class function FindParameterLessConstructor(const AClass: TClass): TRttiMethod; overload;
     class function FindParameterLessConstructor(const AType: TRttiType): TRttiMethod; overload;
 
@@ -157,6 +170,8 @@ type
   procedure SetArrayLength(var AArray: TValue; const AArrayType: TRttiType; const ANewSize: PNativeInt);
 
   function StringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
+  // AValue.AsVariant: FPC converts only a TValue holding a Variant, this one the other kinds too
+  function TValueAsVariant(const AValue: TValue): Variant;
   // as StringToTValue, but a value that is not of the type raises EConvertError (i.e. 'abc' for an
   // integer, 'maybe' for a Boolean) instead of becoming its default; enumerations by name
   function StrictStringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
@@ -165,31 +180,289 @@ type
   function IsObjectListOfT(const ATypeName: string): Boolean; overload;
   function IsObjectListOfT(const AType: TRttiType): Boolean; overload;
   function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
+{$IFDEF FPC}
+  // Free Pascal: the pairs (key, value) of a TDictionary<K, V>, TObjectDictionary<K, V> or
+  // TList<TPair<K, V>>. The FPC collections have no RTTI for their methods: their items are read through
+  // the RTTI of their fields, which the unit specializing the collection has with {$I MARS.FPC.RTTI.inc}
+  // (any K and V). Without it, a typecast to the specialization: K string and V string, Integer, Int64,
+  // Double, Boolean or TObject (any class in a TObjectDictionary or a list of pairs); ENotSupportedException
+  // for the others
+  procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
+{$ENDIF}
 
 implementation
 
 uses
-    StrUtils, DateUtils, Generics.Collections
+    System.StrUtils, System.DateUtils, System.Generics.Collections, System.Variants
   , MARS.Core.Utils
+{$IFDEF FPC}
+  , System.SyncObjs
+{$ENDIF}
 ;
+
+{$IFDEF FPC}
+var
+  ResolvedLock: TCriticalSection;
+  ResolvedTypes: TDictionary<PTypeInfo, Boolean>;
+
+procedure ResolveTypeAttributes(const AType: TRttiType; const AWithMethods: Boolean);
+var
+  LMethod: TRttiMethod;
+  LParameter: TRttiParameter;
+  LField: TRttiField;
+  LProperty: TRttiProperty;
+  LWithMethods: Boolean;
+begin
+  // the value: whether the methods were read too (a type reached as a field, then registered as a resource)
+  if not Assigned(AType)
+    or (ResolvedTypes.TryGetValue(AType.Handle, LWithMethods) and (LWithMethods or not AWithMethods)) then
+    Exit;
+  ResolvedTypes.AddOrSetValue(AType.Handle, AWithMethods);
+  try
+    AType.GetAttributes;
+    if AType is TRttiDynamicArrayType then
+      ResolveTypeAttributes(TRttiDynamicArrayType(AType).ElementType, False)
+    else if AType is TRttiArrayType then
+      ResolveTypeAttributes(TRttiArrayType(AType).ElementType, False);
+    if not (AType.IsRecord or AType.IsInstance) then
+      Exit;
+    if AWithMethods then
+      for LMethod in AType.GetMethods do
+      begin
+        LMethod.GetAttributes;
+        for LParameter in LMethod.GetParameters do
+        begin
+          LParameter.GetAttributes;
+          ResolveTypeAttributes(LParameter.ParamType, False);
+        end;
+        ResolveTypeAttributes(LMethod.ReturnType, False);
+      end;
+    for LField in AType.GetFields do
+    begin
+      LField.GetAttributes;
+      ResolveTypeAttributes(LField.FieldType, False);
+    end;
+    for LProperty in AType.GetProperties do
+    begin
+      LProperty.GetAttributes;
+      ResolveTypeAttributes(LProperty.PropertyType, False);
+    end;
+  except
+    // a type with incomplete RTTI: what could be read is read
+  end;
+end;
+{$ENDIF}
+
+class function TRttiHelper.Invoke(const AMethod: TRttiMethod; const AInstance: TObject;
+  const AArgs: array of TValue): TValue;
+{$IFDEF FPC}
+var
+  LContext: TRttiContext;
+  LMethod: TRttiMethod;
+{$ENDIF}
+begin
+{$IFDEF FPC}
+  // TRttiMethod.Invoke of FPC does not dispatch a virtual method through the VMT of the instance: the
+  // override of its class instead (GetMethods lists the methods of a class before those of its ancestors)
+  if Assigned(AInstance) and not AMethod.IsStatic and not AMethod.IsClassMethod and (AMethod.VirtualIndex >= 0)
+    and (AInstance.ClassType <> TRttiInstanceType(AMethod.Parent).MetaclassType)
+  then
+  begin
+    LContext := TRttiContext.Create;
+    for LMethod in LContext.GetType(AInstance.ClassType).GetMethods do
+      if (LMethod.VirtualIndex = AMethod.VirtualIndex) and SameText(LMethod.Name, AMethod.Name) then
+        Exit(LMethod.Invoke(AInstance, AArgs));
+  end;
+{$ENDIF}
+  Result := AMethod.Invoke(AInstance, AArgs);
+end;
+
+class procedure TRttiHelper.ResolveAttributes(const AType: TRttiType; const AWithMethods: Boolean);
+begin
+{$IFDEF FPC}
+  ResolvedLock.Enter;
+  try
+    ResolveTypeAttributes(AType, AWithMethods);
+  finally
+    ResolvedLock.Leave;
+  end;
+{$ENDIF}
+end;
+
+{$IFDEF FPC}
+// the key and the value in variables: FPC on aarch64 passed an empty value along with an empty key when
+// both TValue were made in the arguments of the call
+procedure EnumerateDictionaryOf<V>(const ADictionary: TObject; const ADoSomething: TProc<TValue, TValue>);
+var
+  LPair: TPair<string, V>;
+  LKey, LValue: TValue;
+begin
+  for LPair in TDictionary<string, V>(ADictionary) do
+  begin
+    LKey := TValue.From<string>(LPair.Key);
+    LValue := TValue.From<V>(LPair.Value);
+    ADoSomething(LKey, LValue);
+  end;
+end;
+
+procedure EnumerateListOfPairOf<V>(const AList: TObject; const ADoSomething: TProc<TValue, TValue>);
+var
+  LPair: TPair<string, V>;
+  LKey, LValue: TValue;
+begin
+  for LPair in TList<TPair<string, V>>(AList) do
+  begin
+    LKey := TValue.From<string>(LPair.Key);
+    LValue := TValue.From<V>(LPair.Value);
+    ADoSomething(LKey, LValue);
+  end;
+end;
+
+// the items of the collection through the RTTI of its fields: FItems (and FLength) of TList<TPair<K, V>>,
+// FItems of the open addressing of TDictionary<K, V> (an item is in use when the sign bit of its Hash is set).
+// False when the fields have no RTTI (the unit specializing the collection has no MARS.FPC.RTTI.inc)
+function EnumeratePairsByFields(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>): Boolean;
+var
+  LContext: TRttiContext;
+  LType, LItemType, LPairType: TRttiType;
+  LItemsField, LLengthField, LHashField, LPairField, LKeyField, LValueField: TRttiField;
+  LItems, LItem, LPair, LKey, LValue: TValue;
+  LIndex, LCount: Int64;
+begin
+  Result := False;
+  LContext := TRttiContext.Create;
+  LType := LContext.GetType(ACollection.ClassType);
+  LItemsField := LType.GetField('FItems');
+  if not Assigned(LItemsField) or not (LItemsField.FieldType is TRttiDynamicArrayType) then
+    Exit;
+  LItemType := TRttiDynamicArrayType(LItemsField.FieldType).ElementType;
+  if not Assigned(LItemType) then
+    Exit;
+  LLengthField := LType.GetField('FLength');
+  LHashField := nil;
+  LPairField := nil;
+  if Assigned(LLengthField) then // a list: its items are the pairs
+    LPairType := LItemType
+  else
+  begin
+    LHashField := LItemType.GetField('Hash');
+    LPairField := LItemType.GetField('Pair');
+    if not Assigned(LHashField) or not Assigned(LPairField) then
+      Exit;
+    LPairType := LPairField.FieldType;
+  end;
+  if not Assigned(LPairType) then
+    Exit;
+  LKeyField := LPairType.GetField('Key');
+  LValueField := LPairType.GetField('Value');
+  if not Assigned(LKeyField) or not Assigned(LValueField) then
+    Exit;
+
+  LItems := LItemsField.GetValue(ACollection);
+  if Assigned(LLengthField) then
+    LCount := LLengthField.GetValue(ACollection).AsOrdinal
+  else
+    LCount := LItems.GetArrayLength;
+  for LIndex := 0 to LCount - 1 do
+  begin
+    LItem := LItems.GetArrayElement(LIndex);
+    if Assigned(LPairField) then
+    begin
+      if LHashField.GetValue(LItem.GetReferenceToRawData).AsOrdinal and $80000000 = 0 then
+        Continue;
+      LPair := LPairField.GetValue(LItem.GetReferenceToRawData);
+    end
+    else
+      LPair := LItem;
+    LKey := LKeyField.GetValue(LPair.GetReferenceToRawData);
+    LValue := LValueField.GetValue(LPair.GetReferenceToRawData);
+    ADoSomething(LKey, LValue);
+  end;
+  Result := True;
+end;
+
+procedure EnumeratePairsOfString(const ACollection: TObject; const ADoSomething: TProc<TValue, TValue>);
+const
+  STRING_KEY = 'System.UnicodeString,';
+var
+  LName, LValueType: string;
+  LIsList: Boolean;
+begin
+  if EnumeratePairsByFields(ACollection, ADoSomething) then
+    Exit;
+
+  LName := ACollection.ClassName;
+  // TDictionary<System.UnicodeString,System.LongInt>, TList<Unit.TPair<System.UnicodeString,System.LongInt>>
+  LIsList := LName.StartsWith('TList<');
+  if (Pos(STRING_KEY, LName) = 0)
+    or not (LIsList or LName.StartsWith('TDictionary<') or LName.StartsWith('TObjectDictionary<')) then
+    raise ENotSupportedException.Create('Free Pascal: not a collection of pairs keyed by strings: ' + LName);
+  LValueType := Copy(LName, Pos(STRING_KEY, LName) + Length(STRING_KEY)).TrimRight(['>']);
+  if LName.StartsWith('TObjectDictionary<') then
+    LValueType := 'System.TObject';
+
+  if LValueType = 'System.UnicodeString' then
+    if LIsList then EnumerateListOfPairOf<string>(ACollection, ADoSomething) else EnumerateDictionaryOf<string>(ACollection, ADoSomething)
+  else if LValueType = 'System.LongInt' then
+    if LIsList then EnumerateListOfPairOf<Integer>(ACollection, ADoSomething) else EnumerateDictionaryOf<Integer>(ACollection, ADoSomething)
+  else if LValueType = 'System.Int64' then
+    if LIsList then EnumerateListOfPairOf<Int64>(ACollection, ADoSomething) else EnumerateDictionaryOf<Int64>(ACollection, ADoSomething)
+  else if LValueType = 'System.Double' then
+    if LIsList then EnumerateListOfPairOf<Double>(ACollection, ADoSomething) else EnumerateDictionaryOf<Double>(ACollection, ADoSomething)
+  else if LValueType = 'System.Boolean' then
+    if LIsList then EnumerateListOfPairOf<Boolean>(ACollection, ADoSomething) else EnumerateDictionaryOf<Boolean>(ACollection, ADoSomething)
+  else if (LValueType = 'System.TObject') or LIsList then
+    // without the RTTI of the fields, the values of a list of pairs of another type are read as objects
+    // (as the classes they usually are): a record there would be misread
+    if LIsList then EnumerateListOfPairOf<TObject>(ACollection, ADoSomething) else EnumerateDictionaryOf<TObject>(ACollection, ADoSomething)
+  else
+    raise ENotSupportedException.Create('Free Pascal: the values of ' + LName + ' cannot be enumerated: '
+      + '{$I MARS.FPC.RTTI.inc} after the uses clause of the unit that names this collection type');
+end;
+{$ENDIF}
+
+function TValueAsVariant(const AValue: TValue): Variant;
+begin
+{$IFDEF FPC}
+  case AValue.Kind of
+    tkVariant: Result := AValue.AsVariant;
+    tkBool: Result := AValue.AsBoolean;
+    tkInteger, tkInt64, tkEnumeration: Result := AValue.AsInt64;
+    tkQWord: Result := AValue.AsUInt64;
+    tkFloat:
+      if (AValue.TypeInfo = TypeInfo(TDateTime)) or (AValue.TypeInfo = TypeInfo(TDate)) or (AValue.TypeInfo = TypeInfo(TTime)) then
+        Result := VarFromDateTime(AValue.AsExtended)
+      else
+        Result := AValue.AsExtended;
+    tkUnknown: Result := Unassigned;
+  else
+    Result := AValue.AsString;
+  end;
+{$ELSE}
+  Result := AValue.AsVariant;
+{$ENDIF}
+end;
 
 function IsListOfPairOfStringAndT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
-  Result := ATypeName.StartsWith('TList<System.Generics.Collections.TPair<System.string,');
+  Result := ATypeName.StartsWith('TList<System.Generics.Collections.TPair<System.string,')
+    {$IFDEF FPC}or (ATypeName.StartsWith('TList<') and ATypeName.Contains('.TPair<System.UnicodeString,')){$ENDIF};
 end;
 
 function IsDictionaryOfStringAndT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
   Result := ATypeName.StartsWith('TDictionary<System.string,')
-         or ATypeName.StartsWith('TObjectDictionary<System.string,');
+         or ATypeName.StartsWith('TObjectDictionary<System.string,')
+         {$IFDEF FPC}or ATypeName.StartsWith('TDictionary<System.UnicodeString,')
+         or ATypeName.StartsWith('TObjectDictionary<System.UnicodeString,'){$ENDIF};
 end;
 
 function IsObjectListOfT(const ATypeName: string): Boolean;
 begin
   //AM TODO Improve this function. For example: check if it is a nested type...
-  Result := ATypeName.StartsWith('TObjectList<');
+  Result := ATypeName.StartsWith('TObjectList<', True); // FPC: TOBJECTLIST<...>
 end;
 
 function IsObjectListOfT(const AType: TRttiType): Boolean;
@@ -224,6 +497,7 @@ var
   LAccept: Boolean;
   LJSONName: string;
   LAssignedValuesField: TRttiField;
+  LAssignedValuesValue: TValue;
   LAssignedValues: TArray<string>;
   LValue: TValue;
 
@@ -284,7 +558,11 @@ begin
     end;
   end;
   if Assigned(LAssignedValuesField) then
-    LAssignedValuesField.SetValue(LRecordInstance, TValue.From<TArray<string>>(LAssignedValues));
+  begin
+    // the type of the field: FPC specializes TArray<string> once per unit, From<> would not match
+    TValue.Make(@LAssignedValues, LAssignedValuesField.FieldType.Handle, LAssignedValuesValue);
+    LAssignedValuesField.SetValue(LRecordInstance, LAssignedValuesValue);
+  end;
 end;
 
 function StringToTValue(const AString: string; const ADesiredType: TRttiType): TValue;
@@ -295,8 +573,11 @@ begin
   begin
     case ADesiredType.TypeKind of
       tkInt64: Result := StrToInt64Def(AString, 0);
+{$IFDEF FPC}
+      tkQWord: Result := TValue.From<UInt64>(StrToQWordDef(AString, 0)); // FPC: UInt64
+{$ENDIF}
       tkInteger: Result := StrToIntDef(AString, 0);
-      tkEnumeration: begin
+      tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}: begin
         if SameText(ADesiredType.Name, 'Boolean') then
           Result := StrToBoolDef(AString, False);
       end;
@@ -321,7 +602,7 @@ begin
                 if AString.IsEmpty then
                   Result := ''
                 else
-                  Result := TValue.From(AString.Chars[0]);
+                  Result := TValue.From<Char>(AString.Chars[0]);
               end;
       else
         Result := AString;
@@ -339,6 +620,9 @@ function StrictStringToTValue(const AString: string; const ADesiredType: TRttiTy
 var
   LInteger: Integer;
   LInt64: Int64;
+{$IFDEF FPC}
+  LQWord: QWord;
+{$ENDIF}
   LFloat: Double;
   LBoolean: Boolean;
   LDate: TDateTime;
@@ -368,7 +652,14 @@ begin
         Result := LInt64
       else
         Invalid('an integer');
-    tkEnumeration:
+{$IFDEF FPC}
+    tkQWord: // FPC: UInt64
+      if TryStrToQWord(AString, LQWord) then
+        Result := TValue.From<UInt64>(LQWord)
+      else
+        Invalid('an integer');
+{$ENDIF}
+    tkEnumeration{$IFDEF FPC}, tkBool{$ENDIF}:
       if SameText(ADesiredType.Name, 'Boolean') then
       begin
         if TryStrToBool(AString, LBoolean) then
@@ -562,7 +853,7 @@ begin
   end;
 end;
 
-{$IFNDEF Delphi11Alexandria_UP}
+{$IF not DEFINED(Delphi11Alexandria_UP) and not DEFINED(FPC)}
 function TRttiObjectHelper.GetAttribute<T>: T;
 var LAttribute: TCustomAttribute;
 begin
@@ -604,22 +895,19 @@ end;
 function TRttiObjectHelper.HasAttribute<T>(
   const ADoSomething: TProc<T>; const AInherited: Boolean): Boolean;
 var
-  LResult: Boolean;
+  LAttribute: TCustomAttribute;
 begin
-  LResult := False;
-
-  ForEachAttribute<T>(
-    function (AAttr: T): Boolean
+  // the first attribute of type T, if any (no closures in the generic methods: FPC cannot
+  // specialize them in another unit)
+  Result := False;
+  for LAttribute in GetAllAttributes(AInherited) do
+    if LAttribute.InheritsFrom(TClass(T)) then
     begin
-      Result := False;
-      LResult := True;
+      Result := True;
       if Assigned(ADoSomething) then
-        ADoSomething(AAttr);
-    end
-  , AInherited
-  );
-
-  Result := LResult;
+        ADoSomething(T(LAttribute));
+      Break;
+    end;
 end;
 
 procedure TRttiObjectHelper.SetValue(AInstance: Pointer; const AValue: TValue);
@@ -655,7 +943,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2,A3,A4>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2,A3,A4>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -672,7 +960,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2,A3>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2,A3>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -689,7 +977,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1,A2>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1,A2>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -706,7 +994,7 @@ begin
   begin
     if not (
       (LMethod.ReturnType.Handle = TypeInfo(R))
-      and TRttiHelper.MethodParametersMatch<A1>(LMethod)
+      and (TRttiHelper.MethodParametersMatch<A1>(LMethod))
     ) then
       LMethod := nil;
   end;
@@ -735,27 +1023,18 @@ function TRttiTypeHelper.ForEachFieldWithAttribute<T>(
   const ADoSomething: TFunc<TRttiField, T, Boolean>): Integer;
 var
   LField: TRttiField;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   for LField in Self.GetFields do
   begin
-    LBreak := False;
-    if LField.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if Assigned(ADoSomething) then
-           begin
-             if not ADoSomething(LField, AAttrib) then
-               LBreak := True;
-           end;
-         end
-       )
-    then
+    LAttrib := LField.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if Assigned(ADoSomething) and not ADoSomething(LField, LAttrib) then
+        Break;
+    end;
   end;
 end;
 
@@ -769,27 +1048,18 @@ function TRttiTypeHelper.ForEachPropertyWithAttribute<T>(
   const ADoSomething: TFunc<TRttiProperty, T, Boolean>): Integer;
 var
   LProperty: TRttiProperty;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   for LProperty in Self.GetProperties do
   begin
-    LBreak := False;
-    if LProperty.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if Assigned(ADoSomething) then
-           begin
-             if not ADoSomething(LProperty, AAttrib) then
-               LBreak := True;
-           end;
-         end
-       )
-    then
+    LAttrib := LProperty.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if Assigned(ADoSomething) and not ADoSomething(LProperty, LAttrib) then
+        Break;
+    end;
   end;
 end;
 
@@ -1017,6 +1287,11 @@ var
   LEnumeratorObj: TObject;
   LPair: Pointer;
 begin
+  {$IFDEF FPC}
+  if Assigned(ADictionary) and Assigned(ADoSomething) then
+    EnumeratePairsOfString(ADictionary, ADoSomething);
+  Exit;
+  {$ENDIF}
   // highly inspired by https://en.delphipraxis.net/topic/2546-how-to-iterate-a-tdictionary-using-rtti-and-tvalue/
   // Thanks to Remy Lebeau
   if not Assigned(ADictionary) then
@@ -1101,12 +1376,21 @@ var
   LEnumeratorCurrentProperty: TRttiProperty;
   LEnumeratorValue, LEnumeratorCurrentValue, LCurrentValue: TValue;
   LEnumeratorObj: TObject;
+  {$IFDEF FPC}
+  LItem: TObject;
+  {$ENDIF}
 begin
   if not Assigned(AObjectList) then
     Exit;
   if not Assigned(ADoSomething) then
     Exit;
 
+  {$IFDEF FPC}
+  // the FPC collections have no RTTI for their methods: any TObjectList<T> is a TList<TObject> in memory
+  for LItem in TList<TObject>(AObjectList) do
+    ADoSomething(LItem);
+  Exit;
+  {$ENDIF}
   LObjectListType := TRttiContext.Create.GetType(AObjectList.ClassType);
   LGetEnumeratorMethod := LObjectListType.GetMethod('GetEnumerator');
   LEnumeratorValue := LGetEnumeratorMethod.Invoke(AObjectList, []);
@@ -1232,7 +1516,7 @@ class function TRttiHelper.ForEachMethodWithAttribute<T>(
   const ADoSomething: TFunc<TRttiMethod, T, Boolean>): Integer;
 var
   LMethod: TRttiMethod;
-  LBreak: Boolean;
+  LAttrib: T;
 begin
   Result := 0;
   if not Assigned(ADoSomething) then
@@ -1240,19 +1524,13 @@ begin
 
   for LMethod in AMethods do
   begin
-    LBreak := False;
-    if LMethod.HasAttribute<T>(
-         procedure (AAttrib: T)
-         begin
-           if not ADoSomething(LMethod, AAttrib) then
-             LBreak := True;
-         end
-       )
-    then
+    LAttrib := LMethod.GetAttribute<T>;
+    if Assigned(LAttrib) then
+    begin
       Inc(Result);
-
-    if LBreak then
-      Break;
+      if not ADoSomething(LMethod, LAttrib) then
+        Break;
+    end;
   end;
 end;
 
@@ -1562,5 +1840,15 @@ begin
     end;
   end;
 end;
+
+{$IFDEF FPC}
+initialization
+  ResolvedLock := TCriticalSection.Create;
+  ResolvedTypes := TDictionary<PTypeInfo, Boolean>.Create;
+
+finalization
+  FreeAndNil(ResolvedTypes);
+  FreeAndNil(ResolvedLock);
+{$ENDIF}
 
 end.

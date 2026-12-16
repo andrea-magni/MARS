@@ -10,13 +10,15 @@ unit MARS.Core.Token.Resource;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Core.Registry, MARS.Core.Classes
 , MARS.Core.Application.Interfaces, MARS.Core.Activation.Interfaces
 , MARS.Core.Attributes
 , MARS.Core.MediaType, MARS.Core.Token.ReadersAndWriters, MARS.Core.Token
 , MARS.Core.URL, MARS.Metadata.Attributes
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TCredentials = record
@@ -58,7 +60,7 @@ type
 implementation
 
 uses
-  DateUtils
+  System.DateUtils
 , MARS.Utils.JWT, MARS.Core.Exceptions
 ;
 

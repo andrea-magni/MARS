@@ -11,7 +11,7 @@ unit MARS.Utils.RateLimiter;
 
 interface
 
-uses
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
   System.SysUtils, System.Classes, System.Generics.Collections, System.SyncObjs;
 
 type
@@ -134,13 +134,15 @@ end;
 procedure TMARSRateLimiter.Purge(const ANow: Int64; const ALimit: Integer; const ARate: Double);
 var
   LIdle: TArray<string>;
+  LPair: TPair<string, TBucket>;
+  LKey: string;
 begin
   // called with the lock held
   LIdle := [];
-  for var LPair in FBuckets do
+  for LPair in FBuckets do
     if LPair.Value.Tokens + (ANow - LPair.Value.Updated) * ARate >= ALimit then
       LIdle := LIdle + [LPair.Key];
-  for var LKey in LIdle do
+  for LKey in LIdle do
     FBuckets.Remove(LKey);
   FLastPurge := ANow;
 end;

@@ -1,17 +1,20 @@
 unit Tests.Client.Resources;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  SysUtils, Classes
-, FireDAC.Comp.Client, FireDAC.Comp.DataSet
+  System.SysUtils, System.Classes
+{$IFDEF MARS_FIREDAC}, FireDAC.Comp.Client, FireDAC.Comp.DataSet, MARS.Data.FireDAC.Utils{$ENDIF}
 , MARS.OpenAPI.Elements, MARS.Metadata.Attributes
 , MARS.Core.Attributes, MARS.Core.MediaType, MARS.Core.URL
-, MARS.Data.FireDAC.Utils
 , MARS.Core.JSON, MARS.Core.Response
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Utils
 //, MARS.Core.Token
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TRequestDump = record
@@ -55,6 +58,11 @@ type
     // client log tests
     [POST, Path('login'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
     function Login([BodyParam] const AData: TLoginData): TLoginResult;
+    // arrays of records (POST<R> and PUT<R> of TMARSClientResourceJSON with a TArray<R>)
+    [POST, Path('logins'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function Logins([BodyParam] const AData: TArray<TLoginData>): TArray<TLoginResult>;
+    [PUT, Path('logins'), Consumes(TMediaType.APPLICATION_JSON), Produces(TMediaType.APPLICATION_JSON)]
+    function PutLogins([BodyParam] const AData: TArray<TLoginData>): TArray<TLoginResult>;
 
     [GET, Path('notfound'), Produces(TMediaType.TEXT_PLAIN)]
     function GetNotFound: string;
@@ -87,6 +95,7 @@ type
   [Path('docs'), MetaVisible(False)]
   TDocsResource = class(TOpenAPIElementsResource);
 
+{$IFDEF MARS_FIREDAC}
   // the dates of a database table, for the FireDAC client components (Tests.Client.FireDAC): the
   // datasets in the native format, their deltas applied as a FireDAC server does, plain JSON
   [Path('fddates')]
@@ -105,18 +114,22 @@ type
     [POST, Consumes(TMediaType.APPLICATION_JSON_FireDAC), Produces(TMediaType.APPLICATION_JSON)]
     function ApplyDeltas([BodyParam] const ADeltas: TArray<TFDMemTable>): TArray<TMARSFDApplyUpdatesRes>;
   end;
+{$ENDIF}
 
 implementation
 
 uses
-  System.IOUtils, System.DateUtils, Variants
+  System.IOUtils, System.DateUtils, System.Variants
 {$IFDEF MSWINDOWS}, Winapi.Windows, Winapi.ActiveX{$ENDIF}
+{$IFDEF MARS_FIREDAC}
 , FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Def, FireDAC.Stan.Async, FireDAC.DApt, FireDAC.DApt.Intf
 , FireDAC.Phys.SQLite
-, MARS.Core.Registry, MARS.Core.Exceptions
 , MARS.Data.FireDAC
+{$ENDIF}
+, MARS.Core.Registry, MARS.Core.Exceptions
 ;
 
+{$IFDEF MARS_FIREDAC}
 var
   GDatesConnection: TFDConnection = nil;
 
@@ -135,6 +148,8 @@ begin
   Result.SQL.Text := 'select * from DATES order by ID';
 end;
 
+{$ENDIF}
+
 { TTestResource }
 
 function TTestResource.GetHelloWorld: string;
@@ -146,6 +161,20 @@ function TTestResource.Login(const AData: TLoginData): TLoginResult;
 begin
   Result.name := AData.username;
   Result.Token := 'server-issued-token';
+end;
+
+function TTestResource.Logins(const AData: TArray<TLoginData>): TArray<TLoginResult>;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(AData));
+  for LIndex := 0 to High(AData) do
+    Result[LIndex] := Login(AData[LIndex]);
+end;
+
+function TTestResource.PutLogins(const AData: TArray<TLoginData>): TArray<TLoginResult>;
+begin
+  Result := Logins(AData);
 end;
 
 function TTestResource.GetNotFound: string;
@@ -234,6 +263,7 @@ begin
     Result.XProbe := FRequest.GetHeaderParamValue('X-Probe');
 end;
 
+{$IFDEF MARS_FIREDAC}
 { TFDDatesResource }
 
 procedure TFDDatesResource.Reset;
@@ -303,12 +333,18 @@ begin
   end;
 end;
 
+{$ENDIF}
+
 initialization
   MARSRegister(TTestResource);
+{$IFDEF MARS_FIREDAC}
   MARSRegister(TFDDatesResource);
+{$ENDIF}
   MARSRegister(TDocsResource);
 
 finalization
+{$IFDEF MARS_FIREDAC}
   FreeAndNil(GDatesConnection);
+{$ENDIF}
 
 end.

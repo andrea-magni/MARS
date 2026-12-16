@@ -1,12 +1,16 @@
 unit Tests.MCP.Resources;
 
+{$I MARS.inc}
+
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , MARS.Core.Attributes, MARS.Core.MediaType
 , MARS.MCP.Resource, MARS.MCP.Attributes, MARS.MCP.OAuth
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   TMCPTestResult = record

@@ -10,10 +10,10 @@ unit MARS.Core.Attributes;
 interface
 
 uses
-  Classes, SysUtils, System.Rtti, System.TypInfo, Generics.Collections
-{$IFNDEF ANDROID}
+  System.Classes, System.SysUtils, System.Rtti, System.TypInfo, System.Generics.Collections
+{$IF not DEFINED(ANDROID) and not DEFINED(FPC)}
 , Web.ReqMulti
-{$ENDIF}
+{$IFEND}
 , MARS.Core.Declarations, MARS.Core.Utils, MARS.Core.URL, MARS.Core.JSON
 , MARS.Core.Activation.Interfaces, MARS.Core.RequestAndResponse.Interfaces
 , MARS.Core.Exceptions
@@ -1070,7 +1070,7 @@ var
 begin
   LProtoPathParams := AActivation.URLPrototype.PathParams;
   LProtoPathParamsIndexes := AActivation.URLPrototype.PathParams.Keys.ToArray;
-  TArray.Sort<Integer>(LProtoPathParamsIndexes);
+  {$IFDEF FPC}TArrayHelper<Integer>.Sort{$ELSE}TArray.Sort<Integer>{$ENDIF}(LProtoPathParamsIndexes);
 
   LURLPathParams := AActivation.URL.PathTokens;
 

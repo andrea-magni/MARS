@@ -10,7 +10,7 @@ unit MARS.Core.Registry.Utils;
 interface
 
 uses
-  SysUtils, Classes, Rtti, TypInfo, Generics.Collections
+  System.SysUtils, System.Classes, System.Rtti, System.TypInfo, System.Generics.Collections
 , MARS.Rtti.Utils
 ;
 
@@ -58,6 +58,7 @@ begin
   inherited Create;
   FTypeTClass := AClass;
   FRttiType := TRttiContext.Create.GetType(FTypeTClass);
+  TRttiHelper.ResolveAttributes(FRttiType); // before concurrent requests read them (FPC)
   FMethods := FRttiType.GetMethods;
   FAttributes := FRttiType.GetAllAttributes(True);
   FPath := APath;
@@ -72,11 +73,19 @@ class function TMARSConstructorInfo.DefaultConstructorFunc(const AResource: TCla
 begin
   Result :=
     function(const AContext: TValue): TObject
+    var
+      LConstructor: TRttiMethod;
     begin
       if AResource.InheritsFrom(TDataModule) then
         Result := TDataModuleClass(AResource).Create(nil)
       else
-        Result := TRttiHelper.FindParameterLessConstructor(AResource).Invoke(AResource, []).AsObject;
+      begin
+        LConstructor := TRttiHelper.FindParameterLessConstructor(AResource);
+        if Assigned(LConstructor) then
+          Result := LConstructor.Invoke(AResource, []).AsObject
+        else // FPC: TObject.Create has no RTTI, a class without a constructor of its own
+          Result := AResource.Create;
+      end;
     end;
 end;
 

@@ -27,6 +27,10 @@ The `[Context] FD: TMARSFireDAC` injection works inside tool methods because too
 
 `TMCPDataResource` serializes any `TDataSet`, so the Devart helpers work the same way: inject `[Context] MyDAC: TMARSMyDAC` (or `TMARSUniDAC`, `TMARSIBDAC`) and return `MyDAC.Query(...)` (a `TMyQuery`, owned by the request like `FD.Query`). The define of the library (`MARS_MYDAC`, …) must be enabled and the connection defs loaded in the ignition: see the `mars-development` skill, `references/devart.md`. The examples below translate one to one (`TMyQuery`/`TMyCommand` for `TFDQuery`/`TFDCommand`).
 
+## With SQLdb (Free Pascal, experimental)
+
+MCP builds with Free Pascal too (HTTP, stdio, OAuth, MCP Apps): see the `mars-development` skill, `references/fpc.md`. There FireDAC is replaced by SQLdb: inject `[Context] FD: TMARSSQLdb` (unit `MARS.Data.SQLdb`, plus the unit of the driver, e.g. `Data.SqlDb.Sqlite3`) in a `TMCPDataResource` and return `FD.Query(...)`, a `TSQLQuery` owned by the request like `FD.Query` of FireDAC. Same signature: `FD.Query(SQL, nil, True, procedure (AQuery: TSQLQuery) ... )` binds the tool arguments, as below. Working example: `TSQLdbMCPResource` in `Tests/Tests.SQLdb.pas`.
+
 ## Binding tool arguments to SQL parameters
 
 Tool arguments arrive via JSON-RPC, not as MARS request params, so the automatic `:QueryParam_*` macro injection does not apply. Bind explicitly with the `AOnBeforeOpen` callback:

@@ -2,8 +2,8 @@ unit MARS.Utils.Parameters.IniFile;
 
 interface
 
-uses
-  SysUtils, Classes, IniFiles, Generics.Collections
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.SysUtils, System.Classes, System.IniFiles, System.Generics.Collections
   , MARS.Utils.Parameters;
 
 type
@@ -63,9 +63,9 @@ type
 implementation
 
 uses
-  StrUtils
-  , IOUtils
-  , Rtti, TypInfo
+  System.StrUtils
+  , System.IOUtils
+  , System.Rtti, System.TypInfo
   , MARS.Core.Utils
 
   ;

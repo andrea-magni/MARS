@@ -13,7 +13,7 @@ unit MARS.Data.MessageBodyWriters;
 interface
 
 uses
-  Classes, SysUtils, Rtti
+  {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}System.Classes, System.SysUtils, System.Rtti
 , MARS.Core.Attributes
 , MARS.Core.Declarations
 , MARS.Core.MediaType
@@ -69,7 +69,7 @@ type
 implementation
 
 uses
-  DB, DBClient, System.JSON, System.TypInfo
+  Data.DB{$IFNDEF FPC}, DBClient{$ENDIF}, System.JSON, System.TypInfo
 , MARS.Core.JSON, MARS.Core.MessageBodyWriters, MARS.Core.MessageBodyReaders
 , MARS.Core.RequestAndResponse.Interfaces, MARS.Core.Exceptions
 , MARS.Data.Utils, MARS.Rtti.Utils, MARS.Core.Utils
@@ -139,6 +139,8 @@ var
   LElementType: TRttiType;
   LDataSets: TArray<TValue>;
   LDataSet: TObject;
+  LPair: TJSONPair;
+  LValue: TValue;
 begin
   LJSON := ReadBody(AInputData, ADestination, AMediaType, AActivation, 'JSON object');
   try
@@ -148,7 +150,7 @@ begin
 
     LDataSets := [];
     try
-      for var LPair in TJSONObject(LJSON) do
+      for LPair in TJSONObject(LJSON) do
       begin
         LDataSet := TDataSetReaderJSON.NewDataSet(LElementType, LPair.JsonValue, AActivation);
         LDataSets := LDataSets + [LDataSet];
@@ -157,7 +159,7 @@ begin
           TComponent(LDataSet).Name := LPair.JsonString.Value;
       end;
     except
-      for var LValue in LDataSets do
+      for LValue in LDataSets do
         LValue.AsObject.Free;
       raise;
     end;
@@ -225,9 +227,11 @@ begin
   if not TMARSMessageBodyWriter.GetDesiredEncoding(AActivation, LEncoding) then
     LEncoding := TEncoding.UTF8; // UTF8 by default
 
+  {$IFNDEF FPC} // FPC: no TClientDataSet
   if AValue.AsObject is TClientDataSet then // CDS
     LXML := TClientDataSet(AValue.AsObject).XMLData
   else // default
+  {$ENDIF}
     LXML := DataSetToXML(AValue.AsObject as TDataSet);
 
   StringToStream(AOutputStream, LXML, LEncoding);
@@ -271,7 +275,7 @@ begin
   TMARSMessageBodyRegistry.Instance.RegisterWriter(TArrayDataSetWriter
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
     begin
-      Result := Assigned(AType) and AType.IsDynamicArrayOf<TDataSet>;
+      Result := Assigned(AType) and (AType.IsDynamicArrayOf<TDataSet>); // (): FPC reads a generic call after and as a comparison
     end
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
     begin
@@ -283,7 +287,7 @@ begin
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader(TDataSetReaderJSON
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
     begin
-      Result := Assigned(AType) and AType.IsObjectOfType<TDataSet>;
+      Result := Assigned(AType) and (AType.IsObjectOfType<TDataSet>); // (): FPC reads a generic call after and as a comparison
     end
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
     begin
@@ -294,7 +298,7 @@ begin
   TMARSMessageBodyReaderRegistry.Instance.RegisterReader(TArrayDataSetReaderJSON
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
     begin
-      Result := Assigned(AType) and AType.IsDynamicArrayOf<TDataSet>;
+      Result := Assigned(AType) and (AType.IsDynamicArrayOf<TDataSet>); // (): FPC reads a generic call after and as a comparison
     end
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
     begin
@@ -305,7 +309,7 @@ begin
   TMARSMessageBodyRegistry.Instance.RegisterWriter(TDataSetWriterXML
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
     begin
-      Result := Assigned(AType) and AType.IsObjectOfType<TDataSet>;
+      Result := Assigned(AType) and (AType.IsObjectOfType<TDataSet>); // (): FPC reads a generic call after and as a comparison
     end
   , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Integer
     begin

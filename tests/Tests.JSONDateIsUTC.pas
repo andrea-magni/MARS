@@ -5,9 +5,11 @@ unit Tests.JSONDateIsUTC;
 interface
 
 uses
-  Classes, SysUtils
+  System.Classes, System.SysUtils
 , DUnitX.TestFramework
 ;
+
+{$I MARS.FPC.RTTI.inc}
 
 type
   [TestFixture('JSONDateIsUTC')]

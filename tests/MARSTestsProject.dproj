@@ -75,6 +75,7 @@
         <AppDPIAwarenessMode>none</AppDPIAwarenessMode>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win64)'!=''">
+        <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
         <DCC_UsePackage>DBXSqliteDriver;DataSnapServerMidas;DBXDb2Driver;DBXInterBaseDriver;vclactnband;vclFireDAC;DataSnapFireDAC;tethering;FireDACADSDriver;DBXMSSQLDriver;DatasnapConnectorsFreePascal;FireDACMSSQLDriver;vcltouch;vcldb;bindcompfmx;Intraweb;DBXOracleDriver;inetdb;FmxTeeUI;emsedge;fmx;fmxdae;RadiantShapesFmx;vclib;FireDACDBXDriver;dbexpress;IndyCore;vclx;dsnap;DataSnapCommon;iot;DataSnapConnectors;MARS.Utils;VCLRESTComponents;vclie;bindengine;DBXMySQLDriver;FireDACOracleDriver;FireDACMySQLDriver;DBXFirebirdDriver;FireDACCommonODBC;DataSnapClient;bindcompdbx;IndyIPCommon;vcl;DBXSybaseASEDriver;IndyIPServer;IndySystem;FireDACDb2Driver;dsnapcon;FireDACMSAccDriver;fmxFireDAC;FireDACInfxDriver;vclimg;TeeDB;emshosting;FireDACPgDriver;ibmonitor;FireDACASADriver;DBXOdbcDriver;FireDACTDataDriver;FMXTee;DbxCommonDriver;ibxpress;Tee;DataSnapServer;xmlrtl;DataSnapNativeClient;fmxobj;vclwinx;ibxbindings;rtl;FireDACDSDriver;DbxClientDriver;DBXSybaseASADriver;CustomIPTransport;vcldsnap;dcliot;bindcomp;appanalytics;DBXInformixDriver;IndyIPClient;bindcompvcl;TeeUI;dbxcds;VclSmp;adortl;FireDACODBCDriver;DataSnapIndy10ServerTransport;dsnapxml;DataSnapProviderClient;dbrtl;inetdbxpress;FireDACMongoDBDriver;IndyProtocols;fmxase;$(DCC_UsePackage)</DCC_UsePackage>
         <DCC_ConsoleTarget>true</DCC_ConsoleTarget>
         <UWP_DelphiLogo44>$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_44.png</UWP_DelphiLogo44>
@@ -111,6 +112,7 @@
         <DCCReference Include="Tests.Records.Types.pas"/>
         <DCCReference Include="Tests.FireDAC.pas"/>
         <DCCReference Include="Tests.JWT.pas"/>
+        <DCCReference Include="Tests.Utils.pas"/>
         <DCCReference Include="Tests.Data.pas"/>
         <DCCReference Include="Tests.Data.JSONArray.pas"/>
         <DCCReference Include="Tests.Client.pas"/>
@@ -124,6 +126,8 @@
         <DCCReference Include="Tests.JSONDateIsUTC.pas"/>
         <DCCReference Include="Tests.JSONDateOnly.pas"/>
         <DCCReference Include="Tests.JSONFloat.pas"/>
+        <DCCReference Include="Tests.Rtti.pas"/>
+        <DCCReference Include="Tests.Cache.pas"/>
         <DCCReference Include="Tests.RateLimiter.pas"/>
         <DCCReference Include="Tests.OpenAPIElements.pas"/>
         <DCCReference Include="Tests.DCS.pas"/>
@@ -139,6 +143,7 @@
         <DCCReference Include="Tests.ReqRespLogger.JSON.pas"/>
         <DCCReference Include="Tests.Routes.pas"/>
         <DCCReference Include="Tests.Cookies.pas"/>
+        <DCCReference Include="Tests.EndToEnd.pas"/>
         <DCCReference Include="Tests.IndyIOHandler.pas"/>
         <DCCReference Include="Mock.IMARSRequest.pas"/>
         <DCCReference Include="Mock.IMARSResponse.pas"/>

@@ -9,12 +9,12 @@ unit MARS.Core.JSON;
 
 interface
 
-uses
-  Generics.Collections,
-  JSON
-  , Classes, SysUtils
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Generics.Collections,
+  System.JSON
+  , System.Classes, System.SysUtils
   , System.Rtti
-  , TypInfo, REST.JSON
+  , System.TypInfo{$IFNDEF MARS_FPC}, REST.JSON{$ENDIF}
   , MARS.Utils.Parameters
 ;
 
@@ -35,19 +35,25 @@ const
   JSON_USEDISPLAYFORMATFORNUMERICFIELDS_PARAM = 'JSON.UseDisplayFormatForNumericFields';
 
 type
-  TJSONAncestor = JSON.TJSONAncestor;
-  TJSONPair = JSON.TJSONPair;
-  TJSONValue = JSON.TJSONValue;
-  TJSONTrue = JSON.TJSONTrue;
-  TJSONString = JSON.TJSONString;
-  TJSONNumber = JSON.TJSONNumber;
-  TJSONObject = JSON.TJSONObject;
-  TJSONNull = JSON.TJSONNull;
-  TJSONFalse = JSON.TJSONFalse;
-  TJSONArray = JSON.TJSONArray;
+  TJSONAncestor = System.JSON.TJSONAncestor;
+  TJSONPair = System.JSON.TJSONPair;
+  TJSONValue = System.JSON.TJSONValue;
+  TJSONTrue = System.JSON.TJSONTrue;
+  TJSONString = System.JSON.TJSONString;
+  TJSONNumber = System.JSON.TJSONNumber;
+  TJSONObject = System.JSON.TJSONObject;
+  TJSONNull = System.JSON.TJSONNull;
+  TJSONFalse = System.JSON.TJSONFalse;
+  TJSONArray = System.JSON.TJSONArray;
 
   TJSONValueHelper = class helper for TJSONValue
   public
+{$IFDEF FPC}
+    // TJSONParser.Parse of FPC leaves the result unassigned on invalid JSON (exceptions off):
+    // nil there, as Delphi does
+    class function ParseJSONValue(const AData: string): TJSONValue; overload; static;
+    class function ParseJSONValue(const AData: TBytes; const AOffset: Integer): TJSONValue; overload; static;
+{$ENDIF}
   end;
 
   JSONNameAttribute = class(TCustomAttribute)
@@ -340,6 +346,8 @@ type
   function SingleToJSONNumber(const AValue: Single): TJSONNumber;
   // the Double nearest to a JSON number (TJSONNumber.AsDouble is not correctly rounded)
   function JSONNumberToFloat(const AValue: TJSONNumber): Double;
+  // AValue.AsInt64: the one of FPC reads 32-bit integers only (an {$IFDEF} with an expression)
+  function JSONNumberAsInt64(const AValue: TJSONNumber): Int64;
 
   function StringArrayToJsonArray(const AStringArray: TArray<string>): TJSONArray;
   function JsonArrayToStringArray(const AJSONArray: TJSONArray): TArray<string>;
@@ -385,6 +393,26 @@ uses
   System.DateUtils, System.TimeSpan, System.Variants, System.StrUtils, System.Math
 , MARS.Core.Utils, MARS.Rtti.Utils, MARS.Utils.FloatText
 ;
+
+{$IFDEF FPC}
+class function TJSONValueHelper.ParseJSONValue(const AData: string): TJSONValue;
+begin
+  try
+    Result := System.JSON.TJSONValue.ParseJSONValue(AData, False, True);
+  except
+    Result := nil;
+  end;
+end;
+
+class function TJSONValueHelper.ParseJSONValue(const AData: TBytes; const AOffset: Integer): TJSONValue;
+begin
+  try
+    Result := System.JSON.TJSONValue.ParseJSONValue(AData, AOffset, [TJSONParseOption.IsUTF8, TJSONParseOption.RaiseExc]);
+  except
+    Result := nil;
+  end;
+end;
+{$ENDIF}
 
 type
   // AStart (inclusive) and AEnd (exclusive) delimit the element, whitespace trimmed
@@ -594,6 +622,13 @@ begin
       Result := TJSONString.Create(AValue.AsString);
   end
 
+{$IFDEF FPC}
+  // TValue.AsString of FPC reads the string kinds only
+  else if AValue.Kind = tkChar then
+    Result := TJSONString.Create(string(AValue.AsType<AnsiChar>))
+  else if AValue.Kind in [tkWChar, tkUChar] then
+    Result := TJSONString.Create(string(AValue.AsType<WideChar>))
+{$ENDIF}
   else if (AValue.Kind in [tkString, tkUString, tkChar, tkWideChar, tkLString, tkWString]) then
     Result := TJSONString.Create(AValue.AsString)
 
@@ -634,7 +669,7 @@ begin
     Result := TJSONString.Create( DateToJSON(AValue.AsType<TTime>, AOptions) )
 
   // the unsigned types too: a UInt64 or a Cardinal over the signed range was written negative
-  else if (AValue.Kind in [tkInt64]) then
+  else if (AValue.Kind in [tkInt64{$IFDEF FPC}, tkQWord{$ENDIF}]) then // FPC: UInt64 is tkQWord
   begin
     if AValue.TypeData^.MinInt64Value > AValue.TypeData^.MaxInt64Value then
       Result := TJSONNumber.Create( UIntToStr(AValue.AsUInt64) )
@@ -648,7 +683,8 @@ begin
   begin
     case GetTypeData(AValue.TypeInfo)^.FloatType of
       TFloatType.ftSingle: Result := SingleToJSONNumber( AValue.AsType<Single> );
-      TFloatType.ftCurr: Result := TJSONNumber.Create( AValue.AsType<Currency> );
+      // FPC: no TJSONNumber.Create(Currency), the Int64 one would round it
+      TFloatType.ftCurr: Result := TJSONNumber.Create( {$IFDEF FPC}CurrToStr(AValue.AsType<Currency>, TFormatSettings.Invariant){$ELSE}AValue.AsType<Currency>{$ENDIF} );
       TFloatType.ftComp: Result := TJSONNumber.Create( AValue.AsType<Int64> );
       else
         Result := DoubleToJSONNumber( AValue.AsType<Double> );
@@ -704,6 +740,11 @@ begin
   if AValue.IsNan or AValue.IsInfinity then // as the RTL does
     Exit(TJSONNumber.Create(Double(AValue)));
   Result := TJSONNumber.Create(SingleToJSONText(AValue));
+end;
+
+function JSONNumberAsInt64(const AValue: TJSONNumber): Int64;
+begin
+  Result := {$IFDEF FPC}StrToInt64(AValue.Value){$ELSE}AValue.AsInt64{$ENDIF};
 end;
 
 function JSONNumberToFloat(const AValue: TJSONNumber): Double;
@@ -924,8 +965,10 @@ end;
 class function TJSONArrayHelper.ArrayOfRecordToJSONString<T>(
   const AArray: TArray<T>; const AOptions: TMARSJSONSerializationOptions;
   const AFilterProc: TToJSONFilterProc): string;
+var
+  LJSONArray: TJSONArray;
 begin
-  var LJSONArray := ArrayOfRecordToJSON<T>(AArray, AOptions, AFilterProc);
+  LJSONArray := ArrayOfRecordToJSON<T>(AArray, AOptions, AFilterProc);
   try
     Result := LJSONArray.ToJSON;
   finally
@@ -935,8 +978,10 @@ end;
 
 class function TJSONArrayHelper.ArrayOfRecordToJSONString<T>(
   const AArray: TArray<T>; const AFilterProc: TToJSONFilterProc): string;
+var
+  LJSONArray: TJSONArray;
 begin
-  var LJSONArray := ArrayOfRecordToJSON<T>(AArray, AFilterProc);
+  LJSONArray := ArrayOfRecordToJSON<T>(AArray, AFilterProc);
   try
     Result := LJSONArray.ToJSON;
   finally
@@ -1114,10 +1159,14 @@ begin
   Result := nil;
   LType := TRttiContext.Create.GetType(AClassType);
   LConstructor := TRTTIHelper.FindParameterLessConstructor(LType);
-  if not Assigned(LConstructor) then
+  if Assigned(LConstructor) then
+    Result := LConstructor.Invoke(AClassType, []).AsObject
+{$IFDEF FPC}
+  else // TObject.Create has no RTTI: a class without a constructor of its own
+    Result := AClassType.Create
+{$ENDIF};
+  if not Assigned(Result) then
     Exit;
-
-  Result := LConstructor.Invoke(AClassType, []).AsObject;
   try
     {$IFDEF MARS_JSON_LEGACY}
     TJson.JsonToObject(Result, AJSON, AOptions);
@@ -1147,10 +1196,14 @@ begin
   Result := nil;
   LType := TRttiContext.Create.GetType(TypeInfo(T));
   LConstructor := TRTTIHelper.FindParameterLessConstructor(LType);
-  if not Assigned(LConstructor) then
+  if Assigned(LConstructor) then
+    Result := LConstructor.Invoke((LType as TRttiInstanceType).MetaclassType, []).AsObject as T
+{$IFDEF FPC}
+  else // TObject.Create has no RTTI: a class without a constructor of its own
+    Result := (LType as TRttiInstanceType).MetaclassType.Create as T
+{$ENDIF};
+  if not Assigned(Result) then
     Exit;
-
-  Result := LConstructor.Invoke((LType as TRttiInstanceType).MetaclassType, []).AsObject as T;
   try
     AJSON.ToObject(Result, LType, AOptions);
   except
@@ -1186,11 +1239,22 @@ class procedure TJSONObjectHelper.ListOfPairOfStringAndTToJSON(
   const AJSON: TJSONObject; const AList: TObject;
   const AOptions: TMARSJSONSerializationOptions);
 begin
+  {$IFDEF FPC}
+  EnumeratePairsOfString(AList,
+    procedure (AKey: TValue; AValue: TValue)
+    begin
+      AJSON.AddPair(TJSONPair.Create(AKey.AsString, TValueToJSONValue(AValue, AOptions)));
+    end
+  );
+  Exit;
+  {$ENDIF}
   TRttiHelper.EnumerateListOfPairOf(AList,
     procedure (APair: TValue)
+    var
+      LKey, LValue: TValue;
     begin
-      var LKey := ReadFieldValue(APair, 'Key');
-      var LValue := ReadFieldValue(APair, 'Value');
+      LKey := ReadFieldValue(APair, 'Key');
+      LValue := ReadFieldValue(APair, 'Value');
 
       // TJSONPair: AddPair(string, TJSONValue) of the RTL up to Delphi 12 leaks the value of an empty key
       AJSON.AddPair(TJSONPair.Create(LKey.AsString, TValueToJSONValue(LValue, AOptions)));
@@ -1279,12 +1343,16 @@ end;
 
 function TJSONObjectHelper.ReadBoolValue(const AName: string; const ADefault: Boolean): Boolean;
 var
-  LValue: TJSONBool;
+  LValue: TJSONValue;
 begin
   Result := ADefault;
   // the value, not the class: a TJSONBool is not always a TJSONTrue/TJSONFalse (#127)
-  if Assigned(Self) and TryGetValue<TJSONBool>(AName, LValue) then
-    Result := LValue.AsBoolean;
+  // FindValue and "is": TryGetValue<TJSONBool> of FPC may accept a TJSONString
+  if not Assigned(Self) then
+    Exit;
+  LValue := FindValue(AName);
+  if LValue is TJSONBool then
+    Result := TJSONBool(LValue).AsBoolean;
 end;
 
 
@@ -1448,7 +1516,7 @@ begin
         begin
           LValue := LMember.GetValue(AObject);
 
-            if LValue.IsType<TValue>(False) and (not LValue.IsArray) then
+            if (LValue.IsType<TValue>(False)) and (not LValue.IsArray) then
             WriteTValue(LJSONName, LValue.AsType<TValue>, AOptions) //unboxing TValue from TValue
           else
             WriteTValue(LJSONName, LValue, AOptions);
@@ -1527,7 +1595,7 @@ begin
       begin
         LValue := LMember.GetValue(ARecord.GetReferenceToRawData);
 
-          if LValue.IsType<TValue>(False) and (not LValue.IsArray) then
+          if (LValue.IsType<TValue>(False)) and (not LValue.IsArray) then
           WriteTValue(LJSONName, LValue.AsType<TValue>, AOptions) //unboxing TValue from TValue
         else
           WriteTValue(LJSONName, LValue, AOptions);
@@ -1549,7 +1617,7 @@ var
 begin
   Result := ADefault;
   if Assigned(Self) and TryGetValue<TJSONNumber>(AName, LValue) then
-    Result := LValue.AsInt64;
+    Result := JSONNumberAsInt64(LValue);
 end;
 
 function TJSONObjectHelper.ReadIntegerValue(const AName: string;
@@ -1640,8 +1708,10 @@ end;
 class function TJSONObjectHelper.RecordToJSONString<T>(ARecord: T;
   const AFilterProc: TToJSONFilterProc;
   const AFormatJSON: Boolean; const AFormatIndentation: Integer): string;
+var
+  LJSONObject: TJSONObject;
 begin
-  var LJSONObject := RecordToJSON<T>(ARecord, AFilterProc);
+  LJSONObject := RecordToJSON<T>(ARecord, AFilterProc);
   try
     if AFormatJSON then
       Result := LJSONObject.Format(AFormatIndentation)
@@ -1656,8 +1726,10 @@ class function TJSONObjectHelper.RecordToJSONString<T>(ARecord: T;
   const AOptions: TMARSJSONSerializationOptions;
   const AFilterProc: TToJSONFilterProc;
   const AFormatJSON: Boolean; const AFormatIndentation: Integer): string;
+var
+  LJSONObject: TJSONObject;
 begin
-  var LJSONObject := RecordToJSON<T>(ARecord, AOptions, AFilterProc);
+  LJSONObject := RecordToJSON<T>(ARecord, AOptions, AFilterProc);
   try
     if AFormatJSON then
       Result := LJSONObject.Format()
@@ -1697,6 +1769,8 @@ var
   LConstructor, LAdd, LClear: TRttiMethod;
   LParameters: TArray<TRttiParameter>;
   LElement: TValue;
+  LMethod: TRttiMethod;
+  LJSONElement: TJSONValue;
 begin
   LList := nil;
   if ACurrent.Kind = tkClass then
@@ -1708,7 +1782,7 @@ begin
   if LCreated then
   begin
     LConstructor := nil;
-    for var LMethod in AListType.GetMethods('Create') do
+    for LMethod in AListType.GetMethods('Create') do
       if LMethod.IsConstructor then
       begin
         LParameters := LMethod.GetParameters;
@@ -1730,7 +1804,7 @@ begin
 
   try
     LAdd := AListType.GetMethod('Add');
-    for var LJSONElement in AArray do
+    for LJSONElement in AArray do
     begin
       LElement := nil; // a new instance for each element
       TJSONObject.TJSONValueToTValue(LJSONElement, AElementType, LElement, AOptions);
@@ -1754,6 +1828,7 @@ var
   LElement: TValue;
   LJSONArray: TJSONArray;
   LJSONElement: TJSONValue;
+  LOrdinal: Integer;
   LIndex: Integer;
   LNewLength: NativeInt;
   LInstance: TObject;
@@ -1787,16 +1862,16 @@ begin
 //    Result := TValue.
   else if AValue is TJSONNumber then // Numbers (Integer and Float)
   begin
-    if ADesiredType.TypeKind in [tkInt64] then
+    if ADesiredType.TypeKind in [tkInt64{$IFDEF FPC}, tkQWord{$ENDIF}] then
     begin
-      if ADesiredType.Handle.TypeData^.MinInt64Value > ADesiredType.Handle.TypeData^.MaxInt64Value then
+      if GetTypeData(ADesiredType.Handle)^.MinInt64Value > GetTypeData(ADesiredType.Handle)^.MaxInt64Value then
         ATValue := TValue.From<UInt64>(StrToUInt64(TJSONNumber(AValue).Value)) // unsigned
       else
-        ATValue := TJSONNumber(AValue).AsInt64;
+        ATValue := JSONNumberAsInt64(TJSONNumber(AValue));
     end
     else
     if ADesiredType.TypeKind in [tkInteger] then
-      ATValue := TValue.FromOrdinal(ADesiredType.Handle, TJSONNumber(AValue).AsInt64) // Cardinal too
+      ATValue := TValue.FromOrdinal(ADesiredType.Handle, JSONNumberAsInt64(TJSONNumber(AValue))) // Cardinal too
     else
     begin
       if ADesiredType.Handle = TypeInfo(TValue) then
@@ -1811,10 +1886,10 @@ begin
   end
   else if AValue is TJSONString then
   begin
-    if ADesiredType is TRttiEnumerationType then  // enumerated types
+    if (ADesiredType is TRttiEnumerationType){$IFDEF FPC} or (ADesiredType.TypeKind = tkBool){$ENDIF} then  // enumerated types
     begin
       // an unknown name is -1: an ordinal out of the type (and a Boolean that is neither True nor False)
-      var LOrdinal := GetEnumValue(ADesiredType.Handle, TJSONString(AValue).Value);
+      LOrdinal := GetEnumValue(ADesiredType.Handle, TJSONString(AValue).Value);
       if LOrdinal < 0 then
         raise Exception.CreateFmt('TJSONObjectHelper.TJSONValueToTValue: "%s" is not a value of %s',
           [TJSONString(AValue).Value, ADesiredType.Name]);
@@ -1885,6 +1960,11 @@ begin
   end
   else
     raise Exception.CreateFmt('Unable to put JSON Value [%s] in TValue', [AValue.ClassName]);
+{$IFDEF FPC}
+  // a Variant member: FPC does not convert the other kinds when the value is set
+  if (ADesiredType.TypeKind = tkVariant) and not ATValue.IsEmpty and (ATValue.Kind <> tkVariant) then
+    ATValue := TValue.From<Variant>(TValueAsVariant(ATValue));
+{$ENDIF}
 end;
 
 procedure TJSONObjectHelper.ToObject(const AInstance: TObject; const AObjectType: TRttiType;
@@ -1897,6 +1977,7 @@ var
   LAccept: Boolean;
   LJSONName: string;
   LAssignedValuesField: TRttiField;
+  LAssignedValuesValue: TValue;
   LAssignedValues: TArray<string>;
 
   function GetObjectFilterProc: TToObjectFilterProc;
@@ -1963,7 +2044,11 @@ begin
     end;
   end;
   if Assigned(LAssignedValuesField) then
-    LAssignedValuesField.SetValue(LObjectInstance, TValue.From<TArray<string>>(LAssignedValues));
+  begin
+    // the type of the field: FPC specializes TArray<string> once per unit, From<> would not match
+    TValue.Make(@LAssignedValues, LAssignedValuesField.FieldType.Handle, LAssignedValuesValue);
+    LAssignedValuesField.SetValue(LObjectInstance, LAssignedValuesValue);
+  end;
 end;
 
 procedure TJSONObjectHelper.ToObject<T>(const AInstance: TObject);
@@ -1987,6 +2072,7 @@ var
   LAccept: Boolean;
   LJSONName: string;
   LAssignedValuesField: TRttiField;
+  LAssignedValuesValue: TValue;
   LAssignedValues: TArray<string>;
   LDetails: string;
 
@@ -2063,7 +2149,11 @@ begin
     end;
   end;
   if Assigned(LAssignedValuesField) then
-    LAssignedValuesField.SetValue(LRecordInstance, TValue.From<TArray<string>>(LAssignedValues));
+  begin
+    // the type of the field: FPC specializes TArray<string> once per unit, From<> would not match
+    TValue.Make(@LAssignedValues, LAssignedValuesField.FieldType.Handle, LAssignedValuesValue);
+    LAssignedValuesField.SetValue(LRecordInstance, LAssignedValuesValue);
+  end;
 end;
 
 function TJSONObjectHelper.ToRecord<T>(

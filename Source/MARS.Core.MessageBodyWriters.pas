@@ -7,8 +7,8 @@ unit MARS.Core.MessageBodyWriters;
 
 interface
 
-uses
-  Classes, SysUtils, Rtti, System.JSON
+uses {$IFDEF FPC}MARS.FPC.Compat, {$ENDIF}
+  System.Classes, System.SysUtils, System.Rtti, System.JSON
 
   , MARS.Core.Attributes
   , MARS.Core.Declarations
@@ -64,6 +64,7 @@ type
       AOutputStream: TStream; const AActivation: IMARSActivation); inline;
   end;
 
+  // Delphi: IXMLDocument and IXMLNode (Xml.XMLIntf); FPC: TXMLDocument of fcl-xml (Xml.Dom), in UTF-8
   [Produces(TMediaType.APPLICATION_XML)]
   TXMLWriter = class(TInterfacedObject, IMessageBodyWriter)
   protected
@@ -126,7 +127,7 @@ type
 implementation
 
 uses
-  System.TypInfo, Xml.XMLIntf
+  System.TypInfo{$IFDEF FPC}, Xml.Dom, Xml.Writer{$ELSE}, Xml.XMLIntf{$ENDIF}
 , MARS.Core.JSON, MARS.Core.Utils, MARS.Rtti.Utils, MARS.Core.Exceptions
 //, CodeSiteLogging
 ;
@@ -225,6 +226,7 @@ var
   LJSONArray: TJSONArray;
   LParameters: TMARSParameters;
   LOutputOptions: TJSONAncestor.TJSONOutputOptions;
+  LChar: Char;
 begin
   if not TMARSMessageBodyWriter.GetDesiredEncoding(AActivation, LEncoding) then
     LEncoding := TEncoding.UTF8; // UTF8 by default
@@ -246,9 +248,10 @@ begin
       LJSONArray.Free;
     end;
   end
-  else if AValue.IsType<TJSONValue> then
+  // not IsType<TJSONValue>: FPC matches the exact class only, not the descendants (TJSONObject...)
+  else if AValue.IsObject and (AValue.AsObject is TJSONValue) then
   begin
-    LJSONValue := AValue.AsObject as TJSONValue;
+    LJSONValue := TJSONValue(AValue.AsObject);
     LJSONString := LJSONValue.ToJSON(LOutputOptions);
   end;
   if LJSONString = '' then
@@ -274,7 +277,7 @@ begin
       if LCallbackName = '' then
         LCallbackName := 'callback';
       // the name is written as script in the response: a function name (a.b.c), nothing else
-      for var LChar in LCallbackName do
+      for LChar in LCallbackName do
         if not (CharInSet(LChar, ['A'..'Z', 'a'..'z', '0'..'9', '_', '$', '.'])) then
           raise EMARSHttpException.Create('Invalid JSONP callback name', 400);
 
@@ -467,6 +470,7 @@ var
   LProduces: string;
   LFound: Boolean;
   LProducesProc: TProc<ProducesAttribute>;
+  LDefault: string;
 begin
   LFound := False;
   LProduces := '';
@@ -482,7 +486,7 @@ begin
 
   // nothing declared: the Produces.Default parameter of the application, as for the negotiation
   if not LFound then
-    for var LDefault in TMARSMessageBodyRegistry.GetDefaultProduces(AActivation.Application) do
+    for LDefault in TMARSMessageBodyRegistry.GetDefaultProduces(AActivation.Application) do
     begin
       LProduces := LDefault;
       LFound := True;
@@ -541,6 +545,16 @@ end;
 
 { TXMLWriter }
 
+{$IFDEF FPC}
+// shortcut: UTF-8 only (WriteXMLFile of fcl-xml), whatever the encoding asked for; and no TDOMNode (it belongs
+// to its document, which MARS would not free): add them when a resource needs them
+procedure TXMLWriter.WriteTo(const AValue: TValue; const AMediaType: TMediaType;
+  AOutputStream: TStream; const AActivation: IMARSActivation);
+begin
+  if AValue.IsObject and (AValue.AsObject is TXMLDocument) then
+    WriteXMLFile(TXMLDocument(AValue.AsObject), AOutputStream);
+end;
+{$ELSE}
 procedure TXMLWriter.WriteTo(const AValue: TValue; const AMediaType: TMediaType;
   AOutputStream: TStream; const AActivation: IMARSActivation);
 var
@@ -573,6 +587,7 @@ begin
   LContentBytes := LEncoding.GetBytes(LXMLString);
   AOutputStream.Write(LContentBytes, Length(LContentBytes));
 end;
+{$ENDIF}
 
 class procedure TXMLWriter.WriteXML(const AValue: TValue;
   const AMediaType: TMediaType; AOutputStream: TStream;
@@ -632,8 +647,12 @@ begin
   );
 
 
+{$IFDEF FPC}
+  TMARSMessageBodyRegistry.Instance.RegisterWriter<TXMLDocument>(TXMLWriter);
+{$ELSE}
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLDocument>(TXMLWriter);
   TMARSMessageBodyRegistry.Instance.RegisterWriter<IXMLNode>(TXMLWriter);
+{$ENDIF}
 
   TMARSMessageBodyRegistry.Instance.RegisterWriter<TStream>(TStreamValueWriter);
 
@@ -714,7 +733,7 @@ begin
     TPrimitiveTypesWriter
     , function (AType: TRttiType; const AAttributes: TAttributeArray; AMediaType: string): Boolean
       begin
-        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration, tkFloat,
+        Result := (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration{$IFDEF FPC}, tkBool, tkQWord{$ENDIF}, tkFloat,
           tkString, tkSet, tkWChar, tkLString, tkWString, tkVariant, tkUString])
           // records and arrays as "(Field: value)" / "[a, b]" text: only when text/plain is what
           // the endpoint produces or the client asks for, never under another media type
@@ -726,7 +745,7 @@ begin
         // strings, numbers and the like for a client that accepts anything (no Accept, */*,
         // no [Produces]): as text/plain rather than wrapped by TStandardMethodWriter
         if (AMediaType = TMediaType.WILDCARD)
-          and (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration, tkFloat,
+          and (AType.TypeKind in [tkInteger, tkInt64, tkChar, tkEnumeration{$IFDEF FPC}, tkBool, tkQWord{$ENDIF}, tkFloat,
             tkString, tkWChar, tkLString, tkWString, tkUString])
         then
           Result := TMARSMessageBodyRegistry.AFFINITY_VERY_LOW
