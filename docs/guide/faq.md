@@ -129,7 +129,7 @@ Build the Linux daemon project of your MARS project for Linux64 and run it as a 
 
 ### Can I run MARS in Docker?
 
-Yes: the Linux daemon in foreground mode is the main process of the container and stops on `docker stop`. See [Docker](/guide/deployment#docker).
+Yes: the Linux daemon in foreground mode is the main process of the container and stops on `docker stop`. See [Docker](/guide/docker).
 
 ### How do I run a MARS server as a Windows service?
 

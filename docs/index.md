@@ -90,7 +90,7 @@ On the **client**, drop a few components on a form (or create them in code) and 
 
 - New here? Start with the [Introduction](/guide/introduction) and build [your first server](/guide/getting-started).
 - Comparing options? Read [Why MARS?](/guide/why-mars) and the [FAQ](/guide/faq).
-- Going to production? See [Deployment](/guide/deployment): Windows service, Linux with systemd, Docker, reverse proxy, HTTPS.
+- Going to production? See [Deployment](/guide/deployment): Windows service, Linux with systemd, [Docker](/guide/docker), reverse proxy, HTTPS.
 - Want the big picture? Read [Core Concepts](/guide/core-concepts).
 - Building a server? Jump to the [Server section](/server/engine).
 - Consuming a REST API from Delphi? See the [Client section](/client/overview).

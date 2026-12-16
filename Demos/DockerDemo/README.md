@@ -62,5 +62,5 @@ or pass it with `docker run -e JWT_SECRET=... ...`. The secret is never in the i
 
 ## More
 
-- [Deployment ▸ Docker](https://andrea-magni.github.io/MARS/guide/deployment#docker): the same setup for your projects, behind a reverse proxy for HTTPS.
+- [Deployment ▸ Docker](https://andrea-magni.github.io/MARS/guide/docker): the same setup for your projects, behind a reverse proxy for HTTPS.
 - `ldd ./DockerDemoServerDaemon` (on Linux) lists the libraries of the binary; add packages to the `Dockerfile` if you add features that need them (i.e. `libssl3` for HTTPS in the server itself).
