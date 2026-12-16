@@ -390,6 +390,12 @@ begin
     LFullFileName := AddBackslash(AddBackslash(AInfo.RootDir) + 'bin') + LBplFileName;
     Result := FileExists(LFullFileName);
   end;
+  // or in a folder of their own (i.e. <Devart folder>\Bin\Win32), that they add to the PATH
+  if not Result then
+  begin
+    LFullFileName := FileSearch(LBplFileName, GetEnv('PATH'));
+    Result := LFullFileName <> '';
+  end;
 
   if Result then
     Log(Format('Found %s Package "%s": proceed to Build "%s" Package of Version "%s"', [APackageName, LFullFileName, AProject.FileName, AProject.ProjectVersion]));
