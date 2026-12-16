@@ -53,6 +53,7 @@ uses
   Tests.Cookies in 'Tests.Cookies.pas',
   Tests.EndToEnd in 'Tests.EndToEnd.pas',
   Tests.IndyIOHandler in 'Tests.IndyIOHandler.pas',
+  Tests.PortableData in 'Tests.PortableData.pas',
   Mock.IMARSRequest in 'Mock.IMARSRequest.pas',
   Mock.IMARSResponse in 'Mock.IMARSResponse.pas';
 

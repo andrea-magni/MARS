@@ -108,3 +108,54 @@ The [README](https://github.com/andrea-magni/MARS/blob/develop/Utils/FPC/README.
 - no inline variables or constants;
 - on Linux, a program starts its uses clause with `UnixApi.CThreads, UnixApi.CWString`;
 - `TValue` is stricter: `TValue.Empty.AsString` raises (give `ByName` a default), and `IsType<TBaseClass>` is False for a descendant class.
+
+### The same data access code
+
+`TMARSFireDAC` (Delphi) and `TMARSSQLdb` (FPC) have the same methods for the common work, so one resource can use either: name them with type aliases, the only lines that depend on the compiler.
+
+```pascal
+uses
+{$IFDEF FPC}
+  Data.Sqldb, MARS.Data.SQLdb, MARS.Data.SQLdb.InjectionService;
+{$ELSE}
+  FireDAC.Comp.Client, MARS.Data.FireDAC, MARS.Data.FireDAC.InjectionService;
+{$ENDIF}
+
+type
+{$IFDEF FPC}
+  TDB = TMARSSQLdb; TDBQuery = TSQLQuery; TDBTransaction = TSQLTransaction; TDBCommand = TSQLQuery;
+{$ELSE}
+  TDB = TMARSFireDAC; TDBQuery = TFDQuery; TDBTransaction = TFDTransaction; TDBCommand = TFDCommand;
+{$ENDIF}
+
+  [Path('items'), Connection('MAIN_DB')]
+  TItemsResource = class
+  protected
+    [Context] DB: TDB;
+  public
+    [GET, Path('{id}')]
+    function Item: TDataSet; // :PathParam_id, as on Delphi
+
+    [POST]
+    function Add: string;
+  end;
+
+function TItemsResource.Item: TDataSet;
+begin
+  Result := DB.Query('select id, name from items where id = :PathParam_id');
+end;
+
+function TItemsResource.Add: string;
+begin
+  DB.InTransaction(
+    procedure (ATransaction: TDBTransaction)
+    begin
+      DB.ExecuteSQL('insert into items (name) values (:FormParam_name)', ATransaction);
+    end);
+  Result := 'added';
+end;
+```
+
+What is the same on both: `Query` (all its overloads, with `TProc<TDBQuery>` callbacks), `CreateQuery`, `CreateTransaction`, `ExecuteSQL` (its callbacks get a `TDBCommand`: `Params` and `RowsAffected` are on both), `InTransaction`, the values of the request in the parameters (`:PathParam_id`, `:FormParam_name`...), `LoadConnectionDefs` and `CloseConnectionDefs`. Return the results as `TDataSet`. The connection definitions are configuration and differ: `FireDAC.MAIN_DB.DriverID=...` on Delphi, `SQLdb.MAIN_DB.ConnectorType=...` on FPC.
+
+What stays Delphi only, because SQLdb has nothing like it: stored procedures (`CreateStoredProc`, `OpenStoredProc`, `ExecStoredProc`), macros, `CreateCommand` and `ApplyUpdates`. The test unit `tests/Tests.PortableData.pas` is one such resource, run by both test suites.

@@ -144,6 +144,7 @@
         <DCCReference Include="Tests.Cookies.pas"/>
         <DCCReference Include="Tests.EndToEnd.pas"/>
         <DCCReference Include="Tests.IndyIOHandler.pas"/>
+        <DCCReference Include="Tests.PortableData.pas"/>
         <DCCReference Include="Mock.IMARSRequest.pas"/>
         <DCCReference Include="Mock.IMARSResponse.pas"/>
         <BuildConfiguration Include="Base">

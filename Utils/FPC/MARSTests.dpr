@@ -40,6 +40,7 @@ uses
 {$IFDEF MARS_TAURUSTLS}, Tests.TaurusTLS{$ENDIF} // prepare.py --taurustls
 , Tests.MCP
 , Tests.SQLdb
+, Tests.PortableData
 , Tests.Data
 , Tests.Data.JSONArray
 ;
