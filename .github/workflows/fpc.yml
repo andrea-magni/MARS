@@ -6,7 +6,7 @@ name: Free Pascal (Linux, Docker)
 
 on:
   push:
-    branches: [develop, master, feature/fpc]
+    branches: [develop, master]
     paths:
       - 'Source/**'
       - 'tests/*.pas'
