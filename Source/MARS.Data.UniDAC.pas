@@ -216,7 +216,12 @@ begin
         if LConnectString = '' then
           LConnectString := GetAsConnectString(LConnectionParams);
 
-        FConnectionDefs.AddOrSetValue(LConnectionDefName, LConnectString);
+        TMonitor.Enter(FConnectionDefs);
+        try
+          FConnectionDefs.AddOrSetValue(LConnectionDefName, LConnectString);
+        finally
+          TMonitor.Exit(FConnectionDefs);
+        end;
 
         Result := Result + [LConnectionDefName];
       finally
@@ -293,13 +298,20 @@ class function TMARSUniDAC.CreateConnectionByDefName(
   const AConnectionDefName: string; const AActivation: IMARSActivation): TUniConnection;
 var
   LConnectString: string;
+  LFound: Boolean;
 begin
-  //AM TDictionary is not thread-safe but connection definitions are not supposed
-  // to change during server execution. A monitor object would be a safer choice, if
-  // errors should arise.
   LConnectString := '';
-  if (AConnectionDefName <> '') and not FConnectionDefs.TryGetValue(AConnectionDefName, LConnectString) then
-    raise EMARSUniDACException.CreateFmt('UniDAC connection definition not found: %s', [AConnectionDefName]);
+  if AConnectionDefName <> '' then
+  begin
+    TMonitor.Enter(FConnectionDefs);
+    try
+      LFound := FConnectionDefs.TryGetValue(AConnectionDefName, LConnectString);
+    finally
+      TMonitor.Exit(FConnectionDefs);
+    end;
+    if not LFound then
+      raise EMARSUniDACException.CreateFmt('UniDAC connection definition not found: %s', [AConnectionDefName]);
+  end;
 
   Result := CreateConnectionByConnectString(LConnectString);
   try
@@ -417,8 +429,16 @@ end;
 
 class procedure TMARSUniDAC.CloseConnectionDefs(
   const AConnectionDefNames: TArray<string>);
+var
+  LConnectionDefName: string;
 begin
-  FConnectionDefs.Clear;
+  TMonitor.Enter(FConnectionDefs);
+  try
+    for LConnectionDefName in AConnectionDefNames do
+      FConnectionDefs.Remove(LConnectionDefName);
+  finally
+    TMonitor.Exit(FConnectionDefs);
+  end;
 end;
 
 class constructor TMARSUniDAC.CreateClass;
