@@ -21,8 +21,14 @@
 # x86_64 or aarch64 (ARM64), the platform of the build: e.g. an image for an ARM NAS, built on an Apple Silicon Mac
 #
 #   docker buildx build --platform linux/arm64 -f Utils/FPC/Dockerfile -t mars-fpc-hello:arm64 --load .
+#
+# The base image, from another registry when Docker Hub is not reachable (the CI uses a mirror):
+#
+#   docker build --build-arg BASE_IMAGE=mirror.gcr.io/library/ubuntu:24.04 -f Utils/FPC/Dockerfile ...
 
-FROM ubuntu:24.04 AS build
+ARG BASE_IMAGE=ubuntu:24.04
+
+FROM ${BASE_IMAGE} AS build
 ARG FPC_COMMIT=aab69ba36123c86fc65cd05c726733fb042f48c7
 ARG INDY_COMMIT=dc93ccd6a5ebf70966650a1d1c36fb092e3f6a4b
 ARG MORMOT_COMMIT=856cfa42952707fc9ddf8ffc72c7b863608eedee
@@ -82,7 +88,7 @@ ARG TESTS_OPTS=
 COPY tests tests
 RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG $TESTS_OPTS
 
-FROM ubuntu:24.04 AS tests
+FROM ${BASE_IMAGE} AS tests
 # libssl3t64: Tests.Client.FPHttpTLS (HTTPS with TMARSFPHttpClient)
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 libssl3t64 \
     && rm -rf /var/lib/apt/lists/*
@@ -93,7 +99,7 @@ ENV MARS_SQLITE_LIBRARY=libsqlite3.so.0
 WORKDIR /app
 ENTRYPOINT ["/app/MARSTests"]
 
-FROM ubuntu:24.04
+FROM ${BASE_IMAGE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /mars/Utils/FPC/out/RoutesHello /app/RoutesHello

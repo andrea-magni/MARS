@@ -41,4 +41,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build, test suite and sample
+        # the base image from Google's mirror of Docker Hub: anonymous pulls from Docker Hub on the shared runners
+        # get 429/401 at times
+        env:
+          MARS_BASE_IMAGE: mirror.gcr.io/library/ubuntu:24.04
         run: sh Utils/FPC/docker-check.sh --here

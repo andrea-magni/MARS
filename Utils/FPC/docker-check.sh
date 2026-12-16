@@ -8,6 +8,7 @@
 #
 # The SQLdb tests on MariaDB too: set MARS_MARIADB_HOST, _PORT, _DATABASE, _USER, _PASSWORD (see tests/Tests.SQLdb.pas)
 # and, for a database in a container, MARS_TESTS_NETWORK (its Docker network) or host.docker.internal as the host.
+# The base image from another registry than Docker Hub: MARS_BASE_IMAGE (i.e. mirror.gcr.io/library/ubuntu:24.04).
 # Needs git, docker and curl. The first build takes a while (FPC trunk is compiled twice). Exit code 0: all passed.
 set -eu
 PORT=18080
@@ -22,8 +23,8 @@ if [ "${1:-}" != --here ]; then
 fi
 echo "== $(git log --oneline -1)"
 
-docker build -f Utils/FPC/Dockerfile -t mars-fpc-hello .
-docker build -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
+docker build ${MARS_BASE_IMAGE:+--build-arg BASE_IMAGE=$MARS_BASE_IMAGE} -f Utils/FPC/Dockerfile -t mars-fpc-hello .
+docker build ${MARS_BASE_IMAGE:+--build-arg BASE_IMAGE=$MARS_BASE_IMAGE} -f Utils/FPC/Dockerfile --target tests -t mars-fpc-tests .
 
 echo "== test suite"
 docker run --rm ${MARS_TESTS_NETWORK:+--network "$MARS_TESTS_NETWORK"} -e MARS_MARIADB_HOST -e MARS_MARIADB_PORT \
