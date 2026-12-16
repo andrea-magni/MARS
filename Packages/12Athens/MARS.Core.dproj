@@ -70,7 +70,6 @@
         <DCCReference Include="MARS.Utils.dcp"/>
         <DCCReference Include="..\..\Source\MARS.Core.Application.pas"/>
         <DCCReference Include="..\..\Source\MARS.Core.Attributes.pas"/>
-        <DCCReference Include="..\..\Source\MARS.Core.Cache.pas"/>
         <DCCReference Include="..\..\Source\MARS.Core.Classes.pas"/>
         <DCCReference Include="..\..\Source\MARS.Core.Engine.pas"/>
         <DCCReference Include="..\..\Source\MARS.Core.MessageBodyReader.pas"/>

@@ -127,7 +127,6 @@
         <DCCReference Include="Tests.JSONDateOnly.pas"/>
         <DCCReference Include="Tests.JSONFloat.pas"/>
         <DCCReference Include="Tests.Rtti.pas"/>
-        <DCCReference Include="Tests.Cache.pas"/>
         <DCCReference Include="Tests.RateLimiter.pas"/>
         <DCCReference Include="Tests.OpenAPIElements.pas"/>
         <DCCReference Include="Tests.DCS.pas"/>

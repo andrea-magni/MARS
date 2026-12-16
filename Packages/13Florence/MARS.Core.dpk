@@ -44,7 +44,6 @@ requires
 contains
   MARS.Core.Application in '..\..\Source\MARS.Core.Application.pas',
   MARS.Core.Attributes in '..\..\Source\MARS.Core.Attributes.pas',
-  MARS.Core.Cache in '..\..\Source\MARS.Core.Cache.pas',
   MARS.Core.Classes in '..\..\Source\MARS.Core.Classes.pas',
   MARS.Core.Engine in '..\..\Source\MARS.Core.Engine.pas',
   MARS.Core.MessageBodyReader in '..\..\Source\MARS.Core.MessageBodyReader.pas',

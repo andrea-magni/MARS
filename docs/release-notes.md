@@ -20,12 +20,12 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - Client components: two asynchronous calls (`GETAsync`, `POSTAsync`...) on one resource completing together could free its previous response twice (Invalid pointer operation, access violations); the status of a call is now copied back under a lock, and on the main thread when the call is synchronized ([#386](https://github.com/andrea-magni/MARS/issues/386))
 - Client components: `GetJSONAsync<T>` leaked its client, application and resource when the request failed ([#394](https://github.com/andrea-magni/MARS/issues/394))
 - Linux daemon: `umask(027)` is the decimal 27 in Pascal, i.e. the octal 033: the files of the detached daemon, its log included, were readable by every user. Now the mask is the octal 027 (`rw-r-----`) ([#396](https://github.com/andrea-magni/MARS/issues/396))
-- `TMARSCache` (`MARS.Core.Cache`) never freed its items ([#397](https://github.com/andrea-magni/MARS/issues/397))
 - dmustache: a template file without BOM was read as ANSI, which mangled the letters outside ASCII of a UTF-8 template; template files are now read as UTF-8 ([#398](https://github.com/andrea-magni/MARS/issues/398))
 - Client components: an exception raised by the success handler (`AAfterExecute`, the completion handler of the asynchronous calls) went to `AOnException`/`OnError` as if the request had failed. **Behaviour change:** they now get the errors of the request only; the handler's exception reaches the caller, or the main thread for asynchronous calls (the application's error handling in VCL and FMX) ([#384](https://github.com/andrea-magni/MARS/issues/384))
 
 **Removed**
 - `MARS.JsonDataObjects.ReadersAndWriters`: the reader and writer for `TJsonBaseObject` of JsonDataObjects, in no package, demo or test; keep a copy of the unit if you use it ([#401](https://github.com/andrea-magni/MARS/issues/401))
+- `TMARSCache` and `TCacheManager` (`MARS.Core.Cache`): used by nothing in MARS, and the expiration of the items was never applied; keep a copy of the unit if you use it ([#402](https://github.com/andrea-magni/MARS/issues/402))
 
 **Added**
 - MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows and Linux (x86_64 and ARM64). Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))

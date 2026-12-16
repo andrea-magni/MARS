@@ -227,10 +227,10 @@ inline variables.
 
 So far: `Tests.MessageBodyReaders`, `Tests.MessageBodyWriters`, `Tests.Routes`, `Tests.DefaultEngine.Definition`,
 `Tests.ReqRespLogger.JSON`, `Tests.JSONDateOnly`, `Tests.OpenAPI3`, `Tests.Core`, `Tests.JWT`, `Tests.JSONFloat`,
-`Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, `Tests.Cache`, and the units that call the shared test server over
+`Tests.MARSParameters`, `Tests.DefaultEngine`, `Tests.Activation`, and the units that call the shared test server over
 TCP (`Tests.RequestTarget`, `Tests.Engine.COM`, `Tests.JSONDateIsUTC`, `Tests.OpenAPIElements`, `Tests.RateLimiter`,
 the client components: `Tests.Client`, `Tests.Client.Async`, `Tests.Client.Log`, `Tests.Cookies`, `Tests.EndToEnd`, `Tests.IndyIOHandler`, `Tests.Client.FPHttpTLS` (FPC only) and `Tests.TaurusTLS` (with `--taurustls`), and `Tests.MCP` (its data fixture on `TBufDataset`), `Tests.SQLdb`, and `Tests.Data` and `Tests.Data.JSONArray` on `TBufDataset`, without their `TClientDataSet` and
-`ftTimeStampOffset` tests), and `Tests.Rtti`: 630 tests, 629 passing,
+`ftTimeStampOffset` tests), and `Tests.Rtti`: 626 tests, 625 passing,
 1 ignored under FPC (`AsymmetricTokensAcrossBackends`: no JOSE). Under FPC
 `Tests.Client.TestServer` runs on `MARS.http.Server.Indy.Native` (no WebBroker), and the client tests run on the Indy
 client and on `TMARSFPHttpClient` (fphttpclient), where Delphi has the Net and Http clients (`System.Net`); the SSE
@@ -409,7 +409,7 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    `MARS_ZIP` only adds `System.Zip` to the uses of `MARS.Core.Utils`, nothing in MARS calls it. XML:
    `TXMLReader` and `TXMLWriter` take and give a `TXMLDocument` of fcl-xml (`Xml.Dom`) under FPC, where Delphi has
    `IXMLDocument`; MARS frees it after the call, the writer writes UTF-8, no `TDOMNode` alone (see the shortcut).
-   `MARS.Core.Cache` (`Tests.Cache`) and the in-memory request log `MARS.Utils.ReqRespLogger.Memory` (a `TBufDataset`
+   The in-memory request log `MARS.Utils.ReqRespLogger.Memory` (a `TBufDataset`
    where Delphi has a `TFDMemTable`, `ftDateTime` for its `TimeStamp` field, no WebBroker details; tested by
    `MemoryLogger` of `Tests.EndToEnd`). Server-side HTML with `MARS.dmustache` (Mustache templates of mORMot 2,
    `mormot.core.mustache`; WebStencils is Delphi only), the same source for both compilers: `MustacheValue` and
