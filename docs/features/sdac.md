@@ -143,7 +143,7 @@ Macros use the SDAC syntax (`&QueryParam_orderBy`): validate their value, they b
 
 ## Transactions
 
-SQL Server has one transaction per connection (session), so SDAC commands and queries have no `Transaction` property: every statement executed on the connection while a transaction is active is part of it. The `ATransaction` arguments of `TMARSSDAC` are there for symmetry with the other integrations; they only check that the transaction belongs to the connection of the helper. `CreateTransaction` connects the connection (SDAC starts a transaction only on an open one).
+SQL Server has one transaction per connection (session), so SDAC commands and queries have no `Transaction` property: every statement executed on the connection while a transaction is active is part of it. The `ATransaction` arguments of `TMARSSDAC` are there for symmetry with the other integrations; they only check that the transaction belongs to the connection of the helper. `CreateTransaction` connects the connection and returns a local transaction: a `TMSTransaction` created as is would be a distributed one (MSDTC), which the server may refuse ("the transaction manager has disabled its support for remote/network transactions").
 
 ```pascal
 SDAC.InTransaction(
@@ -159,6 +159,8 @@ SDAC.InTransaction(
 ```
 
 Outside a transaction the statements run in auto-commit mode (the default of the server).
+
+SDAC connects through OLE DB, a COM interface: MARS initializes COM in the threads that handle the requests. Code that uses SDAC in another thread (the main thread of a console server, i.e. in the ignition, or a thread of yours) calls `CoInitialize` (`Winapi.ActiveX`) first.
 
 ## Receiving datasets
 

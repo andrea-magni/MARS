@@ -133,6 +133,20 @@ uses
 , MARS.Data.SDAC.ReadersAndWriters
 ;
 
+type
+  // TMSTransaction is a distributed transaction (MSDTC) by default: the helper uses local ones,
+  // the transactions of the connection (TransactionType is protected)
+  TMSLocalTransaction = class(TMSTransaction)
+  public
+    constructor Create(AOwner: TComponent); override;
+  end;
+
+constructor TMSLocalTransaction.Create(AOwner: TComponent);
+begin
+  inherited;
+  TransactionType := ttNative;
+end;
+
 // Name=Value pairs, separated by ';' (SDAC connect string format)
 function GetAsConnectString(const AParameters: TMARSParameters): string;
 var
@@ -410,9 +424,9 @@ end;
 
 function TMARSSDAC.CreateTransaction(const AContextOwned: Boolean): TMSTransaction;
 begin
-  Result := TMSTransaction.Create(nil);
+  Result := TMSLocalTransaction.Create(nil);
   try
-    // SDAC starts a transaction only on an active connection
+    // the transaction starts on an active connection
     if not Connection.Connected then
       Connection.Connect;
     Result.DefaultConnection := Connection;
