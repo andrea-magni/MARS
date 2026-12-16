@@ -367,7 +367,8 @@ const
   // the Devart libraries MARS supports: the define in Source\MARS.inc is MARS_<id>, the runtime
   // package <id lowercase><suffix>.bpl; UniDAC (index 0) covers the databases of the others
   DevartLibraryIds = 'UNIDAC;MYDAC;IBDAC;SDAC';
-  DevartLibraryNames = 'UniDAC (any database);MyDAC (MySQL, MariaDB);IBDAC (InterBase, Firebird);SDAC (SQL Server)';
+  // after the UniDAC name: its databases, CustomMessage('DevartAnyDatabase')
+  DevartLibraryNames = 'UniDAC;MyDAC (MySQL, MariaDB);IBDAC (InterBase, Firebird);SDAC (SQL Server)';
   // the bpl suffixes of the RAD Studio versions in Packages (10.4, 11, 12, 13)
   DevartBplSuffixes = '270;280;290;370';
   DevartPreviousDataKey = 'DevartLibraries';
@@ -424,13 +425,12 @@ var
   LFound: Boolean;
   I: Integer;
 begin
-  _FDevartPage := CreateInputOptionPage(wpSelectDir, 'Devart libraries',
-    'Which Devart data access libraries should {#LibraryName} support?',
-    'The setup enables the MARS_<library> define in Source\MARS.inc for each library checked, and builds its packages '
-    + 'when the library is installed for the RAD Studio version. UniDAC already covers the databases of the others: '
-    + 'enable UniDAC or any of the others, not both.', False, False);
+  _FDevartPage := CreateInputOptionPage(wpSelectDir, CustomMessage('DevartPageCaption'),
+    FmtMessage(CustomMessage('DevartPageDescription'), ['{#LibraryName}']),
+    CustomMessage('DevartPageSubCaption'), False, False);
   LIds := SplitString(DevartLibraryIds, ';');
   LNames := SplitString(DevartLibraryNames, ';');
+  LNames[0] := LNames[0] + ' (' + CustomMessage('DevartAnyDatabase') + ')';
   // the choice of the previous install, or the libraries found (UniDAC only if alone)
   LPrevious := SplitString(GetPreviousData(DevartPreviousDataKey, '?'), ';');
   for I := 0 to GetArrayLength(LIds) - 1 do
@@ -439,7 +439,7 @@ begin
     if LFound then
       _FDevartPage.Add(LNames[I])
     else
-      _FDevartPage.Add(LNames[I] + ' - not found');
+      _FDevartPage.Add(LNames[I] + ' - ' + CustomMessage('DevartNotFound'));
     if (GetArrayLength(LPrevious) = 1) and (LPrevious[0] = '?') then
       _FDevartPage.Values[I] := LFound
     else
@@ -513,8 +513,8 @@ begin
   // runs before the main CurStepChanged (Setup.Main.inc), that builds the packages
   if ACurStep = ssPostInstall then
     if not _ApplyDevartDefines then
-      SuppressibleMsgBox('The setup could not update ' + ExpandConstant('{app}\Source\MARS.inc')
-        + ': enable the defines of the Devart libraries there.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(FmtMessage(CustomMessage('DevartMARSIncError'), [ExpandConstant('{app}\Source\MARS.inc')]),
+        mbError, MB_OK, IDOK);
 end;
 
 /// <summary> True if the runtime package APackageName (i.e. 'unidac', 'mydac') of Devart is installed

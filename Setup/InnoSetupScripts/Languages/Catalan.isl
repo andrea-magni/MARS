@@ -41,3 +41,10 @@ SetupPagesRADStudioVersionsChoiceTitle=Trieu RAD Studio
 SetupPagesRADStudioVersionsChoiceUnofficialSupport=Suport no oficial
 SetupUtilsPleaseReportThiIssue=%n%nSi us plau, informi d'aquest problema.
 SetupViewOnlineDocumentation=Veure documentació en línia
+; MARS: the page of the Devart libraries (Setup.iss)
+DevartPageCaption=Biblioteques Devart
+DevartPageDescription=Quines biblioteques d'accés a dades de Devart ha de suportar %1?
+DevartPageSubCaption=Per a cada biblioteca marcada, l'instal·lador activa el define MARS_<biblioteca> a Source\MARS.inc i en compila els paquets, si la biblioteca està instal·lada per a la versió de RAD Studio. UniDAC ja cobreix les bases de dades de les altres: activeu UniDAC o les altres, no totes dues.
+DevartAnyDatabase=qualsevol base de dades
+DevartNotFound=no trobada
+DevartMARSIncError=L'instal·lador no ha pogut actualitzar %1: activeu-hi els defines de les biblioteques Devart.
