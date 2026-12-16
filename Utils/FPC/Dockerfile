@@ -28,12 +28,16 @@
 
 ARG BASE_IMAGE=ubuntu:24.04
 
+# apt-get: up to 3 attempts, 2 minutes apart (the Ubuntu archives answer 404 or a wrong size
+# while they sync)
+
 FROM ${BASE_IMAGE} AS build
 ARG FPC_COMMIT=aab69ba36123c86fc65cd05c726733fb042f48c7
 ARG INDY_COMMIT=dc93ccd6a5ebf70966650a1d1c36fb092e3f6a4b
 ARG MORMOT_COMMIT=856cfa42952707fc9ddf8ffc72c7b863608eedee
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       fp-compiler fp-units-rtl libc6-dev gcc make binutils python3 curl ca-certificates \
+      && break; [ $i = 3 ] && exit 1; sleep 120; done \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -52,7 +56,8 @@ RUN mkdir -p /opt/fpc/lib/fpc/etc && printf -- '-dUNICODERTL\n-Municodestrings\n
 # the fixes of the packages for the Unicode RTL (README.md, "Building FPC trunk"): System.JSON paths, SQLite, resolve
 # (without the CRs a Windows checkout may give the patch)
 COPY Utils/FPC/fpc-unicodertl.patch /src/
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends patch \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends patch \
+      && break; [ $i = 3 ] && exit 1; sleep 120; done \
     && rm -rf /var/lib/apt/lists/* \
     && cd fpc && sed 's/\r$//' /src/fpc-unicodertl.patch | patch -p1
 RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64 /opt/fpc/lib/fpc/*/ppca64 2>/dev/null | head -1) \
@@ -62,7 +67,8 @@ RUN cd fpc && PP=$(ls /opt/fpc/lib/fpc/*/ppcx64 /opt/fpc/lib/fpc/*/ppca64 2>/dev
     || (tail -50 /src/unicodertl-build.log; exit 1)
 
 # libffi: TRttiMethod.Invoke on Linux (Api.Ffi.manager, the resources); a layer of its own keeps the FPC ones cached
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi-dev \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi-dev \
+      && break; [ $i = 3 ] && exit 1; sleep 120; done \
     && rm -rf /var/lib/apt/lists/*
 
 # TaurusTLS (OpenSSL 3 for Indy): TLS on the native server, Tests.TaurusTLS; a layer of its own as well
@@ -90,7 +96,8 @@ RUN cd Utils/FPC && python3 build.py --fpc /opt/fpc MARSTests.dpr -g -gl -dDEBUG
 
 FROM ${BASE_IMAGE} AS tests
 # libssl3t64: Tests.Client.FPHttpTLS (HTTPS with TMARSFPHttpClient)
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 libssl3t64 \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 libsqlite3-0 libmysqlclient21 libssl3t64 \
+      && break; [ $i = 3 ] && exit 1; sleep 120; done \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tests-build /mars/Utils/FPC/out/MARSTests /app/MARSTests
 # Tests.SQLdb: the SQLite of Ubuntu (libsqlite3.so, the default name of SQLdb, comes only with libsqlite3-dev)
@@ -100,7 +107,8 @@ WORKDIR /app
 ENTRYPOINT ["/app/MARSTests"]
 
 FROM ${BASE_IMAGE}
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \
+RUN for i in 1 2 3; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libffi8 \
+      && break; [ $i = 3 ] && exit 1; sleep 120; done \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /mars/Utils/FPC/out/RoutesHello /app/RoutesHello
 COPY --from=build /mars/Utils/FPC/out-daemon/HelloDaemon /app/HelloDaemon
