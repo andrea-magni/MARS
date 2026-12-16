@@ -28,7 +28,7 @@ What changed in each MARS-Curiosity release, newest first. Each entry is a one-l
 - `TMARSCache` and `TCacheManager` (`MARS.Core.Cache`): used by nothing in MARS, and the expiration of the items was never applied; keep a copy of the unit if you use it ([#402](https://github.com/andrea-magni/MARS/issues/402))
 
 **Added**
-- MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows and Linux (x86_64 and ARM64). Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))
+- MARS builds with Free Pascal (trunk, Unicode RTL), next to Delphi and from the same sources: resources and routes, the native Indy server, the client components, MCP, mORMot JWT, SQLdb, dmustache and the Linux daemon, on Windows, Linux (x86_64 and ARM64) and macOS ARM64. Experimental. [Free Pascal](/guide/free-pascal) ([#379](https://github.com/andrea-magni/MARS/issues/379))
 - `RegisterMetaType` (`MARS.Metadata.Attributes`): registers a type for the names of `[MetaRequestBody]` and `[MetaResult]`, so the OpenAPI document finds it even when the linker leaves it out; the token resource registers `TCredentials` ([#385](https://github.com/andrea-magni/MARS/issues/385))
 
 ## 2.2.0 {#v2-2-0}

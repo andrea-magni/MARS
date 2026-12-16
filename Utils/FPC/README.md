@@ -419,7 +419,7 @@ Not done yet, roughly in the order planned (the Delphi suite stays green at ever
    FPC on aarch64 needed: the `ffi.manager` fix of the patch, no float literal in `TValue.From` (internal error
    2006111510, `MARS.mORMotJWT.Token`), the `TValue` of a call built in variables, not in its arguments
    (`EnumerateDictionaryOf`: an empty key lost its value). macOS ARM64, natively (Dec 15 2026, `macos-check.sh`): the
-   suite (601: 600 passed, 1 ignored) and the sample; the daemon is Linux only, as with Delphi.
+   suite (all tests but the one ignored: 630 on Dec 15 2026, before `Tests.Cache` was removed) and the sample; the daemon is Linux only, as with Delphi.
 7. **Delivery:** done: the Docker build from a clean clone (`docker-check.sh`), the CI (`.github/workflows/fpc.yml`:
    `docker-check.sh --here` when the code it builds changes, and by hand) and a page in the documentation site
    (`docs/guide/free-pascal.md`). Left: when `feature/fpc` goes into `develop`, and following FPC trunk until a

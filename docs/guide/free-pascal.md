@@ -23,7 +23,7 @@ On x86_64, Windows and Linux, on Linux ARM64 (aarch64) and on macOS ARM64 (Apple
 - the Linux daemon `TMARSDaemon` (`MARS.Linux.Daemon`): detached (fork) or in the foreground for Docker and systemd, stopped by SIGTERM or SIGINT;
 - the in-memory request log `MARS.Utils.ReqRespLogger.Memory` (a `TBufDataset` instead of a `TFDMemTable`).
 
-The test suite of MARS runs with both compilers: about 600 tests pass under FPC, on Windows and on Linux (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
+The test suite of MARS runs with both compilers: more than 600 tests pass under FPC, on Windows, on Linux (x86_64 and ARM64) and on macOS ARM64 (what needs FireDAC, YAML, JOSE or WebBroker is Delphi only).
 
 ## Differences from Delphi
 
