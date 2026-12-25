@@ -1,4 +1,4 @@
-unit Tests.IndyIOHandler;
+﻿unit Tests.IndyIOHandler;
 
 {$I MARS.inc}
 
@@ -259,6 +259,9 @@ begin
       try
         LSSL := TIdSSLIOHandlerSocketOpenSSL.Create(LClient);
         LSSL.SSLOptions.Method := sslvTLSv1_2;
+        // 2026-12-25: Ertan
+        // Require ECDHE so a static RSA handshake cannot hide a missing server curve.
+        LSSL.SSLOptions.CipherList := 'ECDHE-RSA-AES256-GCM-SHA384';
         LClient.IOHandler := LSSL;
         Assert.AreEqual('True', LClient.Get(Format('https://localhost:%d/rest/default/iohandler/secure', [SSL_PORT])), 'TLS');
         Assert.AreEqual('False', LClient.Get(Format('http://localhost:%d/rest/default/iohandler/secure', [HTTP_PORT])), 'plain HTTP');

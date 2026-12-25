@@ -1,4 +1,4 @@
-(*
+﻿(*
   Copyright 2025, MARS-Curiosity library
 
   Home: https://github.com/andrea-magni/MARS
@@ -92,11 +92,20 @@ implementation
 
 uses
   System.TypInfo, System.DateUtils
-, IdSchedulerOfThreadPool
+, IdSchedulerOfThreadPool, IdSSLOpenSSLHeaders
 , MARS.Core.Exceptions, MARS.Utils.Parameters
 ;
 
 type
+  // 2026-12-25: Ertan
+  // Indy keeps the OpenSSL context protected. Configure it once per server start.
+  TMARSIndySSLContextAccess = class(TIdSSLContext);
+
+  TMARSIndyOpenSSLHandler = class(TIdServerIOHandlerSSLOpenSSL)
+  public
+    procedure Init(); override;
+  end;
+
   // the body of a request: refuses to grow past the limit. Indy sets the size of the stream before
   // reading each block into it, so SetSize is the only way in
   TMARSLimitedMemoryStream = class(TMemoryStream)
@@ -106,6 +115,15 @@ type
     constructor Create(const AMaxSize: Int64);
     procedure SetSize(const NewSize: Int64); override;
   end;
+
+//------------------------------------------------------------------------------
+procedure TMARSIndyOpenSSLHandler.Init();
+begin
+  inherited Init();
+  // OpenSSL 1.0.2 needs a shared curve for ECDHE before the first handshake.
+  if SSL_CTX_set_ecdh_auto(TMARSIndySSLContextAccess(SSLContext).fContext, 1) <> 1 then
+    raise EMARSException.Create('Indy could not enable automatic ECDH curve selection in OpenSSL');
+end;
 
 constructor TMARSLimitedMemoryStream.Create(const AMaxSize: Int64);
 begin
@@ -220,7 +238,7 @@ function TMARSCustomHttpServerIndy.GetSSLIOHandler: TIdServerIOHandlerSSLOpenSSL
 begin
   if not Assigned(IOHandler) then
   begin
-    IOHandler := TIdServerIOHandlerSSLOpenSSL.Create(Self);
+    IOHandler := TMARSIndyOpenSSLHandler.Create(Self);
     FIOHandlerByMARS := True;
     FIOHandlerFromFactory := False;
   end;
@@ -243,7 +261,7 @@ begin
   Result := CreateSSLIOHandlerFromFactory;
   FIOHandlerFromFactory := Assigned(Result);
   if not FIOHandlerFromFactory then
-    Result := TIdServerIOHandlerSSLOpenSSL.Create(Self);
+    Result := TMARSIndyOpenSSLHandler.Create(Self);
 end;
 
 procedure TMARSCustomHttpServerIndy.SetupSSLIOHandler;
